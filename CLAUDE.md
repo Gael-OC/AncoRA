@@ -8,7 +8,7 @@ El idioma de trabajo es español. Los textos en pantalla y los mensajes de log v
 comentarios en el código van en inglés.
 
 **Estado (2026-10-13):** el **paseo virtual** por los edificios de la escuela está implementado (escena
-`PaseoIngenieria.unity`, 4 edificios, 9 mapas, todos con su caja colocada) con filtro de pose. Las cajas de X1, Teología y EIC están colocadas desde
+`PaseoIngenieria.unity`, 4 edificios, 7 mapas, todos con su caja colocada) con filtro de pose. Las cajas de X1, Teología y EIC están colocadas desde
 las nubes del dron y la de Ciencias Básicas se corrigió en terreno. Lo único probado en terreno es Ciencias Básicas y que
 X1 alternaba entre sus dos mapas; tiempos, error visual y deriva siguen sin medirse. Los pilotos anteriores están en el
 tag `archivo/pilotos-immersal`.
@@ -256,9 +256,9 @@ vez, cada uno en su lugar. Por edificio se muestra la caja del mapa que localiz�
 | `CienciasBasicas` | Ciencias Básicas | `152192-csbasicasgael`, `152196-csbasicasgael2`, `152257-csbasicasnuevo1` | corregida en terreno; nuevo mapa conserva la corrección |
 | `EIC` | EIC *(provisional)* | `152242-Eicnicowo` (2026-10-09) | desde el dron (solo el bloque) |
 | `X1` | X1 | `152198-x1gael`, `152200-x1johan` (agregado el 2026-10-08) | desde el dron |
-| `Teologia` | Teología | `152195-Teologianicowo`, `152241-Teo67`, `152259-teologianuevo1` | desde el dron |
+| `Teologia` | Teología | `152259-teologianuevo1` (desde 1.1.3; `152195` y `152241` salieron) | desde el dron |
 
-Los nueve `.bytes` cargan en el plugin del Editor (1596 a 30304 puntos). Llegaron sin `-metadata.json` ni `-sparse.ply`:
+Los siete `.bytes` cargan en el plugin del Editor (1596 a 30304 puntos). Llegaron sin `-metadata.json` ni `-sparse.ply`:
 el SDK toma id y nombre del nombre del archivo y deja la alineación en identidad, que es lo que el paseo necesita.
 **`152199-eicgael` no cubre el edificio**: sus 3389 puntos caben en 1,2 × 0,5 × 1,9 m (los demás mapas miden 9–55 m), así
 que solo ubicaría mirando ese punto y no hay cómo colocar su caja desde el dron. La causa está en su captura: la cámara se
@@ -277,18 +277,33 @@ construido** y su cámara también se movió poco (2,8 × 7,6 m).
 **Código:** runtime en `Assets/AncoRA/Scripts/Paseo/` (`PaseoTour`, `PaseoMapContent`, `PaseoLabel`, `PaseoHud`,
 `PaseoFieldAdjust`, `PaseoPoseProcessor` + lógica pura `PaseoConfig`, `PaseoAdjustment`, `PaseoVisibility`, `PaseoStatusText`,
 `PaseoBoxStore`, `PaseoPlacement`, `PaseoMapLoad`, `PaseoPoseFilter`, `PaseoLocalizationSettle`, `PaseoBoxSync`); Editor en
-`Assets/AncoRA/Editor/Paseo/`; pruebas EditMode en `Assets/AncoRA/Editor/Tests/` (76).
+`Assets/AncoRA/Editor/Paseo/`; pruebas EditMode en `Assets/AncoRA/Editor/Tests/` (88).
 
-**Filtro de pose (2026-10-09).** Cada XR Space tiene `ProcessPoses` encendido y un `PaseoPoseProcessor` como único
-procesador (lo pone `Prepare`, lo exige `Validate`). La lógica está en `PaseoPoseFilter`:
-- La caja aparece recién cuando **dos ubicaciones coinciden** (≤ 0,6 m y ≤ 3°); una primera ubicación suelta no se muestra.
-- Después acepta solo ubicaciones a ≤ 1 m y ≤ 5° de la pose filtrada y sigue el **promedio de las últimas 6** aceptadas.
+**Filtro de pose (2026-10-09, medido en la caja desde el 2026-10-13).** Cada XR Space tiene `ProcessPoses` encendido y un
+`PaseoPoseProcessor` como único procesador (lo pone `Prepare`, lo exige `Validate`). La lógica está en `PaseoPoseFilter`:
+- **Se mide donde está la caja, no en el origen del mapa.** Las cajas están a 10–33 m del origen de su mapa, y medido ahí
+  un giro de 5° movía la caja de Teología 2,8 m sin que el filtro lo notara. Cuánto difieren dos ubicaciones = cuánto se
+  mueve la esquina de la caja que más se mueve. El procesador lee la caja (`PaseoMapContent`) de su XR Space en cada frame,
+  así que sigue los cambios del panel de ajuste.
+- **Solo giro en torno a la vertical.** El mapa y ARCore están alineados con la gravedad (el registro con el dron ya lo
+  supone), así que la inclinación de cada ubicación es ruido: se quita girando en torno a la cámara, que queda donde la ponen
+  los dos marcos. Una ubicación inclinada más de 5° se ignora (`inclinada`): es una coincidencia mala.
+- La caja aparece recién cuando **dos ubicaciones coinciden** (la caja se movería ≤ 0,6 m entre ellas); una suelta no se muestra.
+- Después acepta solo ubicaciones que moverían la caja ≤ 1 m y sigue el **promedio de las últimas 6** aceptadas, **ponderado
+  por la confianza** de Immersal (peso completo desde 50, mínimo 0,1). El promedio se toma en el centro de la caja.
 - **3 descartadas seguidas que coinciden entre sí** re-anclan ahí (la primera fijación estaba mal).
-- Entre promedios la caja **se desliza** en 0,5 s; al fijar o re-anclar se coloca de inmediato, sin barrer desde el origen.
+- Entre promedios la caja **se desliza** en 0,5 s (su centro en línea recta); al fijar o re-anclar se coloca de inmediato.
+- Un mapa cuenta como ubicado solo con una ubicación que el filtro **usó** (fijada, aceptada o re-anclada): antes, una
+  descartada también lo marcaba y lo volvía el mapa visible y editable de su edificio (`PaseoLocalizationSettle.Decide`).
 - Si ARCore pierde el tracking, `PaseoTour` reinicia los filtros (`XRSpace.TriggerResetScene`) y no da un mapa por ubicado
-  hasta que su filtro vuelva a tener pose (`PaseoLocalizationSettle`).
-- El log dice `Filtro de pose, mapa N: …` al fijar, re-anclar o descartar; el HUD muestra el estado del filtro por mapa.
-- Los umbrales son una primera estimación, sin medir en terreno: calibrarlos con cuánto saltan las cajas de verdad.
+  hasta que su filtro vuelva a tener pose.
+- **Una línea de log por ubicación**, para calibrar con logcat:
+  `UBICACION_PASEO mapa=152198 veredicto=aceptada conf=34 incl=0.62 mueve=0.23 dist=18.4` (números con punto; `mueve` =
+  cuánto movería la caja respecto de la pose filtrada, `-` antes de fijar; `dist` = cámara al centro de la caja, en m).
+  Veredictos: `esperando`, `fijada`, `aceptada`, `lejos`, `reanclada`, `inclinada`. El HUD del equipo muestra la última por
+  mapa y cuántas usó de las que vio.
+- Los umbrales (0,6 m, 1 m, 5°, confianza 50) son una primera estimación, sin medir en terreno: calibrarlos con esos logs.
+  Falta decidir un mínimo de confianza; por ahora solo pondera.
 
 **Correcciones en edificios con varios mapas (2026-10-09).** Cada mapa guarda la misma caja física en su propio marco.
 Antes, el panel corregía solo el mapa ubicado y la vista **alternaba** entre la caja corregida y la vieja según qué mapa
@@ -319,6 +334,21 @@ Ciencias Básicas conserva la corrección hecha en terreno y las poses existente
 fuera por registro ambiguo; `152255` requiere revisar el ajuste de escala. Depth es opcional: la oclusión está desactivada.
 El HUD cuenta intentos/fallos globales y éxitos por mapa; un arranque tardío del SDK limpia el error. ARCore no soportado
 tiene prioridad en el banner. `Prepare` conserva el GUID de la escena al regenerarla.
+
+**1.1.1 (13-oct):** código Android 3. Mismos nueve mapas y cajas que 1.1.0; cambia el filtro de pose (medido en la caja,
+nivelado, ponderado por confianza, una descartada ya no ubica el mapa) y cada ubicación deja una línea `UBICACION_PASEO`
+en logcat (ver *Filtro de pose*).
+
+**1.1.2 (13-oct):** código Android 4. Mismos nueve mapas. La sesión de Immersal intenta ubicarse **cada 0,5 s** (el SDK traía
+2 s): la ráfaga de inicio del SDK dura 15 s o 10 éxitos en total y no vuelve, así que en el segundo edificio se intentaba
+una vez cada 2 s, y con mapas que fallan la mayoría de los intentos las dos ubicaciones que pide el filtro tardaban
+mucho. Lo fija `Prepare` y lo exige `Validate` (`PaseoSetup.LocalizationIntervalSeconds`). Medir en terreno calor y
+batería en una sesión de 10 minutos; si calienta, subir a 1 s.
+
+**1.1.3 (13-oct):** código Android 5. Teología queda solo con `152259` (20 959 puntos, registro claro con el dron: margen
+2,2×); salen `152195` y `152241` (~1 700 puntos, registro ambiguo), que cuando ubicaban último podían mover la caja. Lo
+único que cubrían mejor que `152259` es el costado +X del edificio: si desde ese lado no ubica, hace falta un mapa de ese
+costado. El paseo queda con 7 mapas.
 
 **macOS (Editor cerrado):** usar el ejecutable
 `/Applications/Unity/Hub/Editor/6000.6.0f1/Unity.app/Contents/MacOS/Unity` con
@@ -355,6 +385,17 @@ valores distintos, el ajuste viejo se descarta solo (y no vuelve a `edificio.jso
   - Diminutos (la captura casi no se movió, igual que `152199`): `152199-eicgael`, `152240-eic4` (EIC); `152243`, `152245`,
     `152247`, `152248-teologiagael*` (Teología, 1–5 m); `152250-x1gael3` (X1, 4 × 2 m). **Las capturas de Gael tienen
     este problema**: hay que recapturar caminando, no girando en un lugar.
+  - `152195-Teologianicowo` y `152241-Teo67` (Teología, ~1 700 puntos cada uno): salieron en 1.1.3, reemplazados por
+    `152259`. Sus cajas, registros y nubes siguen en `Escenas/Teologia/` por si vuelven.
+  - `152331-teologianublado` (Teología, 19 231 puntos, capturado nublado el 13-oct): **no entra todavía**. Contra
+    `TeologiaBajo.ply` calza el 60 % a < 25 cm pero es ambiguo (segunda solución a 1,03×, la caja cambia 1,4–1,6 m), y
+    registrado directo contra `152259` deja la caja a 2,2 m y 1,5° de donde la pone el dron (como control, `152257`
+    contra `152192` coincide a 0,37 m). Ve el frente (80 %) y el lado +X, que ya cubren otros mapas; el 45 % de sus
+    puntos no está junto al edificio y ~2 % está a kilómetros (nubes del cielo triangulados). Con su caja así, la de
+    Teología saltaría ~2 m cuando ubica último. Entraría con la caja colocada en terreno (panel de ajuste) contra la de
+    `152259`. Su origen está a ~190 m del edificio: queda al borde de la búsqueda gruesa de `register.js` (±160 m) y
+    fuera de la de `ab_direct.js` (±120 m). Para registrar mapa contra mapa así, `Tools/RegistroDron/mapa_contra_mapa.js`
+    centra antes las dos nubes y lleva la caja de un mapa al otro.
   - De EIC con buen tamaño pero sin registro: `152237-eicRightjohan` (27 × 30 m) y `152238-eic3` (11 × 20 m). Contra
     `EIC2.ply` dan 16 % y 19 %, ambiguos; contra `152242` no comparten nada (6 %) o se contradicen con el dron. Ven el
     lado de EIC que el dron no cubre: se colocan cuando estén las 26 fotos que faltan.
@@ -554,7 +595,9 @@ corten.
 
 ### Pendientes heredados
 
-- [ ] Confirmar que el SDK pida la resolución de cámara máxima: la imagen CPU de ARCore es 640×480 por defecto, el mismo
-  problema que tenía el cartel.
+- [ ] Resolución de cámara (revisado el 2026-10-13 en el código del SDK): la escena pide FullHD en Android
+  (`m_AndroidResolution: 2`, la configuración de ARCore más cercana a 1920×1080), pero `ImmersalSDK.m_Downsample` está
+  encendido y fija `LocalizationMaxPixels = 960×720`: la imagen se ubica a ~1100×620. Probar en terreno con downsample
+  apagado (más detalle en fachadas lejanas, ubicaciones más lentas).
 - [ ] Evaluar quitar el paquete ARCore Extensions: solo lo usaba Geospatial, y es el que exige el módulo iOS Build
   Support y el que ensucia las plantillas de gradle en cada build.
