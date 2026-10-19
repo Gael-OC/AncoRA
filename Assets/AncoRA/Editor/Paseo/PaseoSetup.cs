@@ -13,6 +13,7 @@ using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.UIElements;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.Management;
 using Object = UnityEngine.Object;
@@ -41,9 +42,16 @@ namespace AncorRA.Editor
         const string ApplicationId = "com.ancora.ucnar.paseo";
         const string ProductName = "AncoRA Paseo";
         const string AndroidApk = "Builds/Android/AncoRAPaseo.apk";
+        const string UiFolder = "Assets/AncoRA/Paseo/_Ui";
+        const string UiStyleSheet = UiFolder + "/Paseo.uss";
+        const string UiTheme = UiFolder + "/PaseoTema.tss";
+        const string UiPanelSettings = UiFolder + "/PaseoPanel.asset";
+        const string UiFontRegular = UiFolder + "/Fuentes/Inter-Regular.ttf";
+        const string UiFontStrong = UiFolder + "/Fuentes/Inter-SemiBold.ttf";
         // The SDK tries back to back only for its startup burst (15 s or 10 successes in all), then every 2 s: at the
         // second building, with a map that fails most tries, the two agreeing localizations the filter needs took long.
-        internal const float LocalizationIntervalSeconds = 0.5f;
+        // Starting value of the session interval; PaseoTour then follows PaseoPace (fast while searching, slow on a settled building).
+        internal const float LocalizationIntervalSeconds = PaseoPace.FastSeconds;
         static readonly PaseoPaths Real = new();
 
         // ---------------------------------------------------------------- inputs
@@ -197,7 +205,6 @@ namespace AncorRA.Editor
             var border = CreateMaterial(paths.MaterialsFolder + "/PaseoCajaBorde.mat", new Color(1f, 0.9f, 0.1f, 1f), transparent: false);
             var fill = CreateMaterial(paths.MaterialsFolder + "/PaseoCajaRelleno.mat", new Color(1f, 0.45f, 0.05f, 0.28f), transparent: true);
             var solid = CreateMaterial(paths.MaterialsFolder + "/PaseoCajaSolida.mat", new Color(0.62f, 0.25f, 0.03f, 1f), transparent: false);
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
             var root = new GameObject("Paseo");
             var contents = new List<PaseoMapContent>();
@@ -213,22 +220,53 @@ namespace AncorRA.Editor
                     spaceObject.name = $"XR Space {mapConfig.id}";
                     var map = spaceObject.GetComponentInChildren<XRMap>(true);
                     ConfigureMap(map, AssetDatabase.LoadAssetAtPath<TextAsset>(BytesPath(paths, pair.Key, mapConfig)), mapConfig.id, device);
-                    contents.Add(CreateContent(spaceObject.transform, pair.Key, pair.Value, mapConfig, border, fill, solid, font));
+                    contents.Add(CreateContent(spaceObject.transform, pair.Key, pair.Value, mapConfig, border, fill, solid));
                 }
             }
             Object.DestroyImmediate(templateSpace.gameObject);
 
             var tourComponent = root.AddComponent<PaseoTour>();
             tourComponent.Configure(sdk, localizer, contents.ToArray());
-            var hud = root.AddComponent<PaseoHud>();
-            hud.Configure(tourComponent);
-            root.AddComponent<PaseoFieldAdjust>().Configure(tourComponent, hud);
+            root.AddComponent<PaseoSessionLog>().Configure(tourComponent);
+            CreateInterface(root.transform, tourComponent);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(paths.Scene, true) };
             AssetDatabase.SaveAssets();
             Debug.Log($"{Tag} Escena creada: {paths.Scene} con {contents.Count} mapa(s) en {contents.Select(c => c.BuildingId).Distinct().Count()} edificio(s), un XR Space por mapa. Nada de esto está medido en terreno.");
+        }
+
+        static void CreateInterface(Transform parent, PaseoTour tour)
+        {
+            var session = Object.FindAnyObjectByType<ARSession>() ?? throw new InvalidOperationException("SimpleSample no contiene ARSession.");
+            // AR starts after the welcome and the permissions (PaseoUi), so the camera dialog never meets a running session.
+            session.enabled = false;
+            var uiObject = new GameObject("Interfaz");
+            uiObject.transform.SetParent(parent, false);
+            uiObject.AddComponent<UIDocument>().panelSettings = LoadOrCreatePanelSettings();
+            uiObject.AddComponent<PaseoUi>().Configure(tour, session, Load<StyleSheet>(UiStyleSheet), Load<Font>(UiFontRegular), Load<Font>(UiFontStrong));
+        }
+
+        static T Load<T>(string path) where T : Object =>
+            AssetDatabase.LoadAssetAtPath<T>(path) ?? throw new InvalidOperationException($"Falta {path}.");
+
+        static PanelSettings LoadOrCreatePanelSettings()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<PanelSettings>(UiPanelSettings);
+            if (settings == null)
+            {
+                settings = ScriptableObject.CreateInstance<PanelSettings>();
+                AssetDatabase.CreateAsset(settings, UiPanelSettings);
+            }
+            settings.themeStyleSheet = Load<ThemeStyleSheet>(UiTheme);
+            // iPhone points as panel units: font sizes and margins read like iOS ones on any phone.
+            settings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            settings.referenceResolution = new Vector2Int(390, 844);
+            settings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+            settings.match = 0f;
+            EditorUtility.SetDirty(settings);
+            return settings;
         }
 
         static void ConfigureMap(XRMap map, TextAsset bytes, int expectedId, DeviceLocalization device)
@@ -259,27 +297,15 @@ namespace AncorRA.Editor
         }
 
         static PaseoMapContent CreateContent(Transform space, string buildingId, PaseoBuildingConfig building, PaseoMapConfig mapConfig,
-            Material border, Material fill, Material solid, Font font)
+            Material border, Material fill, Material solid)
         {
             var boxObject = new GameObject("Caja");
             boxObject.transform.SetParent(space, false);
             var box = boxObject.AddComponent<EdificioFacadeFrame>();
             box.Configure(building.tamano[0], building.tamano[1], building.tamano[2], border, fill, solid, building.solido);
 
-            var labelObject = new GameObject("Nombre");
-            labelObject.transform.SetParent(boxObject.transform, false);
-            var text = labelObject.AddComponent<TextMesh>();
-            text.font = font;
-            text.fontSize = 96;
-            text.characterSize = 0.12f;
-            text.anchor = TextAnchor.LowerCenter;
-            text.alignment = TextAlignment.Center;
-            text.color = Color.white;
-            labelObject.GetComponent<MeshRenderer>().sharedMaterial = font.material;
-            var label = labelObject.AddComponent<PaseoLabel>();
-
             var content = boxObject.AddComponent<PaseoMapContent>();
-            content.Configure(mapConfig.id, buildingId, building.nombre, box, label);
+            content.Configure(mapConfig.id, buildingId, building.nombre, building.descripcion, box);
             var p = mapConfig.caja.posicion;
             content.SetPose(new Vector3(p[0], p[1], p[2]), mapConfig.caja.giro, mapConfig.caja.colocada);
             return content;
@@ -319,6 +345,10 @@ namespace AncorRA.Editor
             var arCore = UnityEditor.XR.ARCore.ARCoreSettings.GetOrCreateSettings();
             arCore.depth = UnityEditor.XR.ARCore.ARCoreSettings.Requirement.Optional;
             EditorUtility.SetDirty(arCore);
+            // One logcat line per message: with stack traces every Debug.Log took 5–10 lines, and MIUI pruned the tour's
+            // lines first. Errors keep their trace.
+            PlayerSettings.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
+            PlayerSettings.SetStackTraceLogType(LogType.Warning, StackTraceLogType.None);
             // Saving player settings makes Unity 6000.6 rewrite the iOS graphics override as automatic; re-assert the
             // committed iOS values (Metal, override on) so an Android-only run leaves iOS as it was.
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.iOS, false);
@@ -358,6 +388,9 @@ namespace AncorRA.Editor
                 PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android) != ScriptingImplementation.IL2CPP ||
                 PlayerSettings.Android.targetArchitectures != AndroidArchitecture.ARM64)
                 errors.Add("Android debe usar IL2CPP, ARM64 y código unsafe.");
+            if (PlayerSettings.GetStackTraceLogType(LogType.Log) != StackTraceLogType.None ||
+                PlayerSettings.GetStackTraceLogType(LogType.Warning) != StackTraceLogType.None)
+                errors.Add("Los logs normales y los avisos deben ir sin traza (una línea cada uno en logcat); correr Prepare.");
             if (UnityEditor.XR.ARCore.ARCoreSettings.GetOrCreateSettings().depth !=
                 UnityEditor.XR.ARCore.ARCoreSettings.Requirement.Optional)
                 errors.Add("ARCore: Depth debe ser opcional; el paseo no usa oclusión.");
@@ -430,8 +463,8 @@ namespace AncorRA.Editor
                     errors.Add($"{label}: falta su caja dentro de su XR Space.");
                     continue;
                 }
-                if (content.BuildingId != building || content.BuildingName != config.nombre)
-                    errors.Add($"{label}: la caja tiene edificio/nombre distintos a edificio.json.");
+                if (content.BuildingId != building || content.BuildingName != config.nombre || content.Description != config.descripcion)
+                    errors.Add($"{label}: la caja tiene edificio, nombre o descripción distintos a edificio.json; correr Prepare.");
                 // edificio.json is the source of truth: a scene left behind by a hand edit must not reach the APK.
                 var p = mapConfig.caja.posicion;
                 if (content.Box != null && (
@@ -446,9 +479,6 @@ namespace AncorRA.Editor
                 if (box == null || !box.IsBox || !box.HasSolidMaterial || renderer == null || renderer.sharedMaterials.Length != 2 ||
                     renderer.sharedMaterials.Any(m => m == null || m.shader == null || m.shader.name != "Universal Render Pipeline/Unlit"))
                     errors.Add($"{label}: la caja necesita sus tres materiales URP/Unlit.");
-                var text = content.Label != null ? content.Label.GetComponent<TextMesh>() : null;
-                if (text == null || text.font == null || content.Label.GetComponent<MeshRenderer>().sharedMaterial == null)
-                    errors.Add($"{label}: falta el letrero con fuente y material.");
                 if (!mapConfig.caja.colocada)
                     warnings.Add($"{label}: caja sin colocar; aparecerá delante de la cámara hasta ajustarla en terreno.");
             }
@@ -457,12 +487,21 @@ namespace AncorRA.Editor
             if (tours.Length != 1 || tours[0].Sdk == null || tours[0].Localizer == null ||
                 tours[0].Contents.Count != contents.Length || tours[0].Contents.Any(c => c == null))
                 errors.Add("Debe haber un único PaseoTour con SDK, Localizer y todas las cajas asignadas.");
-            var huds = Object.FindObjectsByType<PaseoHud>(all, none);
-            var adjusters = Object.FindObjectsByType<PaseoFieldAdjust>(all, none);
-            if (huds.Length != 1 || tours.Length != 1 || huds[0].Tour != tours[0])
-                errors.Add("Debe haber un único PaseoHud conectado al PaseoTour.");
-            if (adjusters.Length != 1 || huds.Length != 1 || adjusters[0].Tour == null || adjusters[0].Hud != huds[0])
-                errors.Add("Debe haber un único panel de ajuste conectado al PaseoTour y al PaseoHud.");
+            var logs = Object.FindObjectsByType<PaseoSessionLog>(all, none);
+            if (logs.Length != 1 || tours.Length != 1 || logs[0].Tour != tours[0])
+                errors.Add("Debe haber un único registro de sesión (PaseoSessionLog) conectado al PaseoTour; correr Prepare.");
+            var uis = Object.FindObjectsByType<PaseoUi>(all, none);
+            var arSessions = Object.FindObjectsByType<ARSession>(all, none);
+            var document = uis.Length == 1 ? uis[0].GetComponent<UIDocument>() : null;
+            if (uis.Length != 1 || tours.Length != 1 || uis[0].Tour != tours[0] || arSessions.Length != 1 ||
+                uis[0].ArSession != arSessions[0] || uis[0].StyleSheet == null || uis[0].RegularFont == null ||
+                uis[0].StrongFont == null || document == null || document.panelSettings == null ||
+                document.panelSettings.themeStyleSheet == null)
+                errors.Add("Debe haber una única interfaz (PaseoUi + UIDocument con PanelSettings y tema) conectada al PaseoTour, la ARSession, el estilo y las fuentes; correr Prepare.");
+            if (arSessions.Length == 1 && arSessions[0].enabled)
+                errors.Add("La ARSession debe quedar apagada en la escena: la enciende la bienvenida después de los permisos; correr Prepare.");
+            if (Object.FindObjectsByType<TextMesh>(all, none).Length != 0)
+                errors.Add("Quedan textos 3D (TextMesh) en la escena: los nombres van en la interfaz; correr Prepare.");
         }
 
         [MenuItem("AncoRA/Paseo/Comprobar carga nativa de los mapas")]
