@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using Immersal;
 using Immersal.XR;
 using UnityEngine;
@@ -57,6 +58,8 @@ namespace AncorRA.AR
         readonly PaseoMapLoad mapLoad = new();
         PaseoBoxStore store;
         float sceneStart;
+        // When the scene loaded, which is when the SDK ran its own start; Begin resets sceneStart but not this.
+        float loadedAt;
         string error = "";
         bool reportedTimeout;
         bool pendingLoadsResolved;
@@ -64,6 +67,13 @@ namespace AncorRA.AR
         int lastLocatedMapId = -1;
         int localizationAttempts;
         int localizationFailures;
+        Task sdkRetry;
+        float lastSdkTry = float.NegativeInfinity;
+        int sdkRetries;
+        bool begun = true;
+        readonly PaseoPace pace = new();
+        readonly List<Vector3> shownViewportPoints = new();
+        ImmersalSession session;
 
         public ImmersalSDK Sdk => sdk;
         public Localizer Localizer => localizer;
@@ -71,6 +81,51 @@ namespace AncorRA.AR
         public string Error => error;
         public bool SdkReady => sdk != null && sdk.IsReady;
         public float SecondsSinceStart => Time.realtimeSinceStartup - sceneStart;
+        public bool Begun => begun;
+        public int ShownCount => maps.Values.Count(m => m.Shown);
+        /// <summary>Seconds between localization tries right now (PaseoPace).</summary>
+        public float LocalizationInterval { get; private set; } = PaseoPace.FastSeconds;
+        public string LocalizationSummary => $"{localizationAttempts} intentos, {localizationFailures} sin coincidencia";
+
+        /// <summary>The interface holds the tour until the welcome is closed and the permissions answered (PaseoUi).</summary>
+        public void WaitForBegin() => begun = false;
+
+        /// <summary>Starts the clocks of the SDK timeout and retry, so time spent on the welcome does not count.</summary>
+        public void Begin()
+        {
+            if (begun)
+                return;
+            begun = true;
+            sceneStart = Time.realtimeSinceStartup;
+            Debug.Log($"{Tag} Comienza el paseo: bienvenida cerrada y permisos respondidos.");
+        }
+
+        public IReadOnlyList<PaseoMapRow> MapRows()
+        {
+            var rows = new List<PaseoMapRow>();
+            foreach (var runtime in maps.Values)
+            {
+                var c = runtime.Content;
+                var filter = runtime.Filter;
+                bool hasFilter = filter != null;
+                rows.Add(PaseoMapRow.Build(new PaseoMapRowInputs
+                {
+                    MapId = c.MapId,
+                    BuildingName = c.BuildingName,
+                    Loaded = mapLoad.IsLoaded(c.MapId),
+                    Failed = mapLoad.IsFailed(c.MapId),
+                    Located = visibility.IsLocated(c.MapId),
+                    Shown = runtime.Shown,
+                    HasFilter = hasFilter,
+                    Placed = c.Placed,
+                    PhoneValues = runtime.PhonePose || runtime.PhoneSize,
+                    Last = hasFilter ? filter.LastReport : null,
+                    Used = hasFilter ? filter.UsedResults : 0,
+                    Seen = hasFilter ? filter.Results : 0
+                }));
+            }
+            return rows;
+        }
 
         public string FirstMapStillLoading
         {
@@ -97,7 +152,8 @@ namespace AncorRA.AR
         {
             // The development console pops up on every error and covers the adjust bar; errors still reach logcat.
             Debug.developerConsoleVisible = false;
-            sceneStart = Time.realtimeSinceStartup;
+            sceneStart = loadedAt = Time.realtimeSinceStartup;
+            session = sdk != null ? sdk.Session as ImmersalSession : null;
             XRMapVisualization.pointCloudVisible = false;
             store = new PaseoBoxStore();
 
@@ -262,8 +318,49 @@ namespace AncorRA.AR
                     : $"{Tag} Se oculta la caja del mapa {runtime.Content.MapId} ({runtime.Content.BuildingName}).");
             }
 
+            UpdatePace(now, tracking);
             CheckSdkStart();
+            RetrySdkStart(now, tracking);
             ResolvePendingLoads();
+        }
+
+        // Fast while searching, slow while the camera rests on a building already located (PaseoPace).
+        void UpdatePace(float now, bool tracking)
+        {
+            shownViewportPoints.Clear();
+            var cam = Camera.main;
+            if (tracking && cam != null)
+                foreach (var runtime in maps.Values)
+                    if (runtime.Shown)
+                        shownViewportPoints.Add(cam.WorldToViewportPoint(runtime.Content.transform.position));
+            bool locatedInView = PaseoCardChoice.Pick(shownViewportPoints) >= 0;
+            float interval = pace.Interval(now, locatedInView);
+            if (Mathf.Approximately(interval, LocalizationInterval))
+                return;
+            LocalizationInterval = interval;
+            if (session != null)
+                session.SessionUpdateInterval = interval;
+            Debug.Log($"{Tag} Ritmo de ubicación: un intento cada {interval:F1} s ({(locatedInView ? "edificio ubicado a la vista" : "buscando")}).");
+        }
+
+        // The SDK configures the camera only once; if the camera was not running yet (the permission dialog of the first
+        // launch) it stays not ready and nothing localizes. Start it again once the camera runs (PaseoSdkStart).
+        void RetrySdkStart(float now, bool tracking)
+        {
+            if (!begun)
+                return;
+            if (sdkRetry is { IsFaulted: true })
+            {
+                Debug.LogError($"{Tag} El reintento de inicio del SDK falló: {sdkRetry.Exception?.GetBaseException().Message}");
+                sdkRetry = null;
+            }
+            if (sdk == null || !PaseoSdkStart.ShouldRetry(SdkReady, tracking, mapLoad.FirstPending < 0,
+                    sdkRetry is { IsCompleted: false }, now - loadedAt, now - lastSdkTry))
+                return;
+            lastSdkTry = now;
+            sdkRetries++;
+            Debug.LogWarning($"{Tag} El SDK no quedó listo (la cámara no corría cuando se configuró); se inicia otra vez (intento {sdkRetries}).");
+            sdkRetry = sdk.Initialize();
         }
 
         // A map whose native load failed never fires its event, so once the SDK is ready it is reported as failed
@@ -299,7 +396,7 @@ namespace AncorRA.AR
                 error = "";
                 return;
             }
-            if (reportedTimeout || SecondsSinceStart < SdkStartTimeoutSeconds)
+            if (!begun || reportedTimeout || SecondsSinceStart < SdkStartTimeoutSeconds)
                 return;
             reportedTimeout = true;
             error = "El SDK no quedó listo en 15 s; revisar el log de inicio.";
