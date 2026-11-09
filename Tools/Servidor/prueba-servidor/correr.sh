@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Encargo de validacion AncoRA: COLMAP (global_mapper + mapper incremental) en Docker.
+# Prueba del servidor AncoRA: COLMAP (global_mapper + mapper incremental) en Docker.
 # Uso: ./correr.sh <carpeta_fotos> [carpeta_salida]      (salida por defecto: ./resultados)
 # Env: ANCORA_SIN_GPU=1 (modo CPU, solo pruebas), ANCORA_IMAGEN (otra imagen Docker),
 #      ANCORA_OMITIR_DISCO=1 (omite la revision de espacio, solo pruebas locales),
@@ -197,7 +197,7 @@ alinear() { # alinear <corrida>: align the largest sub-model using the GPS prior
   colmap model_converter --input_path "/salida/trabajo/$c-alineado" --output_path "/salida/modelos/$c/alineado/puntos.ply" --output_type PLY
 }
 
-log "Encargo AncoRA. Fotos: $FOTOS  Salida: $OUT  Imagen: $IMAGEN"
+log "Prueba del servidor AncoRA. Fotos: $FOTOS  Salida: $OUT  Imagen: $IMAGEN"
 rm -f "$TRAB/.listo-preflight"   # checks (GPU, disk, same photos) always run, also when resuming
 paso preflight fatal preflight
 paso extraccion fatal extraer
