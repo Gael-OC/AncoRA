@@ -1,0 +1,55 @@
+ENCARGO DE VALIDACION - AncoRA (reconstruccion con COLMAP en GPU)
+=================================================================
+
+Que es
+------
+Un script que corre COLMAP 4.2.1 (dentro de Docker, version fija) sobre una carpeta de fotos
+de dron (unas 234 fotos JPG con GPS en el EXIF) y prueba dos metodos de reconstruccion
+(GLOMAP "global_mapper" y "mapper" incremental). Al final deja un informe y un zip con
+todo lo necesario. No modifica las fotos ni nada fuera de la carpeta de salida.
+
+Requisitos
+----------
+- Linux con GPU NVIDIA, Docker y NVIDIA Container Toolkit (que "docker run --gpus all" funcione).
+- Internet la primera vez: descarga la imagen de COLMAP (unos 3,4 GB comprimida, ~9 GB en disco).
+- Unos 20 GB libres en el disco de la carpeta de salida (mas ~9 GB para la imagen de Docker).
+  Bash y, si es posible, python3 y zip.
+- El script se detiene al inicio, con un mensaje claro, si falta algo (Docker, GPU, espacio,
+  menos de 3 fotos, fotos vacias).
+
+Como correrlo (un solo comando)
+-------------------------------
+    chmod +x correr.sh
+    ./correr.sh /ruta/a/las/fotos /ruta/de/salida
+
+La carpeta de salida es opcional (por defecto "./resultados"). Usar siempre la misma carpeta
+de salida si se vuelve a lanzar.
+
+Si se corta (SSH, corte de luz, etc.) basta con lanzar EXACTAMENTE el mismo comando otra vez:
+retoma desde el ultimo paso terminado y salta los que ya estan hechos. Las revisiones del
+inicio (GPU, espacio) se repiten siempre; si las fotos ya no son las mismas, se detiene y pide
+otra carpeta de salida.
+
+Si Docker da "Permission denied" al leer las fotos en un equipo con SELinux (RHEL, Fedora,
+Rocky...), avisenos: hay que agregar ":z" a los volumenes; no lo hacemos por defecto porque
+cambia etiquetas de los archivos.
+
+Para que sobreviva al cierre de SSH:
+    nohup ./correr.sh /ruta/a/las/fotos /ruta/de/salida > salida-consola.txt 2>&1 &
+    tail -f salida-consola.txt        (Ctrl+C para dejar de mirar; el trabajo sigue)
+o bien con tmux:
+    tmux new -s ancora
+    ./correr.sh /ruta/a/las/fotos /ruta/de/salida
+    (separarse con Ctrl+B y luego D; volver con "tmux attach -t ancora")
+
+Cuanto tarda
+------------
+Para ~234 fotos: aprox. 1-3 horas, depende de la GPU (estimacion; no la hemos medido en su equipo).
+Los tiempos reales quedan en tiempos.tsv.
+
+Que devolvernos
+---------------
+SOLO el archivo  resultados-<fecha>-<equipo>.zip  que se crea dentro de la carpeta de salida
+(el script imprime su ruta al final, junto con "TODO BIEN" o "CON PROBLEMAS").
+Envielo aunque diga "CON PROBLEMAS": trae el registro para saber que paso.
+No hace falta enviar las fotos ni la base de datos (no van en el zip).
