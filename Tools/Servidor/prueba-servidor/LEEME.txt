@@ -1,9 +1,12 @@
-ENCARGO DE VALIDACION - AncoRA (reconstruccion con COLMAP en GPU)
-=================================================================
+PRUEBA DEL SERVIDOR - AncoRA (reconstruccion con COLMAP en GPU)
+===========================================================
 
 Que es
 ------
-Un script que corre COLMAP 4.2.1 (dentro de Docker, version fija) sobre una carpeta de fotos
+Una prueba para comprobar que el servidor puede correr nuestra reconstruccion 3D con la GPU.
+Todavia no es el mapa completo: ese script lo mandamos despues, cuando esta prueba salga bien.
+
+El script corre COLMAP 4.2.1 (dentro de Docker, version fija) sobre una carpeta de fotos
 de dron (unas 234 fotos JPG con GPS en el EXIF) y prueba dos metodos de reconstruccion
 (GLOMAP "global_mapper" y "mapper" incremental). Al final deja un informe y un zip con
 todo lo necesario. No modifica las fotos ni nada fuera de la carpeta de salida.
