@@ -1,0 +1,10 @@
+{
+  "cajas": [
+    {
+      "id": "CienciasBasicas",
+      "posicion": [22.51, 3.725, 17.52],
+      "giro": 216.11,
+      "tamano": [19.9, 8.65, 10.7]
+    }
+  ]
+}

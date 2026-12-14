@@ -1,0 +1,130 @@
+{
+  "version": 1,
+  "_nota": "Parametros de todas las etapas. correr.sh arma trabajo/campus.efectivo.json (esto + 'ensayo' si ANCORA_ENSAYO=1 + variables de entorno) y se lo pasa a cada modulo con --config. Las claves que empiezan con _ son comentarios.",
+  "orden": [
+    "marcas",
+    "sift",
+    "sift-global",
+    "retrieval",
+    "aliked",
+    "disk",
+    "incremental",
+    "roma",
+    "elegir",
+    "informe",
+    "densa"
+  ],
+  "_orden_nota": "Etapas habilitadas. El orden de ejecucion es fijo (el de correr.sh); quitar un nombre de esta lista omite la etapa. Siempre corren preflight, entorno, catalogo y el zip final.",
+  "presupuesto_horas": 0,
+  "_presupuesto_nota": "0 = sin limite. Si es > 0 y ya se gastaron esas horas desde el inicio de la corrida, las etapas OPCIONALES (incremental, roma, densa) se omiten con aviso; lo demas sigue. ANCORA_HORAS_MAX lo reemplaza.",
+  "sift": {
+    "max_features": 16384,
+    "max_image_size": 3200
+  },
+  "aliked": {
+    "max_keypoints": 8192,
+    "resize": 2400,
+    "detection_threshold": 0.2
+  },
+  "disk": {
+    "max_keypoints": 8192,
+    "resize": 2400
+  },
+  "lightglue": {
+    "filter_threshold": 0.1
+  },
+  "retrieval": {
+    "modelo": "dinov2_vits14",
+    "vecinos": 100,
+    "ventana_tiempo": 30,
+    "vecinos_gps_dron_m": 60,
+    "vecinos_gps_tel_dron_m": 50,
+    "pares_dron_telefono": 30,
+    "pares_por_marca": 40,
+    "resize": 448
+  },
+  "roma": {
+    "habilitado": true,
+    "max_pares": 400
+  },
+  "pseudo": {
+    "fraccion": 0.05,
+    "pasadas_enteras": 2,
+    "semilla": 13
+  },
+  "densa": {
+    "habilitado": true,
+    "max_imagenes": 600,
+    "max_size": 2000
+  },
+  "elegir": {
+    "pesos": {
+      "registradas_mayor": 3.0,
+      "pseudo_ubicadas": 3.0,
+      "error_comprobacion": 3.0,
+      "residuo_escala": 1.0,
+      "reproyeccion": 1.0,
+      "pseudo_error_pos": 1.0
+    }
+  },
+  "marcas": {
+    "procesos": 0
+  },
+  "mapeo": {
+    "global": {},
+    "incremental": {}
+  },
+  "zip": {
+    "max_modelo_parcial_mb": 1024
+  },
+  "gpu": {
+    "vram_min_mb": 30000
+  },
+  "origen_enu": {
+    "lat0": -29.963974294324775,
+    "lon0": -71.34922789829494
+  },
+  "ensayo": {
+    "_nota": "Modo ensayo (ANCORA_ENSAYO=1): prueba todo el flujo en un equipo sin GPU con pocas fotos. camaras/max_fotos eligen el subconjunto del catalogo; el resto se mezcla sobre esta configuracion.",
+    "camaras": [
+      "15t"
+    ],
+    "max_fotos": 12,
+    "orden": [
+      "marcas",
+      "sift",
+      "sift-global",
+      "retrieval",
+      "aliked",
+      "disk",
+      "incremental",
+      "elegir",
+      "informe"
+    ],
+    "sift": {
+      "max_features": 2000,
+      "max_image_size": 1024
+    },
+    "aliked": {
+      "max_keypoints": 1024,
+      "resize": 640
+    },
+    "disk": {
+      "max_keypoints": 1024,
+      "resize": 640
+    },
+    "retrieval": {
+      "vecinos": 6,
+      "resize": 224
+    },
+    "roma": {
+      "habilitado": false
+    },
+    "densa": {
+      "habilitado": false
+    },
+    "marcas": {
+      "procesos": 2
+    }
+  }
+}
