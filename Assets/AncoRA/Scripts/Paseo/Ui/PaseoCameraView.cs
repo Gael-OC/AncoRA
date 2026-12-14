@@ -5,8 +5,8 @@ namespace AncorRA.AR
 {
     /// <summary>
     /// The overlay on the camera: status pill on top with the search activity under it, the card at the bottom (a hint,
-    /// or the building that was recognised) a help button that brings the welcome back, the switch of the animated park and
-    /// the era selector under the card, with the year shown large for a moment after each change.
+    /// or the building that was recognised) a help button that brings the welcome back, the switch of the animated park (team
+    /// profile only) and the era selector under the card, with the year shown large for a moment after each change.
     /// </summary>
     public sealed class PaseoCameraView
     {
@@ -20,13 +20,17 @@ namespace AncorRA.AR
         readonly Label recording;
         readonly VisualElement card;
         readonly Label title;
-        readonly Label chip;
+        readonly VisualElement mark;
+        readonly Button info;
+        readonly bool teamTools;
+        PaseoStatusLevel statusLevel;
         readonly Label subtitle;
         readonly Button stopCapture;
         bool capturing;
         PaseoActivityLine shownActivity;
 
         public const string ParkOffClass = "paseo-park--off";
+        public const string PendingMarkClass = "paseo-mark--pending";
 
         readonly Button park;
         public const string EpochOnClass = "paseo-epoch--on";
@@ -38,6 +42,7 @@ namespace AncorRA.AR
 
         public event Action HelpRequested;
         public event Action ParkToggled;
+        public event Action InfoRequested;
         public event Action<PaseoEpoch> EpochRequested;
         public event Action StopCaptureRequested;
 
@@ -48,6 +53,7 @@ namespace AncorRA.AR
 
         public PaseoCameraView(bool teamTools)
         {
+            this.teamTools = teamTools;
             Root = new VisualElement { name = "camara", pickingMode = PickingMode.Ignore };
             Root.AddToClassList("paseo-camera");
 
@@ -86,10 +92,14 @@ namespace AncorRA.AR
             help.AddToClassList(PaseoUiKit.StrongClass);
             Root.Add(help);
 
-            park = new Button(PressPark) { name = "parque", text = "Parque" };
-            park.AddToClassList("paseo-park");
-            park.AddToClassList(PaseoUiKit.StrongClass);
-            Root.Add(park);
+            // The park stays as configured (on by default); only the team can switch it.
+            if (teamTools)
+            {
+                park = new Button(PressPark) { name = "parque", text = "Parque" };
+                park.AddToClassList("paseo-park");
+                park.AddToClassList(PaseoUiKit.StrongClass);
+                Root.Add(park);
+            }
 
             var bottom = new VisualElement { pickingMode = PickingMode.Ignore };
             bottom.AddToClassList("paseo-bottom");
@@ -106,14 +116,21 @@ namespace AncorRA.AR
             row.AddToClassList("paseo-card__row");
             title = PaseoUiKit.Text("", "paseo-card__title", strong: true);
             title.name = "tarjeta-titulo";
-            chip = PaseoUiKit.Text("Ubicado", "paseo-chip", strong: true);
-            chip.name = "tarjeta-chip";
+            // Square status mark left of the title: green = located, amber = confirming.
+            mark = new VisualElement { name = "tarjeta-marca" };
+            mark.AddToClassList("paseo-mark");
+            row.Add(mark);
             row.Add(title);
-            row.Add(chip);
             card.Add(row);
             subtitle = PaseoUiKit.Text("", "paseo-card__subtitle");
             subtitle.name = "tarjeta-texto";
             card.Add(subtitle);
+            info = new Button(PressInfo) { name = "conocer", text = "Conocer el edificio ›" };
+            info.AddToClassList("paseo-button");
+            info.AddToClassList("paseo-button--outline");
+            info.AddToClassList(PaseoUiKit.StrongClass);
+            card.Add(info);
+            PaseoUiKit.SetHidden(info, true);
             bottom.Add(card);
             var epochs = new VisualElement { name = "epocas" };
             epochs.AddToClassList("paseo-epochs");
@@ -144,8 +161,10 @@ namespace AncorRA.AR
 
         public void PressPark() => ParkToggled?.Invoke();
 
-        /// <summary>Reflects whether the animated park is on: the button greys out when it is off.</summary>
-        public void SetPark(bool on) => park.EnableInClassList(ParkOffClass, !on);
+        public void PressInfo() => InfoRequested?.Invoke();
+
+        /// <summary>Reflects whether the animated park is on: the button greys out when it is off. No-op without team tools.</summary>
+        public void SetPark(bool on) => park?.EnableInClassList(ParkOffClass, !on);
 
         /// <summary>Marks the era on show in the selector.</summary>
         public void SetEpoch(PaseoEpoch epoch)
@@ -168,9 +187,16 @@ namespace AncorRA.AR
         public void SetStatus(string text, PaseoStatusLevel level)
         {
             status.text = text;
+            statusLevel = level;
+            UpdatePill();
             pill.EnableInClassList("paseo-pill--ok", level == PaseoStatusLevel.Ok);
             pill.EnableInClassList("paseo-pill--error", level == PaseoStatusLevel.Error);
         }
+
+        // One message at a time for the visitor: the pill gives way to the card, except for an error (never hidden).
+        // The team always sees it.
+        void UpdatePill() =>
+            PaseoUiKit.SetHidden(pill, !teamTools && !PaseoUiKit.IsHidden(card) && statusLevel != PaseoStatusLevel.Error);
 
         /// <summary>What the search is doing (PaseoActivity). A new match or discard pops so the eye catches it.</summary>
         public void SetActivity(PaseoActivityLine line)
@@ -209,6 +235,7 @@ namespace AncorRA.AR
             stopCapture.SetEnabled(recording);
             stopCapture.text = recording ? "Detener captura y guardar" : "Preparando o guardando…";
             PaseoUiKit.SetHidden(card, busy || Card.Kind == PaseoCardKind.None);
+            UpdatePill();
         }
 
         public void SetCard(PaseoCard next)
@@ -218,14 +245,15 @@ namespace AncorRA.AR
             bool newContent = next.Kind != Card.Kind || next.Title != Card.Title;
             Card = next;
             PaseoUiKit.SetHidden(card, capturing || next.Kind == PaseoCardKind.None);
+            UpdatePill();
             if (next.Kind == PaseoCardKind.None)
                 return;
             title.text = next.Title;
             subtitle.text = next.Subtitle ?? "";
             PaseoUiKit.SetHidden(subtitle, string.IsNullOrEmpty(next.Subtitle));
-            PaseoUiKit.SetHidden(chip, next.Kind != PaseoCardKind.Building);
-            chip.text = next.Confirmed ? "Ubicado" : "Confirmando";
-            chip.EnableInClassList("paseo-chip--pending", !next.Confirmed);
+            PaseoUiKit.SetHidden(mark, next.Kind != PaseoCardKind.Building);
+            mark.EnableInClassList(PendingMarkClass, !next.Confirmed);
+            PaseoUiKit.SetHidden(info, next.Kind != PaseoCardKind.Building || !next.HasInfo);
             if (!newContent)
                 return;
             // Start below and transparent; the USS transition brings it up once the class goes on the next frames.
