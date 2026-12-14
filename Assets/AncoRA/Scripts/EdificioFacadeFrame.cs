@@ -39,7 +39,9 @@ namespace AncorRA.AR
         Mesh mesh;
         MeshRenderer meshRenderer;
         Material outlineMaterial;
+        Material contrastMaterial;
         bool outlineOnly;
+        bool highContrast;
 
         public float WidthMeters => widthMeters;
         public float HeightMeters => heightMeters;
@@ -50,6 +52,14 @@ namespace AncorRA.AR
         public bool PlacedByTeam => placedByTeam;
         public bool IsVisible => meshRenderer != null && meshRenderer.enabled;
         public bool OutlineOnly => outlineOnly;
+
+        /// <summary>Shows a dark stroke around the yellow box edges in the offline preview.</summary>
+        public void SetHighContrast(bool value)
+        {
+            if (highContrast == value) return;
+            highContrast = value;
+            Rebuild();
+        }
 
         /// <summary>Diagnostic edges over a model, without painting its faces.</summary>
         public void SetOutlineOnly(bool value)
@@ -127,6 +137,12 @@ namespace AncorRA.AR
                 else DestroyImmediate(outlineMaterial);
                 outlineMaterial = null;
             }
+            if (contrastMaterial != null)
+            {
+                if (Application.isPlaying) Destroy(contrastMaterial);
+                else DestroyImmediate(contrastMaterial);
+                contrastMaterial = null;
+            }
         }
         void OnDestroy() => ReleaseMesh();
 
@@ -164,10 +180,22 @@ namespace AncorRA.AR
         {
             if (meshRenderer == null)
                 meshRenderer = GetComponent<MeshRenderer>();
-            if (outlineOnly && outlineMaterial == null && borderMaterial != null)
+            bool contrast = highContrast && IsBox && borderMaterial != null;
+            if ((outlineOnly || contrast) && outlineMaterial == null && borderMaterial != null)
                 outlineMaterial = new Material(borderMaterial)
                     { name = "Bordes de ajuste", renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 20 };
-            meshRenderer.sharedMaterials = new[] { outlineOnly ? outlineMaterial : borderMaterial, solid && solidMaterial != null ? solidMaterial : fillMaterial };
+            var fill = solid && solidMaterial != null ? solidMaterial : fillMaterial;
+            if (contrast)
+            {
+                if (contrastMaterial == null)
+                {
+                    contrastMaterial = new Material(borderMaterial)
+                        { name = "Silueta de alto contraste", renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 19 };
+                    contrastMaterial.SetColor("_BaseColor", new Color(.04f, .05f, .07f, 1f));
+                }
+                meshRenderer.sharedMaterials = new[] { outlineMaterial, fill, contrastMaterial };
+            }
+            else meshRenderer.sharedMaterials = new[] { outlineOnly ? outlineMaterial : borderMaterial, fill };
         }
 
         Mesh BuildFlatMesh()
@@ -218,6 +246,7 @@ namespace AncorRA.AR
             var vertices = new List<Vector3>(128);
             var edges = new List<int>(12 * 36 + 12);
             var faces = new List<int>(36);
+            var backing = highContrast && borderMaterial != null ? new List<int>(12 * 36) : null;
 
             // Six faces as quads over the outer box.
             var half = new Vector3(w, h, d);
@@ -252,18 +281,27 @@ namespace AncorRA.AR
                         var size = new Vector3(b, b, b);
                         size[axis] = half[axis] * 2f + b;
                         AddBox(vertices, edges, center, size);
+                        if (backing != null)
+                        {
+                            size[u] = size[v] = b * 1.9f;
+                            size[axis] = half[axis] * 2f + b * 1.9f;
+                            AddBox(vertices, backing, center, size);
+                        }
                     }
             }
 
             // A cross on the +Z face marks the front. Without it a box looks the same turned 180 degrees, and placing it
             // turned in one map and not in the other would corrupt the map-to-map alignment derived from both poses.
-            AddCross(vertices, edges, w, h, d + b * 0.5f, b);
+            if (backing == null)
+                AddCross(vertices, edges, w, h, d + b * 0.5f, b);
 
             var box = new Mesh { name = "Caja edificio (generada)", hideFlags = HideFlags.DontSave };
             box.SetVertices(vertices);
-            box.subMeshCount = 2;
+            box.subMeshCount = backing == null ? 2 : 3;
             box.SetTriangles(edges, 0);
             box.SetTriangles(faces, 1);
+            if (backing != null)
+                box.SetTriangles(backing, 2);
             box.RecalculateBounds();
             box.RecalculateNormals();
             return box;

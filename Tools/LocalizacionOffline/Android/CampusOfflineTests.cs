@@ -83,6 +83,54 @@ namespace AncorRA.Editor
         }
 
         [Test]
+        public void PortraitRetryMagnifiesWithoutChangingOpticalRay()
+        {
+            var full = CampusOpticalFrame.FrameBounds(480, 640, 640, 480, crop: false);
+            var crop = CampusOpticalFrame.FrameBounds(480, 640, 640, 480, crop: true);
+            Assert.That(full, Is.EqualTo(new RectInt(140, 0, 360, 480)));
+            Assert.That(crop.width, Is.EqualTo(640));
+            Assert.That(crop.yMin, Is.LessThan(0));
+            var principal = new Vector2(231.5f, 310.5f);
+            var pixel = new Vector2(330, 284);
+            foreach (var frame in new[] { full, crop })
+            {
+                var offset = CampusOpticalFrame.ToFrame(pixel, 480, 640, frame) -
+                    CampusOpticalFrame.ToFrame(principal, 480, 640, frame);
+                Assert.That(offset.x / (frame.width / 480f), Is.EqualTo(pixel.x - principal.x).Within(.001f));
+                Assert.That(offset.y / (frame.height / 640f), Is.EqualTo(pixel.y - principal.y).Within(.001f));
+            }
+            Assert.That(CampusOpticalFrame.FrameBounds(640, 480, 640, 480, crop: true),
+                Is.EqualTo(new RectInt(0, 0, 640, 480)));
+        }
+
+        [Test]
+        public void HighContrastBoxDrawsDarkBackingBeforeItsTwelveEdges()
+        {
+            var owner = new GameObject("Caja");
+            var border = new Material(Shader.Find("AncoRA/Paseo/Caja"));
+            try
+            {
+                var box = owner.AddComponent<EdificioFacadeFrame>();
+                box.Configure(5, 6, 7, border, null, null, false);
+                box.SetHighContrast(true);
+                var mesh = owner.GetComponent<MeshFilter>().sharedMesh;
+                var materials = owner.GetComponent<MeshRenderer>().sharedMaterials;
+                Assert.That(mesh.subMeshCount, Is.EqualTo(3));
+                Assert.That(mesh.GetIndexCount(0), Is.EqualTo(12 * 36));
+                Assert.That(mesh.GetIndexCount(2), Is.EqualTo(mesh.GetIndexCount(0)));
+                Assert.That(materials[2].renderQueue, Is.LessThan(materials[0].renderQueue));
+                Assert.That(materials[2].GetColor("_BaseColor").maxColorComponent, Is.LessThan(.1f));
+                box.SetHighContrast(false);
+                Assert.That(owner.GetComponent<MeshFilter>().sharedMesh.subMeshCount, Is.EqualTo(2));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(owner);
+                UnityEngine.Object.DestroyImmediate(border);
+            }
+        }
+
+        [Test]
         public void GravityCorrectionKeepsTheOpticalCenterAndDoesNotTiltBuildings()
         {
             var root = new Pose(new Vector3(11, -2, 3), Quaternion.Euler(3f, 126f, -2f));

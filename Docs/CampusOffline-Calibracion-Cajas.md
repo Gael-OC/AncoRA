@@ -28,4 +28,4 @@ python "$T/medir_cajas.py" --model "$OUT/datos/modelo" \
   --output "$OUT/calibracion-cajas/medidas.json"
 ```
 
-El generador de proyecto Android aplica `Android/cajas-calibradas.json` y permite especificar otro archivo de cajas con `--boxes`. Cada entrada usa el identificador del edificio, centro en coordenadas de escena (este, arriba, norte), giro Unity y ancho, alto y fondo en metros. La calibración incorporada corrige la cota de techo de Ciencias Básicas. Falta el levantamiento completo de las demás cajas y la prueba física del APK de calibración.
+El generador de proyecto Android aplica `Android/cajas-calibradas.json` y permite especificar otro archivo de cajas con `--boxes`. Cada entrada usa el identificador del edificio, centro en coordenadas de escena (este, arriba, norte), giro Unity y ancho, alto y fondo en metros. El APK 0.4.0 incorpora la envolvente revisada del EIC y conserva el techo medido de Ciencias Básicas. [Revisión de las fotos y calibraciones del 14 de diciembre](CampusOffline-Campo-2026-12-14.md)

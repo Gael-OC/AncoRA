@@ -12,6 +12,7 @@ namespace AncorRA.AR
         public const int Height = 480;
         readonly float[] nativePose = new float[7];
         public RectInt ImageBounds { get; private set; }
+        public bool HasAlternateFraming { get; private set; }
 
 #if UNITY_ANDROID && !UNITY_EDITOR
         // See the versioned structs in the ARCore XR plugin's UnityXRNativePtrs.h.
@@ -29,7 +30,7 @@ namespace AncorRA.AR
 #endif
 
         public bool TryRead(ARCameraManager manager, ARSession session, Camera camera, Transform origin,
-            long stamp, byte[] gray, float[] K, out Pose world, out IntPtr identity)
+            long stamp, byte[] gray, float[] K, out Pose world, out IntPtr identity, bool crop = false)
         {
             identity = IntPtr.Zero;
             world = default;
@@ -77,40 +78,40 @@ namespace AncorRA.AR
                 bool swapped = (quarter & 1) != 0;
                 int inputWidth = swapped ? image.height : image.width;
                 int inputHeight = swapped ? image.width : image.height;
-                float fit = Mathf.Min((float)Width / inputWidth, (float)Height / inputHeight);
-                int usedWidth = Mathf.RoundToInt(inputWidth * fit);
-                int usedHeight = Mathf.RoundToInt(inputHeight * fit);
-                int leftPad = (Width - usedWidth) / 2;
-                int topPad = (Height - usedHeight) / 2;
-                ImageBounds = new RectInt(leftPad, topPad, usedWidth, usedHeight);
-                float sx = (float)usedWidth / inputWidth, sy = (float)usedHeight / inputHeight;
+                var bounds = CampusOpticalFrame.FrameBounds(inputWidth, inputHeight, Width, Height, crop);
+                int left = Mathf.Max(0, bounds.xMin), top = Mathf.Max(0, bounds.yMin);
+                int right = Mathf.Min(Width, bounds.xMax), bottom = Mathf.Min(Height, bounds.yMax);
+                ImageBounds = new RectInt(left, top, right - left, bottom - top);
+                HasAlternateFraming = inputWidth * Height != inputHeight * Width;
+                float sx = (float)bounds.width / inputWidth, sy = (float)bounds.height / inputHeight;
                 var principal = CampusOpticalFrame.FromRaw(intrinsics.principalPoint, image.width, image.height, quarter);
                 K[0] = (swapped ? intrinsics.focalLength.y : intrinsics.focalLength.x) * sx;
                 K[1] = (swapped ? intrinsics.focalLength.x : intrinsics.focalLength.y) * sy;
-                K[2] = (principal.x + .5f) * sx - .5f + leftPad;
-                K[3] = (principal.y + .5f) * sy - .5f + topPad;
+                var framedPrincipal = CampusOpticalFrame.ToFrame(principal, inputWidth, inputHeight, bounds);
+                K[2] = framedPrincipal.x;
+                K[3] = framedPrincipal.y;
 
                 var plane = image.GetPlane(0);
                 var data = plane.data;
                 int stride = plane.rowStride, step = plane.pixelStride;
                 if (stride <= 0 || step <= 0 || data.Length <= (image.height - 1) * stride + (image.width - 1) * step)
                     return false;
-                if (usedWidth != Width || usedHeight != Height)
+                if (ImageBounds.width != Width || ImageBounds.height != Height)
                     Array.Fill(gray, (byte)114);
                 int inverseQuarter = (4 - quarter) % 4;
-                for (int y = 0; y < usedHeight; y++)
+                for (int y = top; y < bottom; y++)
                 {
-                    float v = Mathf.Clamp((y + .5f) / sy - .5f, 0, inputHeight - 1);
-                    int row = (y + topPad) * Width + leftPad;
-                    for (int x = 0; x < usedWidth; x++)
+                    float v = Mathf.Clamp((y - bounds.y + .5f) / sy - .5f, 0, inputHeight - 1);
+                    int row = y * Width;
+                    for (int x = left; x < right; x++)
                     {
-                        float u = Mathf.Clamp((x + .5f) / sx - .5f, 0, inputWidth - 1);
+                        float u = Mathf.Clamp((x - bounds.x + .5f) / sx - .5f, 0, inputWidth - 1);
                         var source = CampusOpticalFrame.FromRaw(new Vector2(u, v), inputWidth, inputHeight, inverseQuarter);
-                        int left = (int)source.x, right = Mathf.Min(left + 1, image.width - 1);
+                        int first = (int)source.x, second = Mathf.Min(first + 1, image.width - 1);
                         int upper = (int)source.y, lower = Mathf.Min(upper + 1, image.height - 1);
-                        float dx = source.x - left, dy = source.y - upper;
-                        float a = Mathf.Lerp(data[upper * stride + left * step], data[upper * stride + right * step], dx);
-                        float b = Mathf.Lerp(data[lower * stride + left * step], data[lower * stride + right * step], dx);
+                        float dx = source.x - first, dy = source.y - upper;
+                        float a = Mathf.Lerp(data[upper * stride + first * step], data[upper * stride + second * step], dx);
+                        float b = Mathf.Lerp(data[lower * stride + first * step], data[lower * stride + second * step], dx);
                         gray[row + x] = (byte)Mathf.RoundToInt(Mathf.Lerp(a, b, dy));
                     }
                 }
