@@ -1,0 +1,703 @@
+using System;
+using System.IO;
+using System.Collections;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.Profiling;
+using UnityEngine.XR.ARFoundation;
+#if UNITY_ANDROID && !UNITY_EDITOR
+using UnityEngine.Android;
+#endif
+
+namespace AncorRA.AR
+{
+    [Serializable]
+    public sealed class CampusResult
+    {
+        public bool accepted;
+        public string candidate, reason, source;
+        public float[] T_camera_map_row_major;
+        public float confidence, reprojection_px, coverage;
+        public int inliers, pairs;
+        // Above these bounds one geometrically valid observation can place the campus immediately.
+        public bool HasStrongSupport => inliers >= 45 && confidence >= .25f && coverage >= .035f && reprojection_px <= 2.5f;
+        public float extract_ms, retrieval_ms, load_ms, match_ms, pose_ms, total_ms;
+    }
+
+    [Serializable]
+    public sealed class CampusReplay { public CampusResult[] frames; }
+
+    public sealed class CampusOfflineTour : MonoBehaviour
+    {
+        [SerializeField] Transform campusRoot, arOrigin;
+        [SerializeField] Camera arCamera;
+        [SerializeField] ARSession session;
+        [SerializeField] ARCameraManager cameraManager;
+        [SerializeField] PaseoMapContent[] buildings;
+        [SerializeField] PaseoEpochFilter epochFilter;
+        [SerializeField] TextAsset registrationFile, bundledReplay;
+
+        readonly CampusCamera capture = new();
+        readonly CampusCorrection correction = new();
+        readonly byte[] gray = new byte[CampusCamera.Width * CampusCamera.Height];
+        readonly float[] intrinsics = new float[4];
+        readonly double[] hints = new double[20];
+        CampusRegistration registration;
+        ResourceRequest[] modelRequests;
+        bool[] modelsLoaded;
+        bool begun, replayMode, wasTracking, paused, fixtureAttempt;
+        bool park = true;
+        IntPtr nativeSession;
+        int generation, capturedGeneration;
+        long capturedStamp;
+        float nextAttempt, pointedSince, started, nextMetrics, peakUnityMiB, fps, lastRefresh;
+        float firstPoseMs, loadedModelsMs, captureMs, nextPerfLog;
+        int frames;
+        Pose opticalPose;
+        Task<string> work;
+        string state = "Buscando";
+        string reason = "";
+        string firstSector = "";
+        float verticalError = -1;
+        CampusResult last;
+        PaseoEpoch epoch = PaseoEpochs.Default;
+        CampusReplay replay;
+        int replayIndex = -1;
+        float previousArHeading = float.NaN;
+        double previousBearing = double.NaN;
+        double frozenSinceBearing = double.NaN;
+#if UNITY_ANDROID && !UNITY_EDITOR
+        AndroidJavaObject engine;
+#endif
+
+        public CampusBoxCalibration Calibration { get; private set; }
+        public Transform CampusRoot => campusRoot;
+        public bool CanCalibrate => !paused && !replayMode && Aligned && ARSession.state == ARSessionState.SessionTracking;
+        bool calibrating;
+        CampusBoxObservation requestedSample;
+        Action<string> sampleFinished;
+        float sampleDeadline;
+
+        public Camera Camera => arCamera;
+        public PaseoMapContent[] Buildings => buildings;
+        public bool HasReplay => bundledReplay != null || File.Exists(ReplayPath);
+        public bool InReplay => replayMode;
+        public bool Aligned => correction.HasPose;
+        public string Candidate => last?.candidate ?? "";
+        public string State => replayMode ? $"{ReplayLabel} · {state}" : state;
+        public string ReplayLabel => last?.source == "simulada" ? "Pose simulada" : "Reproducción";
+        string ReplayPath => Path.Combine(Application.persistentDataPath, "campus-replay.json");
+        string FixturePath => Path.Combine(Application.persistentDataPath, "campus-query.bin");
+        public bool HasFixture => Application.platform == RuntimePlatform.Android && File.Exists(FixturePath);
+
+        public string Diagnostics =>
+            $"Candidata {DisplayName(Candidate)} · {last?.inliers ?? 0}/{last?.pairs ?? 0} inliers · confianza {last?.confidence ?? 0:F2}\n" +
+            $"Captura {captureMs:F0} ms · XFeat {last?.extract_ms ?? 0:F0} · búsqueda {last?.retrieval_ms ?? 0:F0} · carga {last?.load_ms ?? 0:F0}\n" +
+            $"Emparejar {last?.match_ms ?? 0:F0} ms · pose {last?.pose_ms ?? 0:F0} · intento {last?.total_ms ?? 0:F0}\n" +
+            $"Primera pose {(firstPoseMs > 0 ? $"{DisplayName(firstSector)} {firstPoseMs:F0} ms" : "—")} · modelos {loadedModelsMs:F0} ms\n" +
+            (verticalError >= 0 ? $"Inclinación de pose {verticalError:F1}°\n" : "") +
+            $"{fps:F0} FPS · Unity pico {peakUnityMiB:F0} MiB\n{reason}";
+
+        string DisplayName(string id)
+        {
+            foreach (var building in buildings)
+                if (building.BuildingId == id) return building.BuildingName;
+            return string.IsNullOrEmpty(id) ? "—" : id;
+        }
+
+        public void Configure(Transform root, Transform origin, Camera camera, ARSession arSession,
+            PaseoMapContent[] content, PaseoEpochFilter filter, TextAsset register, TextAsset sample)
+        {
+            campusRoot = root;
+            arOrigin = origin;
+            arCamera = camera;
+            session = arSession;
+            cameraManager = camera.GetComponent<ARCameraManager>();
+            buildings = content;
+            epochFilter = filter;
+            registrationFile = register;
+            bundledReplay = sample;
+        }
+
+        void Awake()
+        {
+            registration = registrationFile == null ? null : JsonUtility.FromJson<CampusRegistration>(registrationFile.text);
+            Calibration = new CampusBoxCalibration(Path.Combine(Application.persistentDataPath, "CampusCalibracion"),
+                registrationFile?.text ?? "", buildings);
+            modelRequests = new ResourceRequest[buildings.Length];
+            modelsLoaded = new bool[buildings.Length];
+            Show(false);
+            SetEpoch(PaseoEpochs.Parse(PlayerPrefs.GetString("AncoRA.Campus.Epoca")), false);
+            cameraManager.frameReceived += OnFrame;
+        }
+
+        public void Begin()
+        {
+            if (begun) return;
+            if (registration?.Valid != true)
+            {
+                state = "Coincidencia insuficiente";
+                reason = "Registro métrico del campus ausente o inválido.";
+                return;
+            }
+            begun = true;
+            pointedSince = Time.realtimeSinceStartup;
+            session.enabled = true;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (!Permission.HasUserAuthorizedPermission(Permission.FineLocation))
+            {
+                var callbacks = new PermissionCallbacks();
+                callbacks.PermissionGranted += _ => StartGps();
+                Permission.RequestUserPermissions(new[] { Permission.CoarseLocation, Permission.FineLocation }, callbacks);
+            }
+            else StartGps();
+            EnsureEngine();
+#endif
+        }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        bool EnsureEngine()
+        {
+            if (engine != null) return true;
+            using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+            using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+            try
+            {
+                engine = new AndroidJavaObject("cl.ancora.campus.MobileLocalizer", activity);
+                engine.Call("enableHeading", true);
+            }
+            catch (AndroidJavaException e)
+            {
+                state = "Coincidencia insuficiente";
+                reason = "No se pudo iniciar el motor offline.";
+                Debug.LogException(e);
+            }
+            return engine != null;
+        }
+#endif
+
+        static void StartGps()
+        {
+            if (Input.location.isEnabledByUser && Input.location.status == LocationServiceStatus.Stopped)
+                Input.location.Start(10f, 0f);
+        }
+
+        public void SetEpoch(PaseoEpoch value) => SetEpoch(value, true);
+
+        void SetEpoch(PaseoEpoch value, bool animated)
+        {
+            epoch = value;
+            PlayerPrefs.SetString("AncoRA.Campus.Epoca", PaseoEpochs.Key(value));
+            foreach (var b in buildings) b.SetEpoch(value, animated);
+            if (epochFilter != null) epochFilter.SetEpoch(value, animated);
+        }
+
+        public void TogglePark()
+        {
+            park = !park;
+            foreach (var b in buildings) b.SetParkEnabled(park);
+        }
+
+        public void ResetSearch()
+        {
+            generation++;
+            correction.Reset();
+            Show(false);
+            capturedStamp = 0;
+            nextAttempt = 0;
+            firstPoseMs = 0;
+            firstSector = "";
+            verticalError = -1;
+            loadedModelsMs = 0;
+            pointedSince = Time.realtimeSinceStartup;
+            state = "Buscando";
+            reason = "";
+            last = null;
+        }
+
+        public void SetCalibrationMode(bool active)
+        {
+            if (calibrating == active) return;
+            calibrating = active;
+            generation++;
+            nextAttempt = 0;
+            if (!active) CancelSample("Se cerró la calibración.");
+        }
+
+        public void CaptureAdjustment(CampusBoxObservation sample, Action<string> finished)
+        {
+            if (!CanCalibrate || !calibrating || sampleFinished != null)
+            {
+                finished("Espera una pose confirmada y el seguimiento de cámara.");
+                return;
+            }
+            sample.instante_utc = DateTime.UtcNow.ToString("o");
+            sample.dispositivo = SystemInfo.deviceModel;
+            sample.app = Application.version;
+            sample.anclaje = firstSector;
+            sample.sesion_ar = generation;
+            sample.ancho_imagen = CampusCamera.Width;
+            sample.alto_imagen = CampusCamera.Height;
+            sampleDeadline = Time.realtimeSinceStartup + 3f;
+            requestedSample = sample;
+            sampleFinished = finished;
+        }
+
+        void CancelSample(string text)
+        {
+            requestedSample = null;
+            var finish = sampleFinished;
+            sampleFinished = null;
+            finish?.Invoke(text);
+        }
+
+        void CaptureSample(long stamp)
+        {
+            var sample = requestedSample;
+            if (sample == null || !CanCalibrate) return;
+            evidencePixels ??= new byte[CampusCamera.Width * CampusCamera.Height];
+            var k = new float[4];
+            if (!capture.TryRead(cameraManager, session, arCamera, arOrigin, stamp, evidencePixels, k, out var pose, out var identity) ||
+                identity != nativeSession) return;
+            sample.sensor_ns = stamp;
+            sample.intrinsecos_fx_fy_cx_cy = k;
+            sample.campus_world = AsRows(campusRoot.localToWorldMatrix);
+            sample.optical_world = AsRows(Matrix4x4.TRS(pose.position, pose.rotation, Vector3.one));
+            requestedSample = null;
+            StartCoroutine(SaveRenderedSample(sample));
+        }
+
+        byte[] evidencePixels;
+
+        IEnumerator SaveRenderedSample(CampusBoxObservation sample)
+        {
+            yield return new WaitForEndOfFrame();
+            if (sampleFinished == null) yield break;
+            if (!CanCalibrate || !calibrating || sample.sesion_ar != generation)
+            {
+                CancelSample("Se perdió el seguimiento. Vuelve a localizar y guarda otra vista.");
+                yield break;
+            }
+            Texture2D image = null;
+            string message;
+            try
+            {
+                image = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
+                var previous = RenderTexture.active;
+                try
+                {
+                    RenderTexture.active = null;
+                    image.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0, false);
+                    image.Apply(false);
+                }
+                finally { RenderTexture.active = previous; }
+                sample.ancho_pantalla = image.width;
+                sample.alto_pantalla = image.height;
+                sample.render_camera_world = AsRows(arCamera.transform.localToWorldMatrix);
+                sample.render_projection = AsRows(arCamera.projectionMatrix);
+                Calibration.Save(sample, evidencePixels, image.EncodeToJPG(83));
+                message = $"Vista guardada · {Calibration.Count} en total.";
+            }
+            catch (Exception error)
+            {
+                Debug.LogException(error);
+                message = $"No se guardó la vista. {error.Message}";
+            }
+            finally { if (image != null) Destroy(image); }
+            CancelSample(message);
+        }
+
+        static float[] AsRows(Matrix4x4 matrix)
+        {
+            var values = new float[16];
+            for (int r = 0; r < 4; r++)
+                for (int c = 0; c < 4; c++)
+                    values[r * 4 + c] = matrix[r, c];
+            return values;
+        }
+
+        void OnFrame(ARCameraFrameEventArgs frame)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (calibrating)
+            {
+                if (frame.timestampNs.HasValue) CaptureSample(frame.timestampNs.Value);
+                return;
+            }
+            if (!begun || paused || replayMode || engine == null || work != null ||
+                ARSession.state != ARSessionState.SessionTracking || !frame.timestampNs.HasValue ||
+                frame.timestampNs.Value == capturedStamp || Time.realtimeSinceStartup < nextAttempt)
+                return;
+            float before = Time.realtimeSinceStartup;
+            if (!capture.TryRead(cameraManager, session, arCamera, arOrigin, frame.timestampNs.Value,
+                gray, intrinsics, out var physical, out var sessionId))
+            {
+                reason = "Esperando imagen e intrínsecos sincronizados con ARCore.";
+                return;
+            }
+            if (nativeSession != IntPtr.Zero && nativeSession != sessionId)
+                ResetSearch();
+            nativeSession = sessionId;
+            capturedStamp = frame.timestampNs.Value;
+            opticalPose = physical;
+            capturedGeneration = generation;
+            FillHints(physical);
+            captureMs = (Time.realtimeSinceStartup - before) * 1000f;
+            StartAttempt(before, false);
+#endif
+        }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        void StartAttempt(float before, bool fixture)
+        {
+            state = "Buscando";
+            fixtureAttempt = fixture;
+            started = before;
+            var worker = engine;
+            work = Task.Run(() =>
+            {
+                AndroidJNI.AttachCurrentThread();
+                try { return worker.Call<string>("solve", gray, intrinsics, hints); }
+                finally { AndroidJNI.DetachCurrentThread(); }
+            });
+        }
+#endif
+
+        void FillHints(Pose physical)
+        {
+            Array.Fill(hints, double.NaN);
+            if (Input.location.status == LocationServiceStatus.Running)
+            {
+                var gps = Input.location.lastData;
+                double age = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d - gps.timestamp;
+                if (age >= -1 && age < 8 && gps.horizontalAccuracy > 0 && gps.horizontalAccuracy <= 35 &&
+                    registration.latitude != 0 && registration.longitude != 0)
+                {
+                    const double meters = 111319.49;
+                    hints[0] = (gps.longitude - registration.longitude) * meters *
+                        Math.Cos(registration.latitude * Math.PI / 180d);
+                    hints[1] = (gps.latitude - registration.latitude) * meters;
+#if UNITY_ANDROID && !UNITY_EDITOR
+                    if (!correction.HasPose)
+                    {
+                        double bearing = engine.Call<double>("bearing", (double)gps.latitude, (double)gps.longitude, (double)gps.altitude);
+                        float arHeading = physical.rotation.eulerAngles.y;
+                        if (!double.IsNaN(bearing) && !double.IsInfinity(bearing))
+                        {
+                            // A fresh sensor timestamp alone is insufficient if its content froze while ARCore turned.
+                            bool frozen = !double.IsNaN(previousBearing) &&
+                                Mathf.Abs(Mathf.DeltaAngle((float)(bearing * Mathf.Rad2Deg),
+                                    (float)(previousBearing * Mathf.Rad2Deg))) < 1f;
+                            if (!frozen)
+                                frozenSinceBearing = arHeading;
+                            else if (double.IsNaN(frozenSinceBearing))
+                                frozenSinceBearing = previousArHeading;
+                            if (!frozen || Mathf.Abs(Mathf.DeltaAngle((float)frozenSinceBearing, arHeading)) < 10f)
+                            {
+                                hints[2] = Math.Sin(bearing);
+                                hints[3] = Math.Cos(bearing);
+                            }
+                            previousBearing = bearing;
+                            previousArHeading = arHeading;
+                        }
+                    }
+#endif
+                }
+            }
+            if (!correction.HasPose) return;
+            var enuFromCampus = registration.MapToCampus.inverse;
+            var position = enuFromCampus.MultiplyPoint3x4(campusRoot.InverseTransformPoint(physical.position));
+            var ray = enuFromCampus.MultiplyVector(campusRoot.InverseTransformDirection(physical.rotation * Vector3.forward));
+            hints[4] = position.x;
+            hints[5] = position.y;
+            hints[6] = position.z;
+            hints[7] = ray.x;
+            hints[8] = ray.y;
+            hints[9] = ray.z;
+            var right = enuFromCampus.MultiplyVector(campusRoot.InverseTransformDirection(physical.rotation * Vector3.right));
+            var up = enuFromCampus.MultiplyVector(campusRoot.InverseTransformDirection(physical.rotation * Vector3.up));
+            hints[10] = right.x;
+            hints[11] = right.y;
+            hints[12] = right.z;
+            hints[13] = up.x;
+            hints[14] = up.y;
+            hints[15] = up.z;
+            var bounds = capture.ImageBounds;
+            hints[16] = (intrinsics[2] - bounds.xMin) / intrinsics[0];
+            hints[17] = (bounds.xMax - intrinsics[2]) / intrinsics[0];
+            hints[18] = (intrinsics[3] - bounds.yMin) / intrinsics[1];
+            hints[19] = (bounds.yMax - intrinsics[3]) / intrinsics[1];
+        }
+
+        void Update()
+        {
+            float now = Time.realtimeSinceStartup;
+            if (sampleFinished != null && now > sampleDeadline)
+                CancelSample("No llegó una imagen sincronizada. Intenta guardar la vista otra vez.");
+            frames++;
+            if (now >= nextMetrics)
+            {
+                fps = frames / Mathf.Max(.001f, now - lastRefresh);
+                lastRefresh = now;
+                frames = 0;
+                nextMetrics = now + 1f;
+                peakUnityMiB = Mathf.Max(peakUnityMiB, Profiler.GetTotalAllocatedMemoryLong() / 1048576f);
+            }
+            if ((begun || replayMode) && now >= nextPerfLog)
+            {
+                nextPerfLog = now + 10f;
+                Debug.Log($"[AncoRA Offline] Rendimiento fps={fps:F1} picoUnityMiB={peakUnityMiB:F1} " +
+                    $"modo={(replayMode ? ReplayLabel : "vivo")} tracking={ARSession.state}");
+            }
+            if (begun && !replayMode)
+            {
+                bool tracking = !paused && ARSession.state == ARSessionState.SessionTracking;
+                if (wasTracking && !tracking)
+                {
+                    generation++;
+                    correction.Reset();
+                    Show(false);
+                    firstPoseMs = 0;
+                    firstSector = "";
+                    verticalError = -1;
+                    state = "Seguimiento perdido";
+                    reason = "ARCore debe recuperar el seguimiento.";
+                    Debug.Log("[AncoRA Offline] Seguimiento perdido.");
+                }
+                if (tracking && !wasTracking)
+                {
+                    pointedSince = now;
+                    nextAttempt = 0;
+                    state = "Buscando";
+                }
+                wasTracking = tracking;
+                if (correction.HasPose && !calibrating)
+                {
+                    float lerp = 1f - Mathf.Exp(-Time.unscaledDeltaTime * 2.5f);
+                    campusRoot.SetPositionAndRotation(Vector3.Lerp(campusRoot.position, correction.Target.position, lerp),
+                        Quaternion.Slerp(campusRoot.rotation, correction.Target.rotation, lerp));
+                }
+            }
+            if (work != null && work.IsCompleted)
+            {
+                var finished = work;
+                work = null;
+                if (capturedGeneration == generation && (replayMode ? fixtureAttempt : wasTracking))
+                {
+                    string json = finished.Status == TaskStatus.RanToCompletion ? finished.Result : "";
+                    var result = string.IsNullOrEmpty(json) ? new CampusResult { reason = "Falló el motor offline." }
+                        : JsonUtility.FromJson<CampusResult>(json);
+                    if (fixtureAttempt) result.source = "reproducida";
+                    Apply(result, opticalPose, now);
+                    nextAttempt = now + (correction.HasPose && result.accepted ? 6f : .75f);
+                }
+                if (finished.IsFaulted) Debug.LogException(finished.Exception);
+            }
+            if (correction.HasPose) LoadNearbyModels();
+        }
+
+        void Apply(CampusResult result, Pose atCapture, float now)
+        {
+            last = result;
+            reason = result.reason ?? "";
+            verticalError = -1;
+            var candidate = default(Pose);
+            bool valid = result.accepted && CampusPose.TryCampusToWorld(result.T_camera_map_row_major, registration.MapToCampus,
+                atCapture, out candidate);
+            if (result.accepted && !valid)
+                reason = "Transformación de pose inválida.";
+            if (valid && !replayMode)
+            {
+                valid = CampusPose.TryLevelCampus(candidate, atCapture.position, arOrigin.up, out var level, out verticalError);
+                if (valid) candidate = level;
+                else reason = $"La pose difiere {verticalError:F1}° de la vertical de ARCore.";
+            }
+            bool wasAligned = correction.HasPose;
+            if (valid && correction.TryAccept(candidate, atCapture.position, now, out reason,
+                weakAcquisition: !replayMode && !result.HasStrongSupport))
+            {
+                if (!wasAligned)
+                {
+                    campusRoot.SetPositionAndRotation(candidate.position, candidate.rotation);
+                    Show(true);
+                    firstPoseMs = replayMode ? 0f : (now - pointedSince) * 1000f;
+                    firstSector = result.candidate;
+                    LoadNearbyModels();
+                }
+                state = "Pose confirmada";
+            }
+            else state = "Coincidencia insuficiente";
+
+            Debug.Log($"[AncoRA Offline] {State} · {Candidate} · {result.inliers} inliers · " +
+                $"captura={captureMs:F1} extracción={result.extract_ms:F1} búsqueda={result.retrieval_ms:F1} " +
+                $"carga={result.load_ms:F1} matching={result.match_ms:F1} pose={result.pose_ms:F1} " +
+                $"intento={(now - started) * 1000f:F1} primera={firstPoseMs:F1} sectorPrimera={firstSector} " +
+                $"inclinación={verticalError:F1}° · {reason}");
+        }
+
+        void Show(bool shown)
+        {
+            foreach (var b in buildings)
+            {
+                // This development build displays the boxes even for buildings hidden by the legacy tour.
+                b.SetBoxHidden(false);
+                b.SetDiagnosticBox(true);
+                b.SetVisible(shown && b.Placed);
+            }
+        }
+
+        void LoadNearbyModels()
+        {
+            float start = Time.realtimeSinceStartup;
+            for (int i = 0; i < buildings.Length; i++)
+            {
+                if (modelsLoaded[i]) continue;
+                var b = buildings[i];
+                if (modelRequests[i] == null)
+                {
+                    var offset = b.transform.position - arCamera.transform.position;
+                    bool inView = Vector3.Dot(offset.normalized, arCamera.transform.forward) > .45f;
+                    if (offset.sqrMagnitude <= 22f * 22f || inView && offset.sqrMagnitude <= 55f * 55f)
+                        modelRequests[i] = Resources.LoadAsync<GameObject>($"CampusModelos/{b.BuildingId}");
+                    continue;
+                }
+                if (!modelRequests[i].isDone) continue;
+                modelsLoaded[i] = true;
+                if (modelRequests[i].asset is not GameObject prefab) continue;
+                var instance = Instantiate(prefab, b.transform, false);
+                SetModel(b, instance.transform.Find("1950"), PaseoEpoch.Y1950);
+                SetModel(b, instance.transform.Find("1980"), PaseoEpoch.Y1980);
+                SetModel(b, instance.transform.Find("2000"), PaseoEpoch.Y2000);
+                b.SetDiagnosticBox(true);
+                modelRequests[i] = null;
+                loadedModelsMs += (Time.realtimeSinceStartup - start) * 1000f;
+                Debug.Log($"[AncoRA Offline] Modelo {b.BuildingId} listo; CPU acumulada={loadedModelsMs:F1} ms.");
+            }
+        }
+
+        static void SetModel(PaseoMapContent b, Transform model, PaseoEpoch value)
+        {
+            if (model == null) return;
+            model.SetParent(b.transform, false);
+            if (value == PaseoEpoch.Y2000) b.SetBuildingModel(model, b.ModelStyle);
+            else b.SetEpochModel(value, model);
+        }
+
+        public void ReplayNext()
+        {
+            if (registration?.Valid != true) return;
+            if (replay?.frames == null || replay.frames.Length == 0)
+            {
+                try
+                {
+                    string json = File.Exists(ReplayPath) ? File.ReadAllText(ReplayPath) : bundledReplay?.text;
+                    replay = string.IsNullOrEmpty(json) ? null : JsonUtility.FromJson<CampusReplay>(json);
+                }
+                catch (Exception e)
+                {
+                    reason = $"Reproducción inválida: {e.Message}";
+                    return;
+                }
+                if (replay?.frames == null || replay.frames.Length == 0) return;
+                replayIndex = -1;
+            }
+            if (!replayMode) EnterReplay();
+            ResetSearch();
+            replayIndex = (replayIndex + 1) % replay.frames.Length;
+            var result = replay.frames[replayIndex];
+            if (result == null) return;
+            started = Time.realtimeSinceStartup;
+            Apply(result, new Pose(arCamera.transform.position, arCamera.transform.rotation), started);
+        }
+
+        void EnterReplay()
+        {
+            replayMode = true;
+            session.enabled = false;
+            cameraManager.enabled = false;
+            if (arCamera.TryGetComponent<ARCameraBackground>(out var background)) background.enabled = false;
+            var driver = arCamera.GetComponent<UnityEngine.InputSystem.XR.TrackedPoseDriver>();
+            if (driver != null) driver.enabled = false;
+            arCamera.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            arCamera.ResetProjectionMatrix();
+            arCamera.fieldOfView = 54f;
+        }
+
+        public void SolveFixture()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (registration?.Valid != true || work != null || !EnsureEngine()) return;
+            try
+            {
+                using var input = new BinaryReader(File.OpenRead(FixturePath));
+                if (input.BaseStream.Length != gray.Length + 4 * sizeof(float))
+                    throw new InvalidDataException("La consulta debe tener intrínsecos y luminancia 640×480.");
+                for (int i = 0; i < intrinsics.Length; i++) intrinsics[i] = input.ReadSingle();
+                int offset = 0;
+                while (offset < gray.Length)
+                {
+                    int n = input.Read(gray, offset, gray.Length - offset);
+                    if (n == 0) throw new EndOfStreamException();
+                    offset += n;
+                }
+                if (!replayMode) EnterReplay();
+                ResetSearch();
+                Array.Fill(hints, double.NaN);
+                opticalPose = new Pose(arCamera.transform.position, arCamera.transform.rotation);
+                capturedGeneration = generation;
+                captureMs = 0f;
+                StartAttempt(Time.realtimeSinceStartup, true);
+            }
+            catch (IOException error) { reason = error.Message; }
+#endif
+        }
+
+        public void ResumeLive()
+        {
+            if (!replayMode) return;
+            replayMode = false;
+            if (arCamera.TryGetComponent<ARCameraBackground>(out var background)) background.enabled = true;
+            var driver = arCamera.GetComponent<UnityEngine.InputSystem.XR.TrackedPoseDriver>();
+            if (driver != null) driver.enabled = true;
+            cameraManager.enabled = true;
+            session.enabled = true;
+            session.Reset();
+            if (!begun) Begin();
+            wasTracking = false;
+            ResetSearch();
+        }
+
+        void OnApplicationPause(bool value)
+        {
+            paused = value;
+            if (value)
+            {
+                CancelSample("Se pausó la cámara.");
+                generation++;
+                correction.Reset();
+                Show(false);
+                wasTracking = false;
+                if (begun && !replayMode) state = "Seguimiento perdido";
+            }
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (engine != null) engine.Call("enableHeading", !value);
+#endif
+        }
+
+        void OnDestroy()
+        {
+            if (cameraManager != null) cameraManager.frameReceived -= OnFrame;
+            if (begun && Input.location.status != LocationServiceStatus.Stopped) Input.location.Stop();
+#if UNITY_ANDROID && !UNITY_EDITOR
+            var worker = engine;
+            if (worker == null) return;
+            (work ?? Task.FromResult("")).ContinueWith(_ =>
+            {
+                AndroidJNI.AttachCurrentThread();
+                try { worker.Call("close"); }
+                finally { worker.Dispose(); AndroidJNI.DetachCurrentThread(); }
+            }, TaskScheduler.Default);
+#endif
+        }
+    }
+}

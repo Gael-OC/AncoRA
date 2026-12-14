@@ -1,58 +1,91 @@
-PRUEBA DEL SERVIDOR - AncoRA (reconstruccion con COLMAP en GPU)
-===========================================================
+PRUEBA DEL SERVIDOR - AncoRA (reconstrucción 3D con COLMAP en GPU)
+===================================================================
 
-Que es
+Qué es
 ------
-Una prueba para comprobar que el servidor puede correr nuestra reconstruccion 3D con la GPU.
-Todavia no es el mapa completo: ese script lo mandamos despues, cuando esta prueba salga bien.
+Una prueba para comprobar que el servidor puede correr nuestra reconstrucción 3D con la GPU.
+Todavía no es el mapa completo: ese script lo mandamos después, cuando esta prueba salga bien.
+Más adelante le enviaremos otros paquetes con el mismo formato (otras fotos, otros edificios);
+se corren igual.
 
-El script corre COLMAP 4.2.1 (dentro de Docker, version fija) sobre una carpeta de fotos
-de dron (unas 234 fotos JPG con GPS en el EXIF) y prueba dos metodos de reconstruccion
-(GLOMAP "global_mapper" y "mapper" incremental). Al final deja un informe y un zip con
-todo lo necesario. No modifica las fotos ni nada fuera de la carpeta de salida.
+El script corre COLMAP 4.2.1 (versión fija) sobre las fotos de la carpeta "fotos" (una subcarpeta
+por vuelo o cámara; JPG con GPS en el EXIF) y prueba dos métodos de reconstrucción (GLOMAP
+"global_mapper" y "mapper" incremental). Al final deja un informe y un zip con todo lo necesario.
+
+Contenido del paquete
+---------------------
+    <nombre>.zip
+      <nombre>/LEEME.txt               (este archivo)
+      <nombre>/correr.sh               (el script)
+      <nombre>/informe.py              (arma el informe al final)
+      <nombre>/entorno-linux-64.lock   (lista exacta de lo que se descarga, con sumas de verificación)
+      <nombre>/fotos/...               (las fotos)
 
 Requisitos
 ----------
-- Linux con GPU NVIDIA, Docker y NVIDIA Container Toolkit (que "docker run --gpus all" funcione).
-- Internet la primera vez: descarga la imagen de COLMAP (unos 3,4 GB comprimida, ~9 GB en disco).
-- Unos 20 GB libres en el disco de la carpeta de salida (mas ~9 GB para la imagen de Docker).
-  Bash y, si es posible, python3 y zip.
-- El script se detiene al inicio, con un mensaje claro, si falta algo (Docker, GPU, espacio,
-  menos de 3 fotos, fotos vacias).
+- Linux x86-64 con GPU NVIDIA y su driver instalado (que "nvidia-smi" funcione). Idealmente driver
+  575 o más nuevo; con 525 o más nuevo normalmente funciona.
+- LA GPU DEBE ESTAR LIBRE: al menos 40 GB de memoria libre y sin otros procesos que la usen durante
+  la corrida (la prueba usa toda la GPU; todo el cálculo va en GPU, no hay respaldo en CPU). El
+  script lo revisa al inicio y, si no está libre, se detiene en segundos diciendo cuánta memoria
+  hay libre y qué procesos la usan (no detiene nada por su cuenta). Ese mínimo se puede cambiar
+  con ANCORA_VRAM_MIN_MB=<MiB> bash correr.sh.
+- bash, curl o wget, y si es posible python3 (para el informe) y zip.
+- Internet la primera vez: unos 2,6 GB desde github.com y conda.anaconda.org.
+- Unos 30 GB libres en el disco de la carpeta del paquete.
+- NO necesita Docker, sudo, ni instalar nada en el sistema.
+- El script se detiene al inicio, con un mensaje claro, si falta algo (GPU, espacio, internet,
+  menos de 3 fotos, fotos vacías).
 
-Como correrlo (un solo comando)
+Qué hace y qué no hace en el servidor
+-------------------------------------
+- Descarga micromamba (un solo ejecutable) y COLMAP 4.2.1 con sus librerías, todo dentro de la
+  carpeta del paquete (subcarpeta entorno/). Cada archivo descargado se comprueba con su suma de
+  verificación (SHA-256 para micromamba; las de COLMAP están en entorno-linux-64.lock): si un
+  archivo no es exactamente el esperado, no se usa.
+- No usa sudo, no modifica el sistema, no instala nada fuera de la carpeta, no toca el .bashrc
+  ni la configuración del usuario, no abre puertos, no deja procesos corriendo.
+- No envía datos a ninguna parte: internet solo se usa para la descarga inicial.
+- Las fotos solo se leen. Los resultados quedan en <nombre>/resultados.
+- Para borrar todo: eliminar la carpeta del paquete.
+
+Cómo correrlo (un solo comando)
 -------------------------------
-    chmod +x correr.sh
-    ./correr.sh /ruta/a/las/fotos /ruta/de/salida
+Descargue el zip desde el Drive a cualquier carpeta del servidor y luego:
 
-La carpeta de salida es opcional (por defecto "./resultados"). Usar siempre la misma carpeta
-de salida si se vuelve a lanzar.
+    unzip <nombre>.zip
+    cd <nombre>
+    bash correr.sh
+
+Los resultados quedan en <nombre>/resultados. (Si prefiere otras carpetas:
+"bash correr.sh /ruta/a/las/fotos /ruta/de/salida".)
 
 Si se corta (SSH, corte de luz, etc.) basta con lanzar EXACTAMENTE el mismo comando otra vez:
-retoma desde el ultimo paso terminado y salta los que ya estan hechos. Las revisiones del
+retoma desde el último paso terminado y salta los que ya están hechos. Las revisiones del
 inicio (GPU, espacio) se repiten siempre; si las fotos ya no son las mismas, se detiene y pide
 otra carpeta de salida.
 
-Si Docker da "Permission denied" al leer las fotos en un equipo con SELinux (RHEL, Fedora,
-Rocky...), avisenos: hay que agregar ":z" a los volumenes; no lo hacemos por defecto porque
-cambia etiquetas de los archivos.
-
-Para que sobreviva al cierre de SSH:
-    nohup ./correr.sh /ruta/a/las/fotos /ruta/de/salida > salida-consola.txt 2>&1 &
+Para que siga corriendo al cerrar la sesión SSH:
+    nohup bash correr.sh > salida-consola.txt 2>&1 &
     tail -f salida-consola.txt        (Ctrl+C para dejar de mirar; el trabajo sigue)
 o bien con tmux:
     tmux new -s ancora
-    ./correr.sh /ruta/a/las/fotos /ruta/de/salida
+    bash correr.sh
     (separarse con Ctrl+B y luego D; volver con "tmux attach -t ancora")
 
-Cuanto tarda
+Cuánto tarda
 ------------
-Para ~234 fotos: aprox. 1-3 horas, depende de la GPU (estimacion; no la hemos medido en su equipo).
+Para unas 234 fotos: aprox. 1-3 horas, depende de la GPU (estimación; no la hemos medido en su
+equipo), más la descarga inicial (de unos minutos a media hora según la conexión).
 Los tiempos reales quedan en tiempos.tsv.
 
-Que devolvernos
+Qué devolvernos
 ---------------
-SOLO el archivo  resultados-<fecha>-<equipo>.zip  que se crea dentro de la carpeta de salida
+SOLO el archivo  resultados-<nombre>-<fecha>-<equipo>.zip  que queda en <nombre>/resultados
 (el script imprime su ruta al final, junto con "TODO BIEN" o "CON PROBLEMAS").
-Envielo aunque diga "CON PROBLEMAS": trae el registro para saber que paso.
+Envíelo aunque diga "CON PROBLEMAS": trae el registro para saber qué pasó.
 No hace falta enviar las fotos ni la base de datos (no van en el zip).
+Si algo falla, el script muestra los errores al final (y los deja en ERRORES.txt, dentro del zip) y
+se detiene en vez de seguir con resultados vacíos. Lo más probable es que la GPU no esté libre: en
+ese caso libérela y lance el MISMO comando otra vez; retoma donde quedó (no hace falta borrar nada
+ni volver a descargar el entorno).
