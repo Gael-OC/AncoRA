@@ -103,6 +103,19 @@ namespace AncorRA.AR
 
     public static class CampusOpticalFrame
     {
+        public static RectInt FrameBounds(int width, int height, int outputWidth, int outputHeight, bool crop)
+        {
+            float sx = (float)outputWidth / width, sy = (float)outputHeight / height;
+            float scale = crop ? Mathf.Max(sx, sy) : Mathf.Min(sx, sy);
+            int usedWidth = Mathf.RoundToInt(width * scale);
+            int usedHeight = Mathf.RoundToInt(height * scale);
+            return new RectInt((outputWidth - usedWidth) / 2, (outputHeight - usedHeight) / 2, usedWidth, usedHeight);
+        }
+
+        public static Vector2 ToFrame(Vector2 pixel, int width, int height, RectInt bounds) =>
+            new((pixel.x + .5f) * bounds.width / width - .5f + bounds.x,
+                (pixel.y + .5f) * bounds.height / height - .5f + bounds.y);
+
         public static int UprightQuarter(Quaternion camera, Vector3 gravityUp)
         {
             Vector3 localUp = Quaternion.Inverse(camera) * gravityUp;

@@ -53,6 +53,7 @@ namespace AncorRA.AR
         float nextAttempt, pointedSince, started, nextMetrics, peakUnityMiB, fps, lastRefresh;
         float firstPoseMs, loadedModelsMs, captureMs, nextPerfLog;
         int frames;
+        bool retryCropped;
         Pose opticalPose;
         Task<string> work;
         string state = "Buscando";
@@ -126,6 +127,8 @@ namespace AncorRA.AR
                 registrationFile?.text ?? "", buildings);
             modelRequests = new ResourceRequest[buildings.Length];
             modelsLoaded = new bool[buildings.Length];
+            foreach (var building in buildings)
+                building.Box.SetHighContrast(true);
             Show(false);
             SetEpoch(PaseoEpochs.Parse(PlayerPrefs.GetString("AncoRA.Campus.Epoca")), false);
             cameraManager.frameReceived += OnFrame;
@@ -205,6 +208,7 @@ namespace AncorRA.AR
             Show(false);
             capturedStamp = 0;
             nextAttempt = 0;
+            retryCropped = false;
             firstPoseMs = 0;
             firstSector = "";
             verticalError = -1;
@@ -221,6 +225,7 @@ namespace AncorRA.AR
             calibrating = active;
             generation++;
             nextAttempt = 0;
+            retryCropped = false;
             if (!active) CancelSample("Se cerró la calibración.");
         }
 
@@ -330,7 +335,7 @@ namespace AncorRA.AR
                 return;
             float before = Time.realtimeSinceStartup;
             if (!capture.TryRead(cameraManager, session, arCamera, arOrigin, frame.timestampNs.Value,
-                gray, intrinsics, out var physical, out var sessionId))
+                gray, intrinsics, out var physical, out var sessionId, retryCropped))
             {
                 reason = "Esperando imagen e intrínsecos sincronizados con ARCore.";
                 return;
@@ -456,6 +461,7 @@ namespace AncorRA.AR
                 {
                     generation++;
                     correction.Reset();
+                    retryCropped = false;
                     Show(false);
                     firstPoseMs = 0;
                     firstSector = "";
@@ -489,7 +495,10 @@ namespace AncorRA.AR
                         : JsonUtility.FromJson<CampusResult>(json);
                     if (fixtureAttempt) result.source = "reproducida";
                     Apply(result, opticalPose, now);
-                    nextAttempt = now + (correction.HasPose && result.accepted ? 6f : .75f);
+                    bool confirmed = state == "Pose confirmada";
+                    bool tryCrop = !fixtureAttempt && !result.accepted && !retryCropped && capture.HasAlternateFraming;
+                    retryCropped = tryCrop || !fixtureAttempt && retryCropped && result.accepted && !confirmed;
+                    nextAttempt = now + (confirmed ? 6f : tryCrop ? 0f : .75f);
                 }
                 if (finished.IsFaulted) Debug.LogException(finished.Exception);
             }
@@ -529,6 +538,7 @@ namespace AncorRA.AR
             else state = "Coincidencia insuficiente";
 
             Debug.Log($"[AncoRA Offline] {State} · {Candidate} · {result.inliers} inliers · " +
+                $"encuadre={(replayMode ? "reproducción" : retryCropped ? "recorte" : "completo")} " +
                 $"captura={captureMs:F1} extracción={result.extract_ms:F1} búsqueda={result.retrieval_ms:F1} " +
                 $"carga={result.load_ms:F1} matching={result.match_ms:F1} pose={result.pose_ms:F1} " +
                 $"intento={(now - started) * 1000f:F1} primera={firstPoseMs:F1} sectorPrimera={firstSector} " +

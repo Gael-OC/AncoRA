@@ -143,8 +143,8 @@ namespace AncorRA.Editor
             if (string.IsNullOrEmpty(apk)) throw new InvalidOperationException("Falta ANCORA_OFFLINE_APK.");
             PlayerSettings.productName = "AncoRA Campus Offline";
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "cl.ancora.campusoffline");
-            PlayerSettings.bundleVersion = "0.3.0";
-            PlayerSettings.Android.bundleVersionCode = 3;
+            PlayerSettings.bundleVersion = "0.4.0";
+            PlayerSettings.Android.bundleVersionCode = 4;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
