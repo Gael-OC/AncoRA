@@ -149,16 +149,7 @@ namespace AncorRA.AR
             try
             {
                 using var output = resolver.Call<AndroidJavaObject>("openOutputStream", uri);
-                using var input = File.OpenRead(zip);
-                var chunk = new byte[256 * 1024];
-                var signed = new sbyte[chunk.Length];
-                int read;
-                while ((read = input.Read(chunk, 0, chunk.Length)) > 0)
-                {
-                    Buffer.BlockCopy(chunk, 0, signed, 0, read);
-                    output.Call("write", signed, 0, read);
-                }
-                output.Call("close");
+                PaseoDownloads.WriteFile(zip, output);
                 return uri;
             }
             catch

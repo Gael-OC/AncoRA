@@ -88,11 +88,24 @@ namespace AncorRA.Editor
         // Resolution sweep: the phone's own maps, one search per cap, interleaved per image so heat or load hits all caps alike.
         public static void RunSweep(string root, string output, int max, int[] caps, bool ownBuilding = false)
         {
+            Replay(root, output, max, caps, ownBuilding);
+        }
+
+        public static void Run(string root, string output, int max)
+        {
+            Replay(root, output, max, null, true);
+        }
+
+        static void Replay(string root, string output, int max, int[] caps, bool ownBuilding)
+        {
             var maps = LoadMaps(out var mapsOfBuilding);
             try
             {
                 var rows = ReadRows(root).Take(max).ToList();
-                Debug.Log($"{Tag} Barrido de resolución {string.Join(",", caps)}: {rows.Count} imágenes, {maps.Count} mapas.");
+                var allMaps = maps.Keys.ToArray();
+                Debug.Log(caps == null
+                    ? $"{Tag} {rows.Count} imágenes de {root}; {maps.Count} mapas cargados."
+                    : $"{Tag} Barrido de resolución {string.Join(",", caps)}: {rows.Count} imágenes, {maps.Count} mapas.");
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output)));
                 using var writer = new StreamWriter(output, false);
                 var clock = Stopwatch.StartNew();
@@ -101,25 +114,35 @@ namespace AncorRA.Editor
                 {
                     byte[] pixels = ReadImage(Path.Combine(row.Folder, row.Image), row.Width, row.Height);
                     if (pixels == null)
+                    {
+                        if (caps == null)
+                            Debug.LogWarning($"{Tag} No se pudo leer {row.Image}.");
                         continue;
-                    int[] ids = row.SearchedMaps;
+                    }
+                    int[] own = null;
                     if (ownBuilding)
                     {
-                        mapsOfBuilding.TryGetValue(BuildingOfCode.GetValueOrDefault(row.Point.Split('-')[0], ""), out var own);
-                        ids = own?.ToArray() ?? ids;
+                        string code = row.Point.Split('-')[0];
+                        mapsOfBuilding.TryGetValue(BuildingOfCode.GetValueOrDefault(code, ""), out var ids);
+                        own = ids?.ToArray();
                     }
-                    foreach (int cap in caps)
-                    {
-                        Core.SetInteger("LocalizationMaxPixels", cap);
-                        Write(writer, row, "px" + cap, ids, pixels, cap);
-                    }
+                    if (caps == null)
+                        WriteComparisons(writer, row, pixels, own ?? Array.Empty<int>(), allMaps);
+                    else
+                        foreach (int cap in caps)
+                        {
+                            Core.SetInteger("LocalizationMaxPixels", cap);
+                            Write(writer, row, "px" + cap, own ?? row.SearchedMaps, pixels, cap);
+                        }
+
                     if (++done % 25 == 0)
                     {
                         writer.Flush();
                         Debug.Log($"{Tag} {done}/{rows.Count} imágenes, {clock.Elapsed.TotalMinutes:F1} min.");
                     }
                 }
-                Core.SetInteger("LocalizationMaxPixels", ReducedPixels);
+                if (caps != null)
+                    Core.SetInteger("LocalizationMaxPixels", ReducedPixels);
                 Debug.Log($"{Tag} Listo: {done} imágenes en {clock.Elapsed.TotalMinutes:F1} min → {output}");
             }
             finally
@@ -129,51 +152,15 @@ namespace AncorRA.Editor
             }
         }
 
-        public static void Run(string root, string output, int max)
+        static void WriteComparisons(StreamWriter writer, Row row, byte[] pixels, int[] own, int[] allMaps)
         {
-            var maps = LoadMaps(out var mapsOfBuilding);
-            try
-            {
-                var rows = ReadRows(root).Take(max).ToList();
-                Debug.Log($"{Tag} {rows.Count} imágenes de {root}; {maps.Count} mapas cargados.");
-                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output)));
-                using var writer = new StreamWriter(output, false);
-                var clock = Stopwatch.StartNew();
-                int done = 0;
-                foreach (var row in rows)
-                {
-                    byte[] pixels = ReadImage(Path.Combine(row.Folder, row.Image), row.Width, row.Height);
-                    if (pixels == null)
-                    {
-                        Debug.LogWarning($"{Tag} No se pudo leer {row.Image}.");
-                        continue;
-                    }
-                    string code = row.Point.Split('-')[0];
-                    mapsOfBuilding.TryGetValue(BuildingOfCode.GetValueOrDefault(code, ""), out var own);
-                    own ??= new List<int>();
-
-                    // The phone's search, at the size the phone used.
-                    Core.SetInteger("LocalizationMaxPixels", row.MaxPixels);
-                    Write(writer, row, "igual", row.SearchedMaps, pixels, row.MaxPixels);
-                    Write(writer, row, "edificio", own.ToArray(), pixels, row.MaxPixels);
-                    Write(writer, row, "todos", maps.Keys.ToArray(), pixels, row.MaxPixels);
-                    Core.SetInteger("LocalizationMaxPixels", 0);
-                    Write(writer, row, "completa", row.SearchedMaps, pixels, 0);
-                    Core.SetInteger("LocalizationMaxPixels", ReducedPixels);
-
-                    if (++done % 25 == 0)
-                    {
-                        writer.Flush();
-                        Debug.Log($"{Tag} {done}/{rows.Count} imágenes, {clock.Elapsed.TotalMinutes:F1} min.");
-                    }
-                }
-                Debug.Log($"{Tag} Listo: {done} imágenes en {clock.Elapsed.TotalMinutes:F1} min → {output}");
-            }
-            finally
-            {
-                foreach (int id in maps.Keys)
-                    Core.FreeMap(id);
-            }
+            Core.SetInteger("LocalizationMaxPixels", row.MaxPixels);
+            Write(writer, row, "igual", row.SearchedMaps, pixels, row.MaxPixels);
+            Write(writer, row, "edificio", own, pixels, row.MaxPixels);
+            Write(writer, row, "todos", allMaps, pixels, row.MaxPixels);
+            Core.SetInteger("LocalizationMaxPixels", 0);
+            Write(writer, row, "completa", row.SearchedMaps, pixels, 0);
+            Core.SetInteger("LocalizationMaxPixels", ReducedPixels);
         }
 
         static void Write(StreamWriter writer, Row row, string variant, int[] ids, byte[] pixels, int maxPixels)
