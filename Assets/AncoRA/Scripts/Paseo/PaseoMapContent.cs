@@ -19,6 +19,9 @@ namespace AncorRA.AR
         [SerializeField] string buildingId;
         [SerializeField] string buildingName;
         [SerializeField] string description;
+        // Optional info for the building sheet (edificio.json «construido» and «foto»); written by Prepare.
+        [SerializeField] string builtYear;
+        [SerializeField] Texture2D photo;
         [SerializeField] EdificioFacadeFrame box;
         // Centre of the building box on the ground (edificio.json «gps»), for the search by distance (PaseoSearchPlan).
         [SerializeField] bool hasGps;
@@ -59,6 +62,10 @@ namespace AncorRA.AR
         public string BuildingId => buildingId;
         public string BuildingName => buildingName;
         public string Description => description;
+        public string BuiltYear => builtYear;
+        public Texture2D Photo => photo;
+        /// <summary>The building has a description to show in its info sheet; without one the card offers no button.</summary>
+        public bool HasInfo => !string.IsNullOrWhiteSpace(description);
         public bool HasGps => hasGps;
         public double Latitude => latitude;
         public double Longitude => longitude;
@@ -126,6 +133,13 @@ namespace AncorRA.AR
             buildingName = displayName;
             description = buildingDescription ?? "";
             box = frame;
+        }
+
+        /// <summary>Editor setup (PaseoSetup.Prepare): the optional info of the building sheet.</summary>
+        public void SetInfo(string built, Texture2D buildingPhoto)
+        {
+            builtYear = built ?? "";
+            photo = buildingPhoto;
         }
 
         /// <summary>Editor setup (PaseoSetup.Prepare): the building centre, or none.</summary>
