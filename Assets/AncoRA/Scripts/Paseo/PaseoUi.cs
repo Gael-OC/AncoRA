@@ -37,6 +37,9 @@ namespace AncorRA.AR
         VisualElement safe;
         PaseoWelcomeView welcome;
         PaseoCameraView cameraView;
+        PaseoBuildingInfoView infoView;
+        // The building the bottom card shows, so the info sheet opens with its data.
+        PaseoMapContent cardContent;
         PaseoLabelsView labels;
         PaseoFilmOverlay film;
         PaseoTeamSheet sheet;
@@ -135,7 +138,12 @@ namespace AncorRA.AR
                 cameraView.SetEpoch(tour.Epoch);
                 LogUi($"epoca={PaseoEpochs.Key(epoch)}");
             };
+            cameraView.InfoRequested += OpenInfo;
             safe.Add(cameraView.Root);
+
+            infoView = new PaseoBuildingInfoView();
+            infoView.CloseRequested += CloseInfo;
+            safe.Add(infoView.Root);
 
             if (teamTools)
                 AttachTeamTools();
@@ -170,7 +178,7 @@ namespace AncorRA.AR
                 welcome.Root.Q<Button>("comenzar").text = "Abrir grabador";
                 welcome.Root.Q<Label>(className: "paseo-welcome__subtitle").text = "Grabador de campus · video, fotos y registros juntos";
                 var stepTexts = welcome.Root.Query<Label>(className: "paseo-step__text").ToList();
-                string[] steps = { "Prueba una grabación y reprodúcela en casa.", "En el campus, sigue las tomas guiadas.", "Copia TODO a Descargas al terminar." };
+                string[] steps = { "Prueba una grabación y reprodúcela en casa.", "En el campus, sigue las tomas guiadas y copia TODO a Descargas al terminar." };
                 for (int i = 0; i < stepTexts.Count; i++) stepTexts[i].text = steps[i];
                 previousSleepTimeout = Screen.sleepTimeout;
                 Screen.sleepTimeout = SleepTimeout.NeverSleep;
@@ -178,6 +186,20 @@ namespace AncorRA.AR
             }
 
             PaseoUiKit.ApplyFonts(root, regularFont, strongFont);
+        }
+
+        void OpenInfo()
+        {
+            if (cardContent == null || !cardContent.HasInfo)
+                return;
+            infoView.Show(cardContent.BuildingName, cardContent.BuiltYear, cardContent.Description, cardContent.Photo);
+            Debug.Log($"{Tag} FICHA abierta edificio={Compact(cardContent.BuildingName)}");
+        }
+
+        void CloseInfo()
+        {
+            infoView.Hide();
+            Debug.Log($"{Tag} FICHA cerrada");
         }
 
         void AttachTeamTools()
@@ -379,10 +401,14 @@ namespace AncorRA.AR
                     }
             int chosen = PaseoCardChoice.Pick(viewportPoints);
             var card = chosen < 0
-                ? PaseoCard.Choose(tour.SdkReady, tracking, null, null, lookingAtGround: tour.LookingAtGround)
-                : PaseoCard.Choose(tour.SdkReady, tracking, shownContents[chosen].BuildingName, shownContents[chosen].Description,
+                ? PaseoCard.Choose(tour.SdkReady, tracking, null, lookingAtGround: tour.LookingAtGround)
+                : PaseoCard.Choose(tour.SdkReady, tracking, shownContents[chosen].BuildingName, shownContents[chosen].HasInfo,
                     tour.IsConfirmed(shownContents[chosen]));
+            cardContent = chosen < 0 ? null : shownContents[chosen];
             cameraView.SetCard(card);
+            // The sheet belongs to one building: it closes when the card no longer shows it.
+            if (infoView != null && infoView.IsOpen && (cardContent == null || cardContent.BuildingName != infoView.BuildingName))
+                CloseInfo();
             if (!card.Equals(loggedCard))
             {
                 loggedCard = card;

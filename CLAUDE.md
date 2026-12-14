@@ -9,6 +9,10 @@ El build habitual sigue siendo DEV; las reglas no implementan por sí solas una
 compilación normal. Las notas históricas de demo que siguen no habilitan contenido
 provisional en el producto final.
 
+**Diseño de la interfaz y logo:** leer [Docs/DISENO-INTERFAZ.md](Docs/DISENO-INTERFAZ.md) antes de tocar pantallas.
+Público mayor: un mensaje a la vez, letra ≥ 19 px, botones de 56–64 px, nada técnico fuera de DEV; esquinas de 2–8 px,
+azul `#0062CC`; logo «5E» (ancla en visor de cámara) dibujado con `PaseoLogo` / `PaseoLogoShape`.
+
 App de realidad aumentada para UCN / PACE (solo Android). El usuario apunta el teléfono a un edificio del campus desde la
 vereda (15–50 m) y aparece encima una caja del tamaño real. Se ubica con **mapas Immersal** (SDK 2.4.0, en el teléfono), sin
 cartel ni calibración. A futuro la caja se reemplaza por el edificio como era antes; **eso está postergado** hasta que la

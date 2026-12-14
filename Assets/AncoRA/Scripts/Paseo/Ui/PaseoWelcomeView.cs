@@ -1,21 +1,21 @@
 using System;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace AncorRA.AR
 {
     /// <summary>
-    /// Welcome screen: what the tour is, three steps, and the button that asks for the camera and the location. Built in
+    /// Welcome screen: what the tour is, two steps, and the button that asks for the camera and the location. Built in
     /// code (no UXML) so EditMode tests can build and read it without a panel.
     /// </summary>
     public sealed class PaseoWelcomeView
     {
-        public const string DefaultNote = "Usa la cámara y tu ubicación.";
+        public const string DefaultNote = "La app pedirá usar la cámara y la ubicación.";
 
         static readonly string[] Steps =
         {
-            "Camina al punto que te indicamos.",
-            "Apunta al edificio, sin apuro.",
-            "Míralo en realidad aumentada."
+            "Apunta la cámara a un edificio.",
+            "Mira cómo era antes."
         };
 
         readonly Label note;
@@ -29,6 +29,7 @@ namespace AncorRA.AR
         {
             Root = new VisualElement { name = "bienvenida" };
             Root.AddToClassList("paseo-welcome");
+            Root.Add(new PaseoLogo());
             Root.Add(PaseoUiKit.Text("AncoRA", "paseo-welcome__title", strong: true));
             Root.Add(PaseoUiKit.Text("Paseo por la Escuela de Ingeniería", "paseo-welcome__subtitle"));
             for (int i = 0; i < Steps.Length; i++)
