@@ -15,6 +15,9 @@ namespace AncorRA.AR
     {
         public string nombre;
         public string descripcion = "";
+        // Optional, for the building info sheet: year built (free text, e.g. "1958") and a photo file in the same folder.
+        public string construido = "";
+        public string foto = "";
         public float[] tamano = { 20f, 8f, 12f };
         public bool solido;
         // Optional low-poly replacement, baked by Prepare. Blank keeps the diagnostic box.
@@ -148,6 +151,8 @@ namespace AncorRA.AR
                 config.tamano = (float[])DefaultSize.Clone();
             config.mapas ??= new List<PaseoMapConfig>();
             config.descripcion ??= "";
+            config.construido ??= "";
+            config.foto ??= "";
             foreach (var map in config.mapas)
             {
                 map.caja ??= new PaseoBoxPose();
@@ -164,8 +169,16 @@ namespace AncorRA.AR
             // empty one, or every rewrite of a per-building edificio.json would change it. It sits before «mapas».
             if (!HasCampus(config))
                 json = EmptyCampus.Replace(json, "");
+            // Same for the optional info fields: absent keys stay absent.
+            if (string.IsNullOrWhiteSpace(config.construido))
+                json = EmptyBuilt.Replace(json, "");
+            if (string.IsNullOrWhiteSpace(config.foto))
+                json = EmptyPhoto.Replace(json, "");
             return HasPark(config) ? json : EmptyPark.Replace(json, "");
         }
+
+        static readonly Regex EmptyBuilt = new(@"[ \t]*""construido"":\s*"""",\r?\n");
+        static readonly Regex EmptyPhoto = new(@"[ \t]*""foto"":\s*"""",\r?\n");
 
         static readonly Regex EmptyCampus = new(@"[ \t]*""campus"":\s*\{[^{}]*\},\r?\n");
         static readonly Regex EmptyPark = new(@"[ \t]*""parque"":\s*\{[^{}]*\},\r?\n");
@@ -213,6 +226,8 @@ namespace AncorRA.AR
                 result.Errors.Add($"{where}: «modelo» desconocido (válidos: {string.Join(", ", BuildingModels)}).");
             if (string.IsNullOrWhiteSpace(config.descripcion))
                 result.Warnings.Add($"{where}: sin «descripcion»; la tarjeta del edificio mostrará solo el nombre.");
+            if (!string.IsNullOrWhiteSpace(config.foto) && (filesInFolder == null || !filesInFolder.Contains(config.foto)))
+                result.Warnings.Add($"{where}: «foto» ({config.foto}) no está en la carpeta del edificio; la ficha no mostrará foto.");
             if (!HasGps(config))
                 result.Warnings.Add($"{where}: sin «gps» (centro de la caja); la búsqueda por cercanía lo deja después de los edificios con GPS.");
             else if (Math.Abs(config.gps.latitud) > 90.0 || Math.Abs(config.gps.longitud) > 180.0)

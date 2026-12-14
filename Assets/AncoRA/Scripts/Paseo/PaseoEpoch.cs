@@ -88,7 +88,7 @@ namespace AncorRA.AR
             PaseoEpoch.Y1950 => "1950",
             PaseoEpoch.Y1980 => "1980",
             PaseoEpoch.Y2000 => "2000",
-            _ => "Actualidad"
+            _ => "Hoy"
         };
 
         /// <summary>Stable key for PlayerPrefs and logs.</summary>

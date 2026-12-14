@@ -452,6 +452,10 @@ namespace AncorRA.Editor
                    processor.gameObject == space.gameObject;
         }
 
+        // The optional photo of the building info sheet, in the building's own folder; null when none is set or the file is missing.
+        static Texture2D LoadPhoto(PaseoPaths paths, string buildingId, PaseoBuildingConfig building) =>
+            string.IsNullOrWhiteSpace(building.foto) ? null : AssetDatabase.LoadAssetAtPath<Texture2D>($"{paths.DataRoot}/{buildingId}/{building.foto}");
+
         static PaseoMapContent CreateContent(Transform space, string buildingId, PaseoBuildingConfig building,
             Material border, Material fill, Material solid, PaseoBlockMaterials blocks, PaseoPaths paths, Material[] modelMaterials, Material[][] epochMaterials, bool campus)
         {
@@ -465,6 +469,7 @@ namespace AncorRA.Editor
             // No reference map in campus mode (0): the box pose is in the campus frame, not in the frame of any map.
             content.Configure(building.mapas.Select(m => m.id).ToArray(), campus ? 0 : PaseoBuildingFrame.ReferenceMapId(building), buildingId,
                 building.nombre, building.descripcion, box);
+            content.SetInfo(building.construido, LoadPhoto(paths, buildingId, building));
             content.SetBoxHidden(building.oculta);
             content.SetSearchable(building.buscar);
             bool hasGps = PaseoConfig.HasGps(building);
@@ -771,8 +776,10 @@ namespace AncorRA.Editor
                         errors.Add($"{mapLabel}: el XR Map no está donde lo deja edificio.json dentro del marco {(campus ? "del campus" : "del edificio")} (posición {relationPosition}, giro {relationYaw:F2}°); correr Prepare.");
                 }
 
-                if (content.BuildingName != config.nombre || content.Description != config.descripcion)
-                    errors.Add($"{label}: la caja tiene nombre o descripción distintos a edificio.json; correr Prepare.");
+                if (content.BuildingName != config.nombre || content.Description != config.descripcion ||
+                    content.BuiltYear != (config.construido ?? "") ||
+                    content.Photo != LoadPhoto(paths, building, config))
+                    errors.Add($"{label}: la caja tiene nombre, descripción, año de construcción o foto distintos a edificio.json; correr Prepare.");
                 // The campus has no reference map: its boxes carry 0.
                 int expectedReference = campus ? 0 : PaseoBuildingFrame.ReferenceMapId(config);
                 if (!content.MapIds.SequenceEqual(config.mapas.Select(m => m.id)) || content.ReferenceMapId != expectedReference)
