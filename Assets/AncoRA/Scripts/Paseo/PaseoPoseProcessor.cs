@@ -77,17 +77,12 @@ namespace AncorRA.AR
             if (isNewData)
             {
                 var report = filter.Add(data.Pose.GetPosition(), data.Pose.rotation, data.TrackerSpace.GetPosition(), data.LocalizeInfo.confidence);
-                Results++;
-                if (report.Used)
-                    UsedResults++;
-                LastReport = report;
-                LastReportAt = Time.realtimeSinceStartup;
+                RecordResult(report, mapId);
                 output.TrackerSpace = data.TrackerSpace;
                 output.MapSpacePose = data.MapSpacePose;
                 output.CameraData = data.CameraData;
                 output.LocalizeInfo = data.LocalizeInfo;
                 output.MapEntry = data.MapEntry;
-                LastMapId = mapId;
                 perMap.TryGetValue(mapId, out var before);
                 perMap[mapId] = new PaseoMapStats(before.Seen + 1, before.Used + (report.Used ? 1 : 0), report);
                 Debug.Log(LogLine(mapId, report));
@@ -104,10 +99,25 @@ namespace AncorRA.AR
             else if (trigger == DataProcessorTrigger.Update)
                 filter.Step(Time.deltaTime);
 
+            UpdateOutputPose();
+            return Task.FromResult(output);
+        }
+
+        void UpdateOutputPose()
+        {
             output.Ignore = !filter.HasPose;
             if (filter.HasPose)
                 output.Pose = Matrix4x4.TRS(filter.Position, filter.Rotation, Vector3.one);
-            return Task.FromResult(output);
+        }
+
+        void RecordResult(PaseoPoseReport report, int mapId)
+        {
+            Results++;
+            if (report.Used)
+                UsedResults++;
+            LastReport = report;
+            LastReportAt = Time.realtimeSinceStartup;
+            LastMapId = mapId;
         }
 
 #if UNITY_EDITOR
@@ -123,20 +133,9 @@ namespace AncorRA.AR
         {
             filter.Reset();
             filter.Box = BoxInSpace(true, 0);
-            PaseoPoseReport report = default;
             for (int i = 0; i < 2; i++)
-            {
-                report = filter.Add(spacePose.position, spacePose.rotation, cameraPosition, SimulatedConfidence);
-                Results++;
-                if (report.Used)
-                    UsedResults++;
-            }
-            LastReport = report;
-            LastReportAt = Time.realtimeSinceStartup;
-            LastMapId = 0;
-            output.Ignore = !filter.HasPose;
-            if (filter.HasPose)
-                output.Pose = Matrix4x4.TRS(filter.Position, filter.Rotation, Vector3.one);
+                RecordResult(filter.Add(spacePose.position, spacePose.rotation, cameraPosition, SimulatedConfidence), 0);
+            UpdateOutputPose();
         }
 #endif
 
