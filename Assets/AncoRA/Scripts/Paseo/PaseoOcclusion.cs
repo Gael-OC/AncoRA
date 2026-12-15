@@ -17,6 +17,7 @@ namespace AncorRA.AR
         static readonly int OnId = Shader.PropertyToID("_PaseoOcclusionOn");
         static readonly int DepthId = Shader.PropertyToID("_PaseoOcclusionDepth");
         static readonly int DisplayId = Shader.PropertyToID("_PaseoOcclusionDisplay");
+        [SerializeField] PaseoOcclusionMode defaultMode;
         ARCameraManager cameraManager;
         AROcclusionManager manager;
         Texture2D filteredDepth;
@@ -29,13 +30,15 @@ namespace AncorRA.AR
         public float RangeMeters { get; private set; } = 5f;
         public string Status { get; private set; } = "Sin oclusión";
 
+        public void SetDefaultMode(PaseoOcclusionMode mode) => defaultMode = mode;
+
         void OnEnable()
         {
             cameraManager = GetComponent<ARCameraManager>();
             manager = GetComponent<AROcclusionManager>();
             cameraManager.frameReceived += CameraFrame;
-            int saved = PlayerPrefs.GetInt(Key, 0);
-            Mode = saved >= 0 && saved <= 2 ? (PaseoOcclusionMode)saved : PaseoOcclusionMode.Off;
+            int saved = PlayerPrefs.GetInt(Key, (int)defaultMode);
+            Mode = saved >= 0 && saved <= 2 ? (PaseoOcclusionMode)saved : defaultMode;
             float range = PlayerPrefs.GetFloat(Key + ".Distancia", 5f);
             RangeMeters = range == 3f || range == 5f || range == 8f ? range : 5f;
             ApplyMode();

@@ -29,6 +29,7 @@ import org.opencv.core.Point;
 import org.opencv.core.Point3;
 import org.opencv.features2d.BFMatcher;
 import org.opencv.imgproc.Imgproc;
+import org.opencv.imgproc.CLAHE;
 import org.opencv.core.MatOfInt;
 
 import java.io.ByteArrayOutputStream;
@@ -63,6 +64,10 @@ public final class MobileLocalizer implements AutoCloseable {
     private final float[] dense = new float[W * H / 64 * DIM];
     private final List<Sector> sectors = new ArrayList<>();
     private final List<View> views = new ArrayList<>();
+    private Sector lateralTeologia;
+    private CLAHE contrast;
+    private final byte[] enhanced = new byte[W * H];
+    private static final byte[] BRIGHT_SCENE_LUT = brightSceneLut();
     private final float[][] centers = new float[WORDS][DIM];
     private final float[] centerNorm = new float[WORDS];
     private final OrtEnvironment ort = OrtEnvironment.getEnvironment();
@@ -122,10 +127,18 @@ public final class MobileLocalizer implements AutoCloseable {
     }
 
     private static final class Sector {
-        String id, sha;
+        String id, file, sha;
         int count;
         double[] center;
         double score;
+    }
+
+    private static final class Matches {
+        final List<DMatch> strict, recovery;
+        Matches(List<DMatch> strict, List<DMatch> recovery) {
+            this.strict = strict;
+            this.recovery = recovery;
+        }
     }
 
     private static final class View {
@@ -155,6 +168,7 @@ public final class MobileLocalizer implements AutoCloseable {
 
     private static final class Pose {
         Sector sector;
+        String method = "general";
         double[] matrix, center;
         int inliers, pairs;
         double coverage, median;
@@ -204,12 +218,25 @@ public final class MobileLocalizer implements AutoCloseable {
             s.id = entry.getString("id");
             if (!s.id.matches("Teologia|X1|EIC|CienciasBasicas"))
                 throw new IllegalArgumentException("Identificador de sector incompatible");
+            s.file = s.id + ".bin";
             s.sha = entry.getString("sha256");
             s.count = entry.getInt("count");
             if (s.count < 2 || s.count > 30000) throw new IllegalArgumentException("Tamaño de paquete incompatible");
             s.center = vector(entry.getJSONArray("center"));
             sectors.add(s);
             ids.put(s.id, s);
+        }
+        JSONObject lateral = index.optJSONObject("teologia_lateral");
+        if (lateral != null) {
+            if (!ids.containsKey("Teologia")) throw new IllegalArgumentException("Falta el sector base de Teología.");
+            Sector s = new Sector();
+            s.id = "Teologia";
+            s.file = "TeologiaLateral.bin";
+            s.sha = lateral.getString("sha256");
+            s.count = lateral.getInt("count");
+            s.center = ids.get(s.id).center;
+            if (s.count < 2 || s.count > 15000) throw new IllegalArgumentException("Recorte lateral incompatible.");
+            lateralTeologia = s;
         }
         entries = index.getJSONArray("views");
         for (int i = 0; i < entries.length(); i++) {
@@ -350,9 +377,9 @@ public final class MobileLocalizer implements AutoCloseable {
     }
 
     private Pack pack(Sector s) throws Exception {
-        Pack pack = cache.get(s.id);
+        Pack pack = cache.get(s.file);
         if (pack != null) return pack;
-        byte[] bytes = load(s.id + ".bin");
+        byte[] bytes = load(s.file);
         if (bytes.length != s.count * (12 + DIM) || !sha(bytes).equals(s.sha))
             throw new IllegalArgumentException("Paquete incompleto: " + s.id);
         ByteBuffer data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
@@ -370,22 +397,27 @@ public final class MobileLocalizer implements AutoCloseable {
             String old = cache.keySet().iterator().next();
             cache.remove(old).close();
         }
-        cache.put(s.id, pack);
+        cache.put(s.file, pack);
         return pack;
     }
 
-    private List<DMatch> match(Mat query, Pack pack) {
+    private static void addUnique(Map<Integer, DMatch> matches, DMatch candidate) {
+        DMatch previous = matches.get(candidate.trainIdx);
+        if (previous == null || previous.distance > candidate.distance) matches.put(candidate.trainIdx, candidate);
+    }
+
+    private Matches match(Mat query, Pack pack) {
         List<MatOfDMatch> candidates = new ArrayList<>();
         try {
             matcher.knnMatch(query, pack.desc, candidates, 2);
-            Map<Integer, DMatch> unique = new LinkedHashMap<>();
+            Map<Integer, DMatch> strict = new LinkedHashMap<>(), recovery = new LinkedHashMap<>();
             for (MatOfDMatch pair : candidates) {
                 DMatch[] p = pair.toArray();
-                if (p.length < 2 || p[0].distance >= .83f * p[1].distance || p[0].distance >= .91f) continue;
-                DMatch prev = unique.get(p[0].trainIdx);
-                if (prev == null || prev.distance > p[0].distance) unique.put(p[0].trainIdx, p[0]);
+                if (p.length < 2) continue;
+                if (p[0].distance < .83f * p[1].distance && p[0].distance < .91f) addUnique(strict, p[0]);
+                if (p[0].distance < .90f * p[1].distance && p[0].distance < .99f) addUnique(recovery, p[0]);
             }
-            return new ArrayList<>(unique.values());
+            return new Matches(new ArrayList<>(strict.values()), new ArrayList<>(recovery.values()));
         } finally {
             for (Mat m : candidates) m.release();
         }
@@ -478,17 +510,47 @@ public final class MobileLocalizer implements AutoCloseable {
 
     private static double ms() { return System.nanoTime() / 1_000_000.; }
 
-    public String solve(byte[] image, float[] k, double[] hints) {
+    private static byte[] brightSceneLut() {
+        byte[] lut = new byte[256];
+        for (int i = 0; i < lut.length; i++) lut[i] = (byte) Math.round(255 * Math.pow(i / 255., 1.35));
+        return lut;
+    }
+
+    private byte[] prepareImage(byte[] image, int profile, int x, int y, int width, int height) {
+        if (profile == 0) return image;
+        System.arraycopy(image, 0, enhanced, 0, image.length);
+        if (profile == 1) {
+            for (int row = y; row < y + height; row++)
+                for (int i = row * W + x; i < row * W + x + width; i++)
+                    enhanced[i] = BRIGHT_SCENE_LUT[image[i] & 255];
+        } else if (profile == 2) {
+            if (contrast == null) contrast = Imgproc.createCLAHE(2., new org.opencv.core.Size(8, 8));
+            try (Mats mats = new Mats()) {
+                Mat src = mats.add(new Mat(H, W, CvType.CV_8UC1));
+                Mat dst = mats.add(new Mat(H, W, CvType.CV_8UC1));
+                src.put(0, 0, image);
+                dst.put(0, 0, image);
+                Mat source = mats.add(src.submat(y, y + height, x, x + width));
+                Mat target = mats.add(dst.submat(y, y + height, x, x + width));
+                contrast.apply(source, target);
+                dst.get(0, 0, enhanced);
+            }
+        }
+        return enhanced;
+    }
+
+    public String solve(byte[] image, float[] k, double[] hints, int profile, int x, int y, int width, int height) {
         try {
             double start = ms();
             initialize();
             double initialized = ms();
-            Features features = extract(image);
+            Features features = extract(prepareImage(image, profile, x, y, width, height));
             double inferred = ms();
             List<Sector> ranked = rank(features.desc, hints);
             double retrieved = ms();
             double load = initialized-start, match = 0, pose = 0;
             List<Pose> found = new ArrayList<>();
+            List<Pose> recovery = new ArrayList<>();
             try (Mats mats = new Mats()) {
                 Mat query = mats.add(new Mat(features.xy.length, DIM, CvType.CV_32F));
                 Mat K = mats.add(Mat.eye(3, 3, CvType.CV_64F));
@@ -500,9 +562,16 @@ public final class MobileLocalizer implements AutoCloseable {
                     double a = ms();
                     Pack pack = pack(s);
                     double b = ms();
-                    List<DMatch> pairs = match(query, pack);
+                    Matches pairs = match(query, pack);
                     double c = ms();
-                    Pose p = verify(s, features, pack, pairs, K);
+                    Pose p = verify(s, features, pack, pairs.strict, K);
+                    if (p == null && found.isEmpty() && pairs.recovery.size() > pairs.strict.size()) {
+                        Pose alternate = verify(s, features, pack, pairs.recovery, K);
+                        if (alternate != null) {
+                            alternate.method = "emparejamiento ampliado";
+                            recovery.add(alternate);
+                        }
+                    }
                     double d = ms();
                     load += b-a;
                     match += c-b;
@@ -511,6 +580,25 @@ public final class MobileLocalizer implements AutoCloseable {
                     if (p != null) found.add(p);
                     if (!found.isEmpty() && found.get(0).inliers >= 48 && tested >= 2) break;
                 }
+                if (found.isEmpty() && lateralTeologia != null && features.xy.length >= 24 &&
+                    ranked.stream().limit(2).anyMatch(s -> s.id.equals("Teologia"))) {
+                    double a = ms();
+                    Pack pack = pack(lateralTeologia);
+                    double b = ms();
+                    Matches pairs = match(query, pack);
+                    double c = ms();
+                    Pose side = verify(lateralTeologia, features, pack, pairs.strict, K);
+                    if (side == null) side = verify(lateralTeologia, features, pack, pairs.recovery, K);
+                    if (side != null) {
+                        side.method = "lateral de Teología";
+                        found.addAll(recovery);
+                        found.add(side);
+                    }
+                    load += b-a;
+                    match += c-b;
+                    pose += ms()-c;
+                }
+                if (found.isEmpty()) found.addAll(recovery);
             }
             JSONObject obj = new JSONObject();
             obj.put("accepted", false).put("candidate", ranked.isEmpty() ? "" : ranked.get(0).id)
@@ -520,7 +608,9 @@ public final class MobileLocalizer implements AutoCloseable {
             if (found.isEmpty()) return obj.toString();
             found.sort(Comparator.comparingInt((Pose p) -> p.inliers).reversed());
             Pose best = found.get(0);
-            obj.put("candidate", best.sector.id).put("confidence", Math.min(1., best.inliers/60.) * best.inliers/best.pairs)
+            obj.put("candidate", best.sector.id).put("method", best.method)
+                .put("fallback", profile != 0 || !best.method.equals("general"))
+                .put("confidence", Math.min(1., best.inliers/60.) * best.inliers/best.pairs)
                 .put("inliers", best.inliers).put("pairs", best.pairs).put("coverage", best.coverage)
                 .put("reprojection_px", best.median);
             for (Pose p : found.subList(1, found.size()))
@@ -538,6 +628,7 @@ public final class MobileLocalizer implements AutoCloseable {
         for (Pack p : cache.values()) p.close();
         cache.clear();
         if (matcher != null) matcher.clear();
+        if (contrast != null) contrast.collectGarbage();
         if (extractor != null) extractor.close();
     }
 }

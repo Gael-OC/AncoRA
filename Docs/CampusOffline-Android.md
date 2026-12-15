@@ -91,6 +91,25 @@ python "$T/Android/preparar.py" auditar "$APK"
 
 El APK ARM64 usa el identificador `cl.ancora.campusoffline`. ARCore debe estar instalado en el teléfono. La foto de consulta se puede procesar directamente en Android sin copiarla al APK.
 
+El APK 0.5.0 de prueba admite el paquete lateral de Teología y dos reintentos de luminancia. El mapa reforzado se genera a partir del mismo COLMAP métrico y el APK valida el paquete opcional al cargarlo. [Refuerzo del costado de Teología y luz dura](CampusOffline-Refuerzo-Teologia.md)
+
+Desde la versión 0.5.1, las cajas offline respetan el búfer de profundidad y los píxeles fiables de profundidad cercana de ARCore. En vivo, EIC aparece después de confirmar una pose de EIC en el ciclo de búsqueda actual y a un máximo de 22 m horizontales del perímetro de su caja. La reproducción sigue mostrando los cuatro edificios para inspeccionar el registro.
+
+La versión 0.6.1 usa bordes amarillos finos sin relleno para las cajas de diagnóstico. EIC se dibuja como dos alas y se muestra en vivo mientras EIC sea la última fachada confirmada y la cámara esté a 22 m o menos del contorno de un ala. X1 ajusta el límite delantero y la base, Teología el ancho y el plano de fachada y Ciencias Básicas el giro y la profundidad. Los ajustes salen de la nube métrica SIFT y se contrastaron con proyecciones en fotos registradas. La colocación física se comprueba en terreno.
+
+La corrección compara cuánto movería las esquinas de otras cajas que quedan en el encuadre. Un desplazamiento mayor de 0,75 m en esas cajas pide otra observación de la misma fachada. Si cambia la fachada y la propuesta mueve más de 1 m el punto de la cámara, gira más de 6° o mueve más de 1,6 m otra caja en el encuadre, la app mantiene el anclaje. **Volver a localizar** permite iniciar un anclaje directo. El ZIP del recorrido guarda el mayor desplazamiento estimado y la geometría de las dos secciones de EIC.
+
+## Grabar un recorrido para revisar las cajas
+
+En cámara en vivo, abre **Prueba → Grabar recorrido** antes de apuntar a EIC. Si ya hay un anclaje activo, usa **Volver a localizar** con la grabación activa. Detente unos segundos frente a cada edificio para que la app pueda intentar localizarlo. Sigue por X1, Teología y Ciencias Básicas en el mismo recorrido. Para comparar con una pose directa de una fachada, usa **Volver a localizar** y apunta a ella desde el mismo sitio. El reinicio queda registrado.
+
+El botón **Detener** lleva el conteo de fotos. Al terminar, usa **Compartir último ZIP** en **Prueba**. La grabación se detiene al salir de la app o al llegar a 20 minutos o unos 240 MiB. El último recorrido se puede compartir después de reabrir la app.
+
+- `fotos/` guarda la pantalla con las cajas normalmente cada segundo, con una ráfaga breve al aplicar una pose. Cada foto incluye la cámara y su proyección, la raíz del campus que se dibujó, el objetivo de la corrección y las dimensiones, posición y visibilidad de cada caja.
+- `consultas/` guarda las imágenes de luminancia entregadas al localizador. `eventos.jsonl` enlaza cada consulta con sus intrínsecos, encuadre, pose de cámara, resultado y decisión de aplicar o descartar la corrección. Incluye los reinicios y los cambios de seguimiento.
+
+La hora relativa empieza al tocar **Grabar recorrido**. Las poses y proyecciones se guardan como matrices de 4×4 por filas. El sello de una captura de pantalla es el del último frame de cámara notificado. Solo las consultas del localizador tienen imagen e intrínsecos sincronizados por sello. El ZIP se crea localmente y se comparte desde el selector de Android.
+
 ```sh
 python "$T/campus_offline.py" consulta-android --queries "$OUT/nuevas-consultas.json" \
   --index 38 --output "$OUT/campus-query.bin"

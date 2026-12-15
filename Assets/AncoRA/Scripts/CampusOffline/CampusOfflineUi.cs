@@ -14,10 +14,10 @@ namespace AncorRA.AR
         PaseoLabelsView labels;
         PaseoLabelItem[] items;
         VisualElement safe, developerPanel;
-        Label diagnostic, calibrationMessage;
+        Label diagnostic, calibrationMessage, walkMessage;
         CampusCalibrationPanel calibration;
         PaseoMapContent visibleBuilding;
-        Button replay, live, fixture;
+        Button replay, live, fixture, calibrate, record, stopRecording, shareRecording;
         bool park = true;
         float nextPanelUpdate;
 
@@ -66,6 +66,15 @@ namespace AncorRA.AR
             dev.style.right = StyleKeyword.Auto;
             dev.style.top = 4;
             safe.Add(dev);
+            stopRecording = new Button(() =>
+            {
+                tour.StopRecording();
+                PaseoUiKit.SetHidden(developerPanel, false);
+            }) { text = "Detener grabación" };
+            stopRecording.AddToClassList("paseo-park");
+            stopRecording.style.top = 4;
+            PaseoUiKit.SetHidden(stopRecording, true);
+            safe.Add(stopRecording);
             developerPanel = new VisualElement { name = "localizacion-offline" };
             developerPanel.AddToClassList("paseo-section");
             developerPanel.style.position = Position.Absolute;
@@ -75,12 +84,27 @@ namespace AncorRA.AR
             developerPanel.Add(PaseoUiKit.Text("Localización del campus", "paseo-section__title", true));
             diagnostic = PaseoUiKit.Text("", "paseo-sheet__hint");
             developerPanel.Add(diagnostic);
+            var recordingControls = new VisualElement();
+            recordingControls.style.flexDirection = FlexDirection.Row;
+            record = Control("Grabar recorrido", () =>
+            {
+                if (tour.StartRecording()) PaseoUiKit.SetHidden(developerPanel, true);
+            });
+            shareRecording = Control("Compartir último ZIP", tour.ShareWalk);
+            record.style.flexGrow = 1;
+            shareRecording.style.flexGrow = 1;
+            recordingControls.Add(record);
+            recordingControls.Add(shareRecording);
+            developerPanel.Add(recordingControls);
+            walkMessage = PaseoUiKit.Text("", "paseo-sheet__hint");
+            developerPanel.Add(walkMessage);
             developerPanel.Add(Control("Volver a localizar", () => { tour.ResumeLive(); tour.ResetSearch(); }));
-            developerPanel.Add(Control("Calibrar cajas", () =>
+            calibrate = Control("Calibrar cajas", () =>
             {
                 if (calibration.Open(visibleBuilding)) PaseoUiKit.SetHidden(developerPanel, true);
                 else calibrationMessage.text = "Localiza el campus en vivo para ajustar una caja.";
-            }));
+            });
+            developerPanel.Add(calibrate);
             developerPanel.Add(Control("Exportar calibración", () => calibration.Export(calibrationMessage)));
             calibrationMessage = PaseoUiKit.Text("", "paseo-sheet__hint");
             developerPanel.Add(calibrationMessage);
@@ -159,9 +183,16 @@ namespace AncorRA.AR
             {
                 nextPanelUpdate = Time.unscaledTime + .25f;
                 diagnostic.text = tour.Diagnostics;
-                PaseoUiKit.SetHidden(replay, !tour.HasReplay);
+                record.SetEnabled(tour.CanRecordWalk && !tour.IsRecording);
+                calibrate.SetEnabled(!tour.IsRecording);
+                PaseoUiKit.SetHidden(shareRecording, !tour.HasRecordedWalk || tour.IsRecording);
+                PaseoUiKit.SetHidden(stopRecording, !tour.IsRecording);
+                stopRecording.text = $"Detener · {tour.RecordedPhotos} fotos";
+                walkMessage.text = tour.WalkMessage;
+                PaseoUiKit.SetHidden(walkMessage, string.IsNullOrEmpty(tour.WalkMessage));
+                PaseoUiKit.SetHidden(replay, !tour.HasReplay || tour.IsRecording);
                 PaseoUiKit.SetHidden(live, !tour.InReplay);
-                PaseoUiKit.SetHidden(fixture, !tour.HasFixture);
+                PaseoUiKit.SetHidden(fixture, !tour.HasFixture || tour.IsRecording);
             }
         }
 

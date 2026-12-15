@@ -35,7 +35,11 @@ namespace AncorRA.Editor
             public string id;
             public float[] posicion, tamano;
             public float giro;
+            public BoxSection[] secciones;
         }
+
+        [Serializable]
+        sealed class BoxSection { public float[] posicion, tamano; }
 
         public static void Prepare()
         {
@@ -57,6 +61,8 @@ namespace AncorRA.Editor
             var origin = all.Single(t => t.GetComponent<XROrigin>() != null).GetComponent<XROrigin>();
             if (origin.transform.lossyScale != Vector3.one || camera.GetComponent<ARCameraManager>() == null)
                 throw new InvalidOperationException("Se requiere AR Foundation con origen métrico.");
+            GetOrAdd<PaseoOcclusion>(camera.gameObject).SetDefaultMode(PaseoOcclusionMode.Near);
+            ConfigureBoxDepth();
             var register = AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "registro.json");
             var parsed = register == null ? null : JsonUtility.FromJson<CampusRegistration>(register.text);
             if (parsed?.Valid != true)
@@ -100,11 +106,39 @@ namespace AncorRA.Editor
                 var s = adjustment.tamano;
                 building.SetPose(new Vector3(p[0], p[1], p[2]), adjustment.giro, true);
                 building.SetSize(new Vector3(s[0], s[1], s[2]), building.Box.Solid);
+                var sections = (adjustment.secciones ?? Array.Empty<BoxSection>()).Select(section =>
+                {
+                    if (!ValidCoordinates(section.posicion) || !ValidCoordinates(section.tamano) ||
+                        Enumerable.Range(0, 3).Any(i => section.tamano[i] <= 0f ||
+                            Mathf.Abs(section.posicion[i]) + section.tamano[i] * .5f > s[i] * .5f + .001f))
+                        throw new InvalidOperationException($"Sección inválida para {adjustment.id}.");
+                    var center = section.posicion;
+                    var size = section.tamano;
+                    return new EdificioFacadeFrame.Section
+                    {
+                        centerFraction = new Vector3(center[0] / s[0], center[1] / s[1], center[2] / s[2]),
+                        sizeFraction = new Vector3(size[0] / s[0], size[1] / s[1], size[2] / s[2]),
+                    };
+                }).ToArray();
+                building.Box.SetSections(sections);
                 Debug.Log($"[AncoRA Offline] Caja calibrada {building.BuildingId}: {building.LocalPosition}, {building.SizeMeters} m.");
             }
         }
 
         static bool ValidCoordinates(float[] values) => values?.Length == 3 && values.All(float.IsFinite);
+
+        static void ConfigureBoxDepth()
+        {
+            foreach (string name in new[] { "Borde", "Relleno", "Solida" })
+            {
+                var material = AssetDatabase.LoadAssetAtPath<Material>($"Assets/AncoRA/Paseo/_Materiales/PaseoCaja{name}.mat");
+                if (material == null || !material.HasProperty("_UseRealDepth") || !material.HasProperty("_ZTest"))
+                    throw new InvalidOperationException($"Falta el material de profundidad de caja {name}.");
+                material.SetFloat("_ZTest", (float)CompareFunction.LessEqual);
+                material.SetFloat("_UseRealDepth", 1f);
+                EditorUtility.SetDirty(material);
+            }
+        }
 
         static T GetOrAdd<T>(GameObject owner) where T : Component =>
             owner.TryGetComponent<T>(out var value) ? value : owner.AddComponent<T>();
@@ -143,8 +177,8 @@ namespace AncorRA.Editor
             if (string.IsNullOrEmpty(apk)) throw new InvalidOperationException("Falta ANCORA_OFFLINE_APK.");
             PlayerSettings.productName = "AncoRA Campus Offline";
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "cl.ancora.campusoffline");
-            PlayerSettings.bundleVersion = "0.4.0";
-            PlayerSettings.Android.bundleVersionCode = 4;
+            PlayerSettings.bundleVersion = "0.6.1";
+            PlayerSettings.Android.bundleVersionCode = 8;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;

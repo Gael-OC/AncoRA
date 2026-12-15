@@ -1,6 +1,4 @@
-// Flat colour for the yellow building boxes (EdificioFacadeFrame). It ignores the depth buffer (ZTest Always), so the camera
-// image never cuts a box. URP/Unlit has no ZTest property, so this stands in for it. All the faces of one material share a
-// flat colour, so the draw order inside the box does not show.
+// Building boxes use overlay rendering by default. The campus offline build opts into depth testing.
 Shader "AncoRA/Paseo/Caja"
 {
     Properties
@@ -10,6 +8,8 @@ Shader "AncoRA/Paseo/Caja"
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Src blend", Float) = 1
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Dst blend", Float) = 0
         [Enum(Off, 0, On, 1)] _ZWrite ("ZWrite", Float) = 1
+        [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest ("ZTest", Float) = 8
+        [Toggle] _UseRealDepth ("Oclusión cercana", Float) = 0
     }
     SubShader
     {
@@ -19,7 +19,7 @@ Shader "AncoRA/Paseo/Caja"
             Name "Caja"
             Blend [_SrcBlend] [_DstBlend]
             ZWrite [_ZWrite]
-            ZTest Always
+            ZTest [_ZTest]
             Cull [_Cull]
 
             HLSLPROGRAM
@@ -27,9 +27,11 @@ Shader "AncoRA/Paseo/Caja"
             #pragma fragment Frag
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "PaseoOcclusion.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
+                float _UseRealDepth;
             CBUFFER_END
 
             struct Attributes
@@ -41,6 +43,8 @@ Shader "AncoRA/Paseo/Caja"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
+                float4 screenPosition : TEXCOORD0;
+                float eyeDepth : TEXCOORD1;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -50,11 +54,15 @@ Shader "AncoRA/Paseo/Caja"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
                 output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                output.screenPosition = ComputeScreenPos(output.positionCS);
+                output.eyeDepth = -TransformWorldToView(TransformObjectToWorld(input.positionOS.xyz)).z;
                 return output;
             }
 
             half4 Frag(Varyings input) : SV_Target
             {
+                if (_UseRealDepth > 0.5)
+                    PaseoClipForeground(input.screenPosition, input.eyeDepth);
                 return _BaseColor;
             }
             ENDHLSL

@@ -18,6 +18,12 @@ namespace AncorRA.AR
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
     public sealed class EdificioFacadeFrame : MonoBehaviour
     {
+        [System.Serializable]
+        public struct Section
+        {
+            public Vector3 centerFraction, sizeFraction;
+        }
+
         // Below this depth the component keeps drawing the flat frame.
         const float MinBoxDepthMeters = 0.05f;
 
@@ -35,6 +41,7 @@ namespace AncorRA.AR
         [Tooltip("Opaque face material of the box; used instead of the translucent fill while Solid is on.")]
         [SerializeField] Material solidMaterial;
         [SerializeField] bool solid;
+        [SerializeField] Section[] sections = System.Array.Empty<Section>();
 
         Mesh mesh;
         MeshRenderer meshRenderer;
@@ -42,6 +49,7 @@ namespace AncorRA.AR
         Material contrastMaterial;
         bool outlineOnly;
         bool highContrast;
+        bool depthWireframe;
 
         public float WidthMeters => widthMeters;
         public float HeightMeters => heightMeters;
@@ -51,7 +59,39 @@ namespace AncorRA.AR
         public bool HasSolidMaterial => solidMaterial != null;
         public bool PlacedByTeam => placedByTeam;
         public bool IsVisible => meshRenderer != null && meshRenderer.enabled;
-        public bool OutlineOnly => outlineOnly;
+        public bool OutlineOnly => outlineOnly || depthWireframe;
+        public IReadOnlyList<Section> Sections => sections;
+        Vector3 Dimensions => new(widthMeters, heightMeters, depthMeters);
+
+        public void SetSections(Section[] value)
+        {
+            sections = value ?? System.Array.Empty<Section>();
+            Rebuild();
+        }
+
+        public void SetDepthWireframe(bool value)
+        {
+            if (depthWireframe == value) return;
+            depthWireframe = value;
+            Rebuild();
+        }
+
+        public float HorizontalDistanceSquared(Vector3 cameraLocal)
+        {
+            if (sections.Length == 0) return FootprintDistanceSquared(cameraLocal, Dimensions);
+            float closest = float.PositiveInfinity;
+            foreach (var section in sections)
+                closest = Mathf.Min(closest, FootprintDistanceSquared(
+                    cameraLocal - Vector3.Scale(section.centerFraction, Dimensions), Vector3.Scale(section.sizeFraction, Dimensions)));
+            return closest;
+        }
+
+        static float FootprintDistanceSquared(Vector3 offset, Vector3 size)
+        {
+            float x = Mathf.Max(0f, Mathf.Abs(offset.x) - size.x * .5f);
+            float z = Mathf.Max(0f, Mathf.Abs(offset.z) - size.z * .5f);
+            return x * x + z * z;
+        }
 
         /// <summary>Shows a dark stroke around the yellow box edges in the offline preview.</summary>
         public void SetHighContrast(bool value)
@@ -168,7 +208,7 @@ namespace AncorRA.AR
             ReleaseMesh();
             meshRenderer = GetComponent<MeshRenderer>();
             mesh = IsBox ? BuildBoxMesh() : BuildFlatMesh();
-            if (outlineOnly)
+            if (OutlineOnly)
                 mesh.SetTriangles(System.Array.Empty<int>(), 1);
             GetComponent<MeshFilter>().sharedMesh = mesh;
             ApplyMaterials();
@@ -180,8 +220,8 @@ namespace AncorRA.AR
         {
             if (meshRenderer == null)
                 meshRenderer = GetComponent<MeshRenderer>();
-            bool contrast = highContrast && IsBox && borderMaterial != null;
-            if ((outlineOnly || contrast) && outlineMaterial == null && borderMaterial != null)
+            bool contrast = highContrast && !depthWireframe && IsBox && borderMaterial != null;
+            if ((OutlineOnly || contrast) && outlineMaterial == null && borderMaterial != null)
                 outlineMaterial = new Material(borderMaterial)
                     { name = "Bordes de ajuste", renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 20 };
             var fill = solid && solidMaterial != null ? solidMaterial : fillMaterial;
@@ -195,7 +235,7 @@ namespace AncorRA.AR
                 }
                 meshRenderer.sharedMaterials = new[] { outlineMaterial, fill, contrastMaterial };
             }
-            else meshRenderer.sharedMaterials = new[] { outlineOnly ? outlineMaterial : borderMaterial, fill };
+            else meshRenderer.sharedMaterials = new[] { OutlineOnly ? outlineMaterial : borderMaterial, fill };
         }
 
         Mesh BuildFlatMesh()
@@ -238,18 +278,38 @@ namespace AncorRA.AR
         // culling, so winding order does not matter and the box also reads from inside.
         Mesh BuildBoxMesh()
         {
-            float w = Mathf.Max(0.1f, widthMeters) * 0.5f;
-            float h = Mathf.Max(0.1f, heightMeters) * 0.5f;
-            float d = Mathf.Max(MinBoxDepthMeters, depthMeters) * 0.5f;
-            float b = Mathf.Min(borderMeters, Mathf.Min(w, Mathf.Min(h, d)) * 0.5f);
-
             var vertices = new List<Vector3>(128);
             var edges = new List<int>(12 * 36 + 12);
             var faces = new List<int>(36);
-            var backing = highContrast && borderMaterial != null ? new List<int>(12 * 36) : null;
+            var backing = highContrast && !depthWireframe && borderMaterial != null ? new List<int>(12 * 36) : null;
+
+            if (sections.Length == 0)
+                AddVolume(vertices, edges, faces, backing, Vector3.zero,
+                    new Vector3(Mathf.Max(.1f, widthMeters), Mathf.Max(.1f, heightMeters), Mathf.Max(MinBoxDepthMeters, depthMeters)));
+            else
+                foreach (var section in sections)
+                    AddVolume(vertices, edges, faces, backing, Vector3.Scale(section.centerFraction, Dimensions),
+                        Vector3.Scale(section.sizeFraction, Dimensions));
+
+            var box = new Mesh { name = "Caja edificio (generada)", hideFlags = HideFlags.DontSave };
+            box.SetVertices(vertices);
+            box.subMeshCount = backing == null ? 2 : 3;
+            box.SetTriangles(edges, 0);
+            box.SetTriangles(faces, 1);
+            if (backing != null)
+                box.SetTriangles(backing, 2);
+            box.RecalculateBounds();
+            box.RecalculateNormals();
+            return box;
+        }
+
+        void AddVolume(List<Vector3> vertices, List<int> edges, List<int> faces, List<int> backing, Vector3 origin, Vector3 dimensions)
+        {
+            Vector3 half = dimensions * .5f;
+            float b = Mathf.Min(depthWireframe ? .045f : borderMeters, Mathf.Min(half.x, Mathf.Min(half.y, half.z)) * .5f);
+            int startVolume = vertices.Count;
 
             // Six faces as quads over the outer box.
-            var half = new Vector3(w, h, d);
             for (int axis = 0; axis < 3; axis++)
             {
                 int u = (axis + 1) % 3, v = (axis + 2) % 3;
@@ -292,19 +352,10 @@ namespace AncorRA.AR
 
             // A cross on the +Z face marks the front. Without it a box looks the same turned 180 degrees, and placing it
             // turned in one map and not in the other would corrupt the map-to-map alignment derived from both poses.
-            if (backing == null)
-                AddCross(vertices, edges, w, h, d + b * 0.5f, b);
-
-            var box = new Mesh { name = "Caja edificio (generada)", hideFlags = HideFlags.DontSave };
-            box.SetVertices(vertices);
-            box.subMeshCount = backing == null ? 2 : 3;
-            box.SetTriangles(edges, 0);
-            box.SetTriangles(faces, 1);
-            if (backing != null)
-                box.SetTriangles(backing, 2);
-            box.RecalculateBounds();
-            box.RecalculateNormals();
-            return box;
+            if (backing == null && !depthWireframe)
+                AddCross(vertices, edges, half.x, half.y, half.z + b * 0.5f, b);
+            for (int i = startVolume; i < vertices.Count; i++)
+                vertices[i] += origin;
         }
 
         // Two flat diagonal strips across the rectangle [-w, w] x [-h, h] at depth z.
