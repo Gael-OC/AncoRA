@@ -14,20 +14,33 @@ namespace AncorRA.AR
     [Serializable]
     public sealed class CampusResult
     {
-        public bool accepted;
-        public string candidate, reason, source;
+        public bool accepted, fallback;
+        public string candidate, reason, source, method;
         public float[] T_camera_map_row_major;
         public float confidence, reprojection_px, coverage;
         public int inliers, pairs;
         // Above these bounds one geometrically valid observation can place the campus immediately.
-        public bool HasStrongSupport => inliers >= 45 && confidence >= .25f && coverage >= .035f && reprojection_px <= 2.5f;
+        public bool HasStrongSupport => !fallback && inliers >= 45 && confidence >= .25f && coverage >= .035f && reprojection_px <= 2.5f;
         public float extract_ms, retrieval_ms, load_ms, match_ms, pose_ms, total_ms;
     }
 
     [Serializable]
     public sealed class CampusReplay { public CampusResult[] frames; }
 
-    public sealed class CampusOfflineTour : MonoBehaviour
+    public enum CampusAttempt { Full, Crop, Bright, Contrast }
+
+    public static class CampusRetry
+    {
+        public static CampusAttempt Next(CampusAttempt current, bool alternateFraming) => current switch
+        {
+            CampusAttempt.Full => alternateFraming ? CampusAttempt.Crop : CampusAttempt.Bright,
+            CampusAttempt.Crop => CampusAttempt.Bright,
+            CampusAttempt.Bright => CampusAttempt.Contrast,
+            _ => CampusAttempt.Full,
+        };
+    }
+
+    public sealed partial class CampusOfflineTour : MonoBehaviour
     {
         [SerializeField] Transform campusRoot, arOrigin;
         [SerializeField] Camera arCamera;
@@ -53,7 +66,10 @@ namespace AncorRA.AR
         float nextAttempt, pointedSince, started, nextMetrics, peakUnityMiB, fps, lastRefresh;
         float firstPoseMs, loadedModelsMs, captureMs, nextPerfLog;
         int frames;
-        bool retryCropped;
+        CampusAttempt attempt, capturedAttempt, lastAttempt;
+        bool repeatingForConfirmation;
+        PaseoMapContent eic;
+        readonly Plane[] viewPlanes = new Plane[6];
         Pose opticalPose;
         Task<string> work;
         string state = "Buscando";
@@ -73,7 +89,7 @@ namespace AncorRA.AR
 
         public CampusBoxCalibration Calibration { get; private set; }
         public Transform CampusRoot => campusRoot;
-        public bool CanCalibrate => !paused && !replayMode && Aligned && ARSession.state == ARSessionState.SessionTracking;
+        public bool CanCalibrate => !IsRecording && !paused && !replayMode && Aligned && ARSession.state == ARSessionState.SessionTracking;
         bool calibrating;
         CampusBoxObservation requestedSample;
         Action<string> sampleFinished;
@@ -95,6 +111,7 @@ namespace AncorRA.AR
             $"Candidata {DisplayName(Candidate)} · {last?.inliers ?? 0}/{last?.pairs ?? 0} inliers · confianza {last?.confidence ?? 0:F2}\n" +
             $"Captura {captureMs:F0} ms · XFeat {last?.extract_ms ?? 0:F0} · búsqueda {last?.retrieval_ms ?? 0:F0} · carga {last?.load_ms ?? 0:F0}\n" +
             $"Emparejar {last?.match_ms ?? 0:F0} ms · pose {last?.pose_ms ?? 0:F0} · intento {last?.total_ms ?? 0:F0}\n" +
+            (last == null ? "" : $"{AttemptName(lastAttempt)} · {last.method ?? "general"}\n") +
             $"Primera pose {(firstPoseMs > 0 ? $"{DisplayName(firstSector)} {firstPoseMs:F0} ms" : "—")} · modelos {loadedModelsMs:F0} ms\n" +
             (verticalError >= 0 ? $"Inclinación de pose {verticalError:F1}°\n" : "") +
             $"{fps:F0} FPS · Unity pico {peakUnityMiB:F0} MiB\n{reason}";
@@ -105,6 +122,14 @@ namespace AncorRA.AR
                 if (building.BuildingId == id) return building.BuildingName;
             return string.IsNullOrEmpty(id) ? "—" : id;
         }
+
+        static string AttemptName(CampusAttempt value) => value switch
+        {
+            CampusAttempt.Crop => "Recorte central",
+            CampusAttempt.Bright => "Curva para altas luces",
+            CampusAttempt.Contrast => "Contraste local",
+            _ => "Encuadre completo",
+        };
 
         public void Configure(Transform root, Transform origin, Camera camera, ARSession arSession,
             PaseoMapContent[] content, PaseoEpochFilter filter, TextAsset register, TextAsset sample)
@@ -125,10 +150,16 @@ namespace AncorRA.AR
             registration = registrationFile == null ? null : JsonUtility.FromJson<CampusRegistration>(registrationFile.text);
             Calibration = new CampusBoxCalibration(Path.Combine(Application.persistentDataPath, "CampusCalibracion"),
                 registrationFile?.text ?? "", buildings);
+            InitializeRecording();
             modelRequests = new ResourceRequest[buildings.Length];
             modelsLoaded = new bool[buildings.Length];
             foreach (var building in buildings)
-                building.Box.SetHighContrast(true);
+            {
+                building.Box.SetDepthWireframe(true);
+                building.SetBoxHidden(false);
+                building.SetDiagnosticBox(true);
+                if (building.BuildingId == "EIC") eic = building;
+            }
             Show(false);
             SetEpoch(PaseoEpochs.Parse(PlayerPrefs.GetString("AncoRA.Campus.Epoca")), false);
             cameraManager.frameReceived += OnFrame;
@@ -208,7 +239,8 @@ namespace AncorRA.AR
             Show(false);
             capturedStamp = 0;
             nextAttempt = 0;
-            retryCropped = false;
+            attempt = capturedAttempt = CampusAttempt.Full;
+            repeatingForConfirmation = false;
             firstPoseMs = 0;
             firstSector = "";
             verticalError = -1;
@@ -217,6 +249,8 @@ namespace AncorRA.AR
             state = "Buscando";
             reason = "";
             last = null;
+            lastAnchorSector = "";
+            RecordBoundary("reinicio_busqueda");
         }
 
         public void SetCalibrationMode(bool active)
@@ -225,7 +259,8 @@ namespace AncorRA.AR
             calibrating = active;
             generation++;
             nextAttempt = 0;
-            retryCropped = false;
+            attempt = CampusAttempt.Full;
+            repeatingForConfirmation = false;
             if (!active) CancelSample("Se cerró la calibración.");
         }
 
@@ -283,24 +318,13 @@ namespace AncorRA.AR
                 CancelSample("Se perdió el seguimiento. Vuelve a localizar y guarda otra vista.");
                 yield break;
             }
-            Texture2D image = null;
             string message;
             try
             {
-                image = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
-                var previous = RenderTexture.active;
-                try
-                {
-                    RenderTexture.active = null;
-                    image.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0, false);
-                    image.Apply(false);
-                }
-                finally { RenderTexture.active = previous; }
-                sample.ancho_pantalla = image.width;
-                sample.alto_pantalla = image.height;
+                byte[] image = CaptureScreenJpeg(83, out sample.ancho_pantalla, out sample.alto_pantalla);
                 sample.render_camera_world = AsRows(arCamera.transform.localToWorldMatrix);
                 sample.render_projection = AsRows(arCamera.projectionMatrix);
-                Calibration.Save(sample, evidencePixels, image.EncodeToJPG(83));
+                Calibration.Save(sample, evidencePixels, image);
                 message = $"Vista guardada · {Calibration.Count} en total.";
             }
             catch (Exception error)
@@ -308,7 +332,6 @@ namespace AncorRA.AR
                 Debug.LogException(error);
                 message = $"No se guardó la vista. {error.Message}";
             }
-            finally { if (image != null) Destroy(image); }
             CancelSample(message);
         }
 
@@ -323,6 +346,7 @@ namespace AncorRA.AR
 
         void OnFrame(ARCameraFrameEventArgs frame)
         {
+            latestCameraStamp = frame.timestampNs ?? 0;
 #if UNITY_ANDROID && !UNITY_EDITOR
             if (calibrating)
             {
@@ -334,8 +358,10 @@ namespace AncorRA.AR
                 frame.timestampNs.Value == capturedStamp || Time.realtimeSinceStartup < nextAttempt)
                 return;
             float before = Time.realtimeSinceStartup;
+            var requested = attempt;
+            bool crop = requested == CampusAttempt.Crop || requested == CampusAttempt.Bright;
             if (!capture.TryRead(cameraManager, session, arCamera, arOrigin, frame.timestampNs.Value,
-                gray, intrinsics, out var physical, out var sessionId, retryCropped))
+                gray, intrinsics, out var physical, out var sessionId, crop))
             {
                 reason = "Esperando imagen e intrínsecos sincronizados con ARCore.";
                 return;
@@ -346,8 +372,10 @@ namespace AncorRA.AR
             capturedStamp = frame.timestampNs.Value;
             opticalPose = physical;
             capturedGeneration = generation;
+            capturedAttempt = requested;
             FillHints(physical);
             captureMs = (Time.realtimeSinceStartup - before) * 1000f;
+            RecordQuery(physical);
             StartAttempt(before, false);
 #endif
         }
@@ -359,10 +387,13 @@ namespace AncorRA.AR
             fixtureAttempt = fixture;
             started = before;
             var worker = engine;
+            var bounds = fixture ? new RectInt(0, 0, CampusCamera.Width, CampusCamera.Height) : capture.ImageBounds;
+            int profile = capturedAttempt == CampusAttempt.Bright ? 1 : capturedAttempt == CampusAttempt.Contrast ? 2 : 0;
             work = Task.Run(() =>
             {
                 AndroidJNI.AttachCurrentThread();
-                try { return worker.Call<string>("solve", gray, intrinsics, hints); }
+                try { return worker.Call<string>("solve", gray, intrinsics, hints, profile,
+                    bounds.x, bounds.y, bounds.width, bounds.height); }
                 finally { AndroidJNI.DetachCurrentThread(); }
             });
         }
@@ -461,13 +492,16 @@ namespace AncorRA.AR
                 {
                     generation++;
                     correction.Reset();
-                    retryCropped = false;
+                    attempt = CampusAttempt.Full;
+                    repeatingForConfirmation = false;
                     Show(false);
                     firstPoseMs = 0;
                     firstSector = "";
+                    lastAnchorSector = "";
                     verticalError = -1;
                     state = "Seguimiento perdido";
                     reason = "ARCore debe recuperar el seguimiento.";
+                    RecordBoundary("seguimiento_perdido");
                     Debug.Log("[AncoRA Offline] Seguimiento perdido.");
                 }
                 if (tracking && !wasTracking)
@@ -475,6 +509,7 @@ namespace AncorRA.AR
                     pointedSince = now;
                     nextAttempt = 0;
                     state = "Buscando";
+                    RecordBoundary("seguimiento_recuperado");
                 }
                 wasTracking = tracking;
                 if (correction.HasPose && !calibrating)
@@ -494,20 +529,29 @@ namespace AncorRA.AR
                     var result = string.IsNullOrEmpty(json) ? new CampusResult { reason = "Falló el motor offline." }
                         : JsonUtility.FromJson<CampusResult>(json);
                     if (fixtureAttempt) result.source = "reproducida";
-                    Apply(result, opticalPose, now);
+                    bool valid = Apply(result, opticalPose, now);
                     bool confirmed = state == "Pose confirmada";
-                    bool tryCrop = !fixtureAttempt && !result.accepted && !retryCropped && capture.HasAlternateFraming;
-                    retryCropped = tryCrop || !fixtureAttempt && retryCropped && result.accepted && !confirmed;
-                    nextAttempt = now + (confirmed ? 6f : tryCrop ? 0f : .75f);
+                    bool confirmAgain = !fixtureAttempt && valid && !confirmed && !repeatingForConfirmation;
+                    attempt = confirmed || fixtureAttempt ? CampusAttempt.Full : confirmAgain ? capturedAttempt :
+                        CampusRetry.Next(capturedAttempt, capture.HasAlternateFraming);
+                    repeatingForConfirmation = confirmAgain;
+                    nextAttempt = now + (confirmed ? 6f : attempt == CampusAttempt.Full ? .75f : .10f);
                 }
+                else RecordDiscardedAttempt();
                 if (finished.IsFaulted) Debug.LogException(finished.Exception);
             }
-            if (correction.HasPose) LoadNearbyModels();
+            if (correction.HasPose)
+            {
+                UpdateEicVisibility();
+                LoadNearbyModels();
+            }
+            UpdateRecording(now);
         }
 
-        void Apply(CampusResult result, Pose atCapture, float now)
+        bool Apply(CampusResult result, Pose atCapture, float now)
         {
             last = result;
+            lastAttempt = capturedAttempt;
             reason = result.reason ?? "";
             verticalError = -1;
             var candidate = default(Pose);
@@ -522,9 +566,14 @@ namespace AncorRA.AR
                 else reason = $"La pose difiere {verticalError:F1}° de la vertical de ARCore.";
             }
             bool wasAligned = correction.HasPose;
-            if (valid && correction.TryAccept(candidate, atCapture.position, now, out reason,
-                weakAcquisition: !replayMode && !result.HasStrongSupport))
+            float visibleDisplacement = valid && wasAligned && !replayMode
+                ? OtherBoxesDisplacement(candidate, result.candidate) : 0f;
+            bool applied = valid && correction.TryAccept(candidate, atCapture.position, now, out reason,
+                weakAcquisition: !replayMode && !result.HasStrongSupport, sector: result.candidate,
+                visibleDisplacement: visibleDisplacement);
+            if (applied)
             {
+                lastAnchorSector = result.candidate;
                 if (!wasAligned)
                 {
                     campusRoot.SetPositionAndRotation(candidate.position, candidate.rotation);
@@ -536,24 +585,57 @@ namespace AncorRA.AR
                 state = "Pose confirmada";
             }
             else state = "Coincidencia insuficiente";
+            RecordAttemptResult(result, candidate, valid, applied, visibleDisplacement, now);
 
             Debug.Log($"[AncoRA Offline] {State} · {Candidate} · {result.inliers} inliers · " +
-                $"encuadre={(replayMode ? "reproducción" : retryCropped ? "recorte" : "completo")} " +
+                $"encuadre={(replayMode ? "reproducción" : AttemptName(capturedAttempt))} método={result.method ?? "general"} " +
                 $"captura={captureMs:F1} extracción={result.extract_ms:F1} búsqueda={result.retrieval_ms:F1} " +
                 $"carga={result.load_ms:F1} matching={result.match_ms:F1} pose={result.pose_ms:F1} " +
                 $"intento={(now - started) * 1000f:F1} primera={firstPoseMs:F1} sectorPrimera={firstSector} " +
                 $"inclinación={verticalError:F1}° · {reason}");
+            return valid;
         }
 
         void Show(bool shown)
         {
             foreach (var b in buildings)
+                b.SetVisible(shown && b.Placed && (b != eic || replayMode));
+            if (shown) UpdateEicVisibility();
+        }
+
+        void UpdateEicVisibility()
+        {
+            if (eic == null || replayMode) return;
+            var cameraInBox = eic.transform.InverseTransformPoint(arCamera.transform.position);
+            bool visible = eic.Placed && ShouldShowEic(lastAnchorSector, eic.Box.HorizontalDistanceSquared(cameraInBox));
+            if (eic.IsDrawn != visible) eic.SetVisible(visible);
+        }
+
+        public static bool ShouldShowEic(string latestSector, float distanceSquared) =>
+            latestSector == "EIC" && distanceSquared <= 22f * 22f;
+
+        float OtherBoxesDisplacement(Pose candidate, string sector)
+        {
+            GeometryUtility.CalculateFrustumPlanes(arCamera, viewPlanes);
+            var target = correction.Target;
+            float maximum = 0f;
+            foreach (var building in buildings)
             {
-                // This development build displays the boxes even for buildings hidden by the legacy tour.
-                b.SetBoxHidden(false);
-                b.SetDiagnosticBox(true);
-                b.SetVisible(shown && b.Placed);
+                if (!building.IsDrawn || building.BuildingId == sector ||
+                    !GeometryUtility.TestPlanesAABB(viewPlanes,
+                        new Bounds(building.transform.position, Vector3.one * building.SizeMeters.magnitude)))
+                    continue;
+                Vector3 half = building.SizeMeters * .5f;
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    Vector3 offset = new((corner & 1) == 0 ? -half.x : half.x,
+                        (corner & 2) == 0 ? -half.y : half.y, (corner & 4) == 0 ? -half.z : half.z);
+                    Vector3 local = building.LocalPosition + building.transform.localRotation * offset;
+                    Vector3 point = target.position + target.rotation * local;
+                    maximum = Mathf.Max(maximum, CampusCorrection.Displacement(target, candidate, point));
+                }
             }
+            return maximum;
         }
 
         void LoadNearbyModels()
@@ -595,6 +677,7 @@ namespace AncorRA.AR
 
         public void ReplayNext()
         {
+            if (IsRecording) return;
             if (registration?.Valid != true) return;
             if (replay?.frames == null || replay.frames.Length == 0)
             {
@@ -636,6 +719,7 @@ namespace AncorRA.AR
         public void SolveFixture()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
+            if (IsRecording) return;
             if (registration?.Valid != true || work != null || !EnsureEngine()) return;
             try
             {
@@ -682,9 +766,11 @@ namespace AncorRA.AR
             paused = value;
             if (value)
             {
+                StopRecording("La app pasó a segundo plano.");
                 CancelSample("Se pausó la cámara.");
                 generation++;
                 correction.Reset();
+                lastAnchorSector = "";
                 Show(false);
                 wasTracking = false;
                 if (begun && !replayMode) state = "Seguimiento perdido";
@@ -696,6 +782,7 @@ namespace AncorRA.AR
 
         void OnDestroy()
         {
+            StopRecording("Se cerró la cámara.");
             if (cameraManager != null) cameraManager.frameReceived -= OnFrame;
             if (begun && Input.location.status != LocationServiceStatus.Stopped) Input.location.Stop();
 #if UNITY_ANDROID && !UNITY_EDITOR

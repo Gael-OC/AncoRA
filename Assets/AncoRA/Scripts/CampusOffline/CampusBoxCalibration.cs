@@ -128,12 +128,7 @@ namespace AncorRA.AR
             try
             {
                 File.WriteAllText(Path.Combine(temporary, "ajuste.json"), JsonUtility.ToJson(observation, true));
-                using (var file = File.Create(Path.Combine(temporary, "camara.pgm")))
-                {
-                    var header = Encoding.ASCII.GetBytes($"P5\n{observation.ancho_imagen} {observation.alto_imagen}\n255\n");
-                    file.Write(header, 0, header.Length);
-                    file.Write(raw, 0, raw.Length);
-                }
+                WriteGrayImage(Path.Combine(temporary, "camara.pgm"), observation.ancho_imagen, observation.alto_imagen, raw);
                 File.WriteAllBytes(Path.Combine(temporary, "pantalla.jpg"), screenshot);
                 Directory.Move(temporary, Path.Combine(folder, "vista-" + id));
             }
@@ -147,6 +142,14 @@ namespace AncorRA.AR
 
         public string CommittedBoxesJson() => JsonUtility.ToJson(new CampusBoxSet
             { cajas = saved.Values.OrderBy(v => v.id, StringComparer.Ordinal).ToArray() }, true);
+
+        internal static void WriteGrayImage(string path, int width, int height, byte[] pixels)
+        {
+            using var file = File.Create(path);
+            var header = Encoding.ASCII.GetBytes($"P5\n{width} {height}\n255\n");
+            file.Write(header, 0, header.Length);
+            file.Write(pixels, 0, pixels.Length);
+        }
 
         public Action<string> PrepareExport()
         {
@@ -179,7 +182,7 @@ namespace AncorRA.AR
 #endif
         }
 
-        public static void Share(string zip)
+        public static void Share(string zip, string title = "Compartir calibración")
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
             var activity = UnityEngine.Android.AndroidApplication.currentActivity;
@@ -188,14 +191,14 @@ namespace AncorRA.AR
             string authority = Application.identifier + ".campus.calibracion";
             using var uri = provider.CallStatic<AndroidJavaObject>("getUriForFile", activity, authority, file);
             using var clipClass = new AndroidJavaClass("android.content.ClipData");
-            using var clip = clipClass.CallStatic<AndroidJavaObject>("newRawUri", "Calibración AncoRA", uri);
+            using var clip = clipClass.CallStatic<AndroidJavaObject>("newRawUri", title, uri);
             using var send = new AndroidJavaObject("android.content.Intent", "android.intent.action.SEND");
             using var mime = send.Call<AndroidJavaObject>("setType", "application/zip");
             using var extra = send.Call<AndroidJavaObject>("putExtra", "android.intent.extra.STREAM", uri);
             send.Call("setClipData", clip);
             using var grant = send.Call<AndroidJavaObject>("addFlags", 1);
             using var intent = new AndroidJavaClass("android.content.Intent");
-            using var chooser = intent.CallStatic<AndroidJavaObject>("createChooser", send, "Compartir calibración");
+            using var chooser = intent.CallStatic<AndroidJavaObject>("createChooser", send, title);
             activity.Call("startActivity", chooser);
 #endif
         }

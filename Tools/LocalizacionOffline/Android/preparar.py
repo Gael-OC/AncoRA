@@ -33,6 +33,14 @@ def sha(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
+def map_checksums(index):
+    files = {"xfeat.onnx": index["onnx_sha256"]}
+    files.update((f"{sector['id']}.bin", sector["sha256"]) for sector in index["sectors"])
+    if (lateral := index.get("teologia_lateral")) is not None:
+        files["TeologiaLateral.bin"] = lateral["sha256"]
+    return files
+
+
 def filter_scene(source):
     # Unity text serialization stores each object in a document keyed by file ID.
     header = re.compile(r"^--- !u!(\d+) &(-?\d+).*\n", re.M)
@@ -97,11 +105,10 @@ def stage(args):
         ids = {s["id"] for s in meta["sectors"]}
         if ids != SECTORS:
             raise ValueError(f"El APK completo requiere los cuatro sectores; contiene {ids}.")
-        for s in meta["sectors"]:
-            if sha(args.map / f"{s['id']}.bin") != s["sha256"]:
-                raise ValueError(f"Paquete alterado: {s['id']}.")
-        if sha(args.map / "xfeat.onnx") != meta["onnx_sha256"]:
-            raise ValueError("El ONNX no corresponde al índice.")
+        files = map_checksums(meta)
+        for name, expected in files.items():
+            if sha(args.map / name) != expected:
+                raise ValueError(f"Archivo de mapa alterado: {name}.")
     for name, (_, digest) in DEPENDENCIES.items():
         if sha(args.deps / name) != digest:
             raise ValueError(f"SHA-256 inesperado para {name}.")
@@ -172,7 +179,7 @@ def stage(args):
     for license in args.deps.glob("*LICENSE*.txt"):
         shutil.copy2(license, streaming)
     if usable_map:
-        for name in ("indice.json", "xfeat.onnx", *(f"{sector}.bin" for sector in sorted(SECTORS))):
+        for name in ("indice.json", *files):
             shutil.copy2(args.map / name, streaming)
     print(f"Proyecto aislado en {project}")
 
@@ -203,8 +210,7 @@ def audit(args):
         if "android.permission.INTERNET".encode("utf-16le") in archive.read("AndroidManifest.xml"):
             raise ValueError("El manifiesto binario aún contiene el permiso INTERNET. Verificar con aapt.")
         idx = json.loads(archive.read("assets/CampusOffline/indice.json"))
-        for asset, expected in [("xfeat.onnx", idx["onnx_sha256"])] + [
-                (f"{s['id']}.bin", s["sha256"]) for s in idx["sectors"]]:
+        for asset, expected in map_checksums(idx).items():
             if hashlib.sha256(archive.read("assets/CampusOffline/" + asset)).hexdigest() != expected:
                 raise ValueError(f"SHA de APK inválido: {asset}.")
     print("APK verificado: cuatro sectores, XFeat, ONNX Runtime, OpenCV y ARCore. Sin firmas de Immersal ni archivos .bytes.")

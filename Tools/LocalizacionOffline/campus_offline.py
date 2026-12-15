@@ -8,6 +8,7 @@ import itertools
 import json
 from pathlib import Path
 import shutil
+import tempfile
 import time
 
 import cv2
@@ -129,7 +130,7 @@ def pick_points(observations, points, limit):
     return list(itertools.islice(rows, limit))
 
 
-def export(args):
+def export(args, lateral_origin=None):
     rows = walk_catalog(args.catalog, args.sectors)
     excluded = set(args.exclude_session)
     holdout = set()
@@ -142,6 +143,9 @@ def export(args):
     holdout.update(name for name in rows if rows[name]["sesion"] in excluded)
     hashes = {rows[name]["sha256"] for name in holdout if rows[name]["sha256"]}
     wanted = {name for name, row in rows.items() if name not in holdout and row["sha256"] not in hashes}
+    if lateral_origin is not None:
+        wanted = {name for name, header, _ in image_records(args.model / "images.bin", wanted, False)
+                  if is_teologia_lateral(header, lateral_origin)}
     cams = cameras(args.model / "cameras.bin")
     records = list(image_records(args.model / "images.bin", wanted))
     counts = Counter()
@@ -200,7 +204,7 @@ def export(args):
                        centers=centers.tolist(), sectors=sectors, views=views), f, separators=(",", ":"))
     shutil.copy2(args.onnx, out / "xfeat.onnx")
     shutil.copy2(args.alignment, out / "registro.json")
-    report = dict(sectors=sectors, views=len(views), cameras={str(k): vars(v) for k, v in cams.items()},
+    report = dict(sectors=sectors, views=len(views), references=len(records), cameras={str(k): vars(v) for k, v in cams.items()},
                   projection_px={k: np.median(np.array(v).reshape(-1, 2), axis=0).tolist()
                                  for k, v in projection_errors.items()},
                   held_out=len(holdout))
@@ -218,12 +222,94 @@ def export(args):
     print(json.dumps(report, ensure_ascii=False), flush=True)
 
 
+def is_teologia_lateral(header, origin):
+    R, t, _ = pose(header)
+    # Exterior del costado con ventanas al pasillo de Ciencias Básicas y su esquina.
+    normal = unit(np.array([-.839, .545]))
+    offset = (-R.T @ t)[:2] - origin
+    return (6 < offset @ normal < 30 and abs(offset @ [normal[1], -normal[0]]) < 19
+            and R[2, :2] @ normal < -.27)
+
+
+def reinforce(args):
+    index = json.loads((args.map / "indice.json").read_text())
+    teologia = next(s for s in index["sectors"] if s["id"] == "Teologia")
+    with tempfile.TemporaryDirectory() as folder:
+        variant = Path(folder) / "lateral"
+        export(argparse.Namespace(model=args.model, photos=args.photos, catalog=args.catalog,
+                                  onnx=args.map / "xfeat.onnx", alignment=args.map / "registro.json",
+                                  output=variant, sectors=["Teologia"], points=12000, threads=args.threads,
+                                  holdout_step=args.holdout_step, exclude_session=args.exclude_session),
+               lateral_origin=np.asarray(teologia["center"][:2]))
+        info = json.loads((variant / "indice.json").read_text())
+        package = info["sectors"][0]
+        report = json.loads((variant.parent / "lateral-exportacion.json").read_text())
+        index["teologia_lateral"] = dict(count=package["count"], sha256=package["sha256"],
+                                         references=report["references"])
+        shutil.copytree(args.map, args.output)
+        shutil.copy2(variant / "Teologia.bin", args.output / "TeologiaLateral.bin")
+        with (args.output / "indice.json").open("w") as file:
+            json.dump(index, file, separators=(",", ":"))
+
+
 def write_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
 
 
 def clock():
     return time.perf_counter() * 1000
+
+
+def query_frame(image, K, crop=False, tone="original"):
+    h, w = image.shape
+    scale = (max if crop else min)(WIDTH / w, HEIGHT / h)
+    sw, sh = round(w * scale), round(h * scale)
+    x, y = int((WIDTH - sw) / 2), int((HEIGHT - sh) / 2)
+    resized = cv2.resize(image, (sw, sh), interpolation=cv2.INTER_AREA)
+    if crop:
+        resized = resized[-y:HEIGHT-y, -x:WIDTH-x].copy()
+    if tone == "altas-luces":
+        lut = np.rint(255 * (np.arange(256) / 255.) ** 1.35).astype("u1")
+        resized = cv2.LUT(resized, lut)
+    elif tone == "contraste":
+        resized = cv2.createCLAHE(2., (8, 8)).apply(resized)
+    if not crop:
+        resized = cv2.copyMakeBorder(resized, y, HEIGHT-sh-y, x, WIDTH-sw-x, cv2.BORDER_CONSTANT, value=114)
+    K = K.copy()
+    K[0] *= sw / w
+    K[1] *= sh / h
+    K[:2, 2] += [.5 * (sw / w - 1) + x, .5 * (sh / h - 1) + y]
+    return resized, K
+
+
+def descriptor_matches(neighbors, ratio, max_distance):
+    unique = {}
+    for pair in neighbors:
+        if len(pair) < 2:
+            continue
+        m, n = pair
+        if m.distance < ratio * n.distance and m.distance < max_distance:
+            previous = unique.get(m.trainIdx)
+            if previous is None or m.distance < previous.distance:
+                unique[m.trainIdx] = m
+    return list(unique.values())
+
+
+def check_candidate(sector, center, xyz, xy, matches, K, method):
+    world = xyz[[m.trainIdx for m in matches]]
+    pixels = xy[[m.queryIdx for m in matches]]
+    found = estimate_pose(world, pixels, K, threshold=3.0, min_inliers=24)
+    if not found:
+        return None
+    used = found["indices"]
+    area = cv2.contourArea(cv2.convexHull(pixels[used]))
+    T = found["T_camera_map"]
+    C = -T[:3, :3].T @ T[:3, 3]
+    spread = np.max(np.ptp(world[used], axis=0))
+    if area < WIDTH * HEIGHT * .025 or spread < 2.0 or np.linalg.norm(C - center) > 45:
+        return None
+    return dict(sector=sector, T=T, center=C, inliers=found["inliers"], coverage=area / (WIDTH * HEIGHT),
+                pairs=len(matches), error=found["reprojection_median_px"], method=method)
 
 
 class Localizer:
@@ -238,8 +324,17 @@ class Localizer:
         if self.index["version"] != VERSION or sha(model) != self.index["onnx_sha256"]:
             raise ValueError("Versión de mapa o SHA-256 de XFeat incompatible.")
         self.extract = XFeat(model, threads)
+        self.lateral = self.index.get("teologia_lateral")
+        if self.lateral and sha(path / "TeologiaLateral.bin") != self.lateral["sha256"]:
+            raise ValueError("El refuerzo de Teología no corresponde al índice.")
 
-    def solve(self, image, K, D=None, gps=None, heading=None):
+    def read_pack(self, filename, count):
+        raw = np.fromfile(self.path / filename, dtype=[("xyz", "<f4", 3), ("desc", "i1", DIM)])
+        if len(raw) != count:
+            raise ValueError(f"Paquete incompleto: {filename}")
+        return raw["xyz"], unit(raw["desc"].astype("f4"))
+
+    def solve(self, image, K, D=None, gps=None, heading=None, recover=False):
         start = clock()
         xy, desc = self.extract(image)
         h, w = image.shape
@@ -264,40 +359,26 @@ class Localizer:
         retrieval = clock()
         load_ms = match_ms = pose_ms = 0.
         poses = []
+        expanded = []
         outcomes = []
         for sector in ranked:
             a = clock()
             s = self.sectors[sector]
-            raw = np.fromfile(self.path / (sector + ".bin"), dtype=[("xyz", "<f4", 3), ("desc", "i1", DIM)])
-            if len(raw) != s["count"]:
-                raise ValueError(f"Paquete incompleto: {sector}")
-            xyz, vectors = raw["xyz"], unit(raw["desc"].astype("f4"))
+            xyz, vectors = self.read_pack(sector + ".bin", s["count"])
             b = clock()
             pairs = MATCHER.knnMatch(desc, vectors, k=2) if len(vectors) >= 2 else []
-            unique = {}
-            for pair in pairs:
-                if len(pair) < 2:
-                    continue
-                m, n = pair
-                if m.distance < .83 * n.distance and m.distance < .91:
-                    previous = unique.get(m.trainIdx)
-                    if previous is None or m.distance < previous.distance:
-                        unique[m.trainIdx] = m
-            p = list(unique.values())
-            world = xyz[[m.trainIdx for m in p]]
-            pixels = xy[[m.queryIdx for m in p]]
+            p = descriptor_matches(pairs, .83, .91)
             c = clock()
-            found = estimate_pose(world, pixels, K, threshold=3.0, min_inliers=24)
+            found = check_candidate(sector, s["center"], xyz, xy, p, K, "general")
             if found:
-                used = found["indices"]
-                area = cv2.contourArea(cv2.convexHull(pixels[used]))
-                T = found["T_camera_map"]
-                C = -T[:3, :3].T @ T[:3, 3]
-                spread = np.max(np.ptp(world[used], axis=0))
-                if area >= WIDTH * HEIGHT * .025 and spread >= 2.0 and np.linalg.norm(C - s["center"]) <= 45:
-                    poses.append(dict(sector=sector, T=T, center=C, inliers=found["inliers"],
-                                      coverage=area / (WIDTH * HEIGHT), pairs=len(p), error=found["reprojection_median_px"]))
-            outcomes.append(dict(sector=sector, pairs=len(p), accepted=bool(poses and poses[-1]["sector"] == sector)))
+                poses.append(found)
+            elif recover and not poses:
+                wider = descriptor_matches(pairs, .90, .99)
+                if len(wider) > len(p):
+                    alternative = check_candidate(sector, s["center"], xyz, xy, wider, K, "emparejamiento ampliado")
+                    if alternative:
+                        expanded.append(alternative)
+            outcomes.append(dict(sector=sector, pairs=len(p), accepted=found is not None))
             d = clock()
             load_ms += b-a
             match_ms += c-b
@@ -305,6 +386,23 @@ class Localizer:
             # A strong second confirmation/negative check is reserved for ambiguous retrieval.
             if poses and poses[0]["inliers"] >= 48 and len(outcomes) >= 2:
                 break
+        if recover and not poses:
+            if self.lateral and "Teologia" in ranked[:2]:
+                a = clock()
+                xyz, vectors = self.read_pack("TeologiaLateral.bin", self.lateral["count"])
+                b = clock()
+                pairs = MATCHER.knnMatch(desc, vectors, k=2)
+                c = clock()
+                for ratio, distance in ((.83, .91), (.90, .99)):
+                    side = check_candidate("Teologia", self.sectors["Teologia"]["center"], xyz, xy,
+                                           descriptor_matches(pairs, ratio, distance), K, "lateral de Teología")
+                    if side:
+                        expanded.append(side)
+                        break
+                load_ms += b-a
+                match_ms += c-b
+                pose_ms += clock()-c
+            poses = expanded
         result = dict(candidate=ranked[0] if ranked else "", outcome=outcomes,
                       extract_ms=extraction-start, retrieval_ms=retrieval-extraction, load_ms=load_ms,
                       match_ms=match_ms, pose_ms=pose_ms, total_ms=clock()-start, confidence=0.,
@@ -315,7 +413,7 @@ class Localizer:
         best = poses[0]
         result.update(candidate=best["sector"], inliers=best["inliers"], pairs=best["pairs"],
                       confidence=min(1., best["inliers"]/60.) * best["inliers"]/best["pairs"],
-                      coverage=best["coverage"], reprojection_px=best["error"])
+                      coverage=best["coverage"], reprojection_px=best["error"], method=best["method"])
         for p in poses[1:]:
             relative = p["T"][:3, :3] @ best["T"][:3, :3].T
             if (p["inliers"] >= .72 * best["inliers"] and
@@ -338,8 +436,11 @@ def query(args):
         if not path.is_absolute():
             path = args.queries.parent / path
         im = gray(path)
-        result = localizer.solve(im, np.array(q["K"], dtype=float), np.asarray(q.get("distortion", []), dtype=float),
-                                 gps=q.get("gps_enu"), heading=q.get("heading_enu"))
+        K = np.array(q["K"], dtype=float)
+        D = np.asarray(q.get("distortion", []), dtype=float)
+        if args.framing != "deformar":
+            im, K = query_frame(im, K, crop=args.framing == "recorte", tone=args.tone)
+        result = localizer.solve(im, K, D, gps=q.get("gps_enu"), heading=q.get("heading_enu"), recover=args.recover)
         result.update(path=q["path"], expected=q.get("expected", ""), origin=q.get("origin", "captura"),
                       permitted=q.get("permitted", []), intrinsics_source=q.get("intrinsics_source", "calibración facilitada"),
                       source="reproducida", end_to_end_ms=clock()-start)
@@ -416,10 +517,20 @@ def main():
     e.add_argument("--exclude-session", action="append", default=[])
     e.add_argument("--holdout-step", type=int, default=0)
     e.set_defaults(run=export)
+    r = sub.add_parser("reforzar-teologia", help="Añade referencias del costado de Teología al mapa existente.")
+    for name in ("map", "model", "photos", "catalog", "output"):
+        r.add_argument(f"--{name}", required=True, type=Path)
+    r.add_argument("--holdout-step", required=True, type=int,
+                   help="Mismo paso de reserva utilizado al exportar el mapa base.")
+    r.add_argument("--exclude-session", action="append", default=[])
+    r.set_defaults(run=reinforce)
     q = sub.add_parser("localizar")
     for name in ("map", "queries", "output"):
         q.add_argument(f"--{name}", required=True, type=Path)
     q.add_argument("--limit", type=int, default=None)
+    q.add_argument("--framing", choices=("deformar", "completo", "recorte"), default="deformar")
+    q.add_argument("--tone", choices=("original", "altas-luces", "contraste"), default="original")
+    q.add_argument("--recover", action="store_true", help="Usa las mismas recuperaciones geométricas que el APK.")
     q.set_defaults(run=query)
     f = sub.add_parser("consulta-android", help="Prepara la foto rectificada para el panel de prueba de Android.")
     f.add_argument("--queries", type=Path, required=True)
@@ -433,9 +544,11 @@ def main():
     j.add_argument("--catalog", type=Path)
     j.add_argument("--assume-focal-mm", type=float)
     j.set_defaults(run=capture_manifest)
-    for command in (q, e, f, j):
+    for command in (q, e, r, f, j):
         command.add_argument("--threads", type=int, default=2)
     args = p.parse_args()
+    if args.run == query and args.framing == "deformar" and args.tone != "original":
+        p.error("--tone requiere --framing completo o recorte")
     cv2.setNumThreads(args.threads)
     with no_network():
         args.run(args)

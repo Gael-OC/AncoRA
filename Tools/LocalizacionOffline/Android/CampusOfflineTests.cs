@@ -17,6 +17,101 @@ namespace AncorRA.Editor
         static readonly float[] CameraFromMap = { 1, 0, 0, -10, 0, 0, -1, 3, 0, 1, 0, -20, 0, 0, 0, 1 };
 
         [Test]
+        public void EicNeedsAConfirmedPoseAndAViewerNearItsFootprint()
+        {
+            Assert.That(CampusOfflineTour.ShouldShowEic("X1", 10f * 10f), Is.False);
+            Assert.That(CampusOfflineTour.ShouldShowEic("EIC", 10f * 10f), Is.True);
+            Assert.That(CampusOfflineTour.ShouldShowEic("EIC", 27f * 27f), Is.False);
+        }
+
+        [Test]
+        public void ConfirmedCrossSectorJumpKeepsEarlierAnchorUntilManualReset()
+        {
+            var filter = new CampusCorrection();
+            var start = new Pose(Vector3.zero, Quaternion.identity);
+            var eic = new Pose(new Vector3(-1.2f, .72f, .34f), Quaternion.Euler(0f, 2.46f, 0f));
+            Assert.That(filter.TryAccept(start, Vector3.zero, 29.6f, out _, sector: "X1"), Is.True);
+            Assert.That(filter.TryAccept(eic, Vector3.zero, 57.2f, out _, sector: "EIC"), Is.False);
+            Assert.That(filter.TryAccept(eic, Vector3.zero, 59.1f, out _, sector: "EIC"), Is.False);
+            Assert.That(filter.Target.position, Is.EqualTo(start.position));
+            filter.Reset();
+            Assert.That(filter.TryAccept(eic, Vector3.zero, 60f, out _, sector: "EIC"), Is.True);
+        }
+
+        [Test]
+        public void DistantVisibleBoxRequiresTwoObservationsFromTheSameFacade()
+        {
+            var filter = new CampusCorrection();
+            var start = new Pose(Vector3.zero, Quaternion.identity);
+            var proposed = new Pose(new Vector3(.22f, 0f, 0f), Quaternion.Euler(0f, 1.7f, 0f));
+            Assert.That(filter.TryAccept(start, Vector3.zero, 0f, out _, sector: "X1"), Is.True);
+            Assert.That(filter.TryAccept(proposed, Vector3.zero, 1f, out _, sector: "CienciasBasicas", visibleDisplacement: .95f), Is.False);
+            Assert.That(filter.TryAccept(proposed, Vector3.zero, 2f, out _, sector: "Teologia", visibleDisplacement: .95f), Is.False);
+            Assert.That(filter.TryAccept(proposed, Vector3.zero, 3f, out _, sector: "Teologia", visibleDisplacement: .95f), Is.True);
+        }
+
+        [Test]
+        public void SectionWireframeKeepsWingFootprintsAndDropsFill()
+        {
+            var box = new GameObject("Caja");
+            try
+            {
+                var frame = box.AddComponent<EdificioFacadeFrame>();
+                frame.SetSize(40f, 10f, 20f);
+                frame.SetSections(new[]
+                {
+                    new EdificioFacadeFrame.Section { centerFraction = new Vector3(-.25f, 0f, 0f), sizeFraction = new Vector3(.5f, 1f, 1f) },
+                    new EdificioFacadeFrame.Section { centerFraction = new Vector3(.25f, 0f, -.125f), sizeFraction = new Vector3(.5f, 1f, .75f) },
+                });
+                frame.SetDepthWireframe(true);
+                var mesh = box.GetComponent<MeshFilter>().sharedMesh;
+                Assert.That(frame.HorizontalDistanceSquared(new Vector3(10f, 0f, 8f)), Is.EqualTo(9f).Within(.0001));
+                Assert.That(mesh.GetIndexCount(0), Is.EqualTo(24 * 36));
+                Assert.That(mesh.GetIndexCount(1), Is.Zero);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(box); }
+        }
+
+        [Test]
+        public void WalkExportKeepsPhotosQueriesAndAppliedResultsTogether()
+        {
+            string root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            try
+            {
+                var walk = new CampusWalkRecording(root, 100f, new CampusWalkEntry { app = "0.6.0" });
+                walk.SaveQuery(new CampusWalkEntry { tipo = "consulta", intento = 1, ancho = 2, alto = 1 },
+                    101f, new byte[] { 0, 255 });
+                walk.Write(new CampusWalkEntry { tipo = "resultado", intento = 1, aplicado = true,
+                    resultado = new CampusResult { candidate = "EIC" } }, 102f);
+                walk.SaveFrame(new CampusWalkEntry { tipo = "foto", intento = 1, edificio_ancla = "EIC" },
+                    102.1f, new byte[] { 255, 216, 255, 217 });
+                walk.Stop(new CampusWalkEntry(), 103f);
+                walk.PendingWrite.GetAwaiter().GetResult();
+                Assert.That(walk.Active, Is.False);
+                Assert.That(walk.Frames, Is.EqualTo(1));
+                Assert.That(CampusWalkRecording.Latest(root), Is.EqualTo(walk.DirectoryPath));
+                File.WriteAllText(Path.Combine(walk.DirectoryPath, "incompleto.pendiente"), "escritura interrumpida");
+                string zip = Path.Combine(root, "recorrido.zip");
+                CampusWalkRecording.Export(walk.DirectoryPath, zip);
+                using var archive = ZipFile.OpenRead(zip);
+                Assert.That(archive.Entries.Select(e => e.FullName), Is.EquivalentTo(new[]
+                    { "eventos.jsonl", "consultas/00001.pgm", "fotos/00001/vista.json", "fotos/00001/pantalla.jpg" }));
+                using var stream = archive.GetEntry("eventos.jsonl").Open();
+                using var reader = new StreamReader(stream);
+                var events = reader.ReadToEnd().Trim().Split('\n').Select(JsonUtility.FromJson<CampusWalkEntry>).ToArray();
+                Assert.That(events.Select(e => e.tipo), Is.EqualTo(new[] { "inicio", "consulta", "resultado", "fin" }));
+                Assert.That(events[1].consulta, Is.EqualTo("consultas/00001.pgm"));
+                Assert.That(events[2].aplicado, Is.True);
+                Assert.That(events[2].resultado.candidate, Is.EqualTo("EIC"));
+                Assert.That(events[2].segundos, Is.EqualTo(2f));
+            }
+            finally
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+            }
+        }
+
+        [Test]
         public void ColmapAndPhysicalArCorePlaceTheSameOpticalCenterAndRay()
         {
             var ar = CampusPose.FromArCore(new[] { 0f, 0f, 0f, 1f, 2f, 7f, -13f });
@@ -101,6 +196,20 @@ namespace AncorRA.Editor
             }
             Assert.That(CampusOpticalFrame.FrameBounds(640, 480, 640, 480, crop: true),
                 Is.EqualTo(new RectInt(0, 0, 640, 480)));
+        }
+
+        [Test]
+        public void RetryUsesOpticalAlternativesAndKeepsRecoveredPosesWeak()
+        {
+            Assert.That(CampusRetry.Next(CampusAttempt.Full, true), Is.EqualTo(CampusAttempt.Crop));
+            Assert.That(CampusRetry.Next(CampusAttempt.Full, false), Is.EqualTo(CampusAttempt.Bright));
+            Assert.That(CampusRetry.Next(CampusAttempt.Crop, true), Is.EqualTo(CampusAttempt.Bright));
+            Assert.That(CampusRetry.Next(CampusAttempt.Bright, true), Is.EqualTo(CampusAttempt.Contrast));
+            Assert.That(CampusRetry.Next(CampusAttempt.Contrast, true), Is.EqualTo(CampusAttempt.Full));
+            var result = new CampusResult { accepted = true, inliers = 70, confidence = .5f, coverage = .12f, reprojection_px = 1f };
+            Assert.That(result.HasStrongSupport, Is.True);
+            result.fallback = true;
+            Assert.That(result.HasStrongSupport, Is.False);
         }
 
         [Test]

@@ -140,17 +140,21 @@ namespace AncorRA.AR
         public Pose Target { get; private set; }
         Pose pending;
         float pendingTime = float.NegativeInfinity;
+        string pendingSector;
+        string targetSector;
 
         public void Reset()
         {
             HasPose = false;
             pendingTime = float.NegativeInfinity;
+            targetSector = null;
         }
 
-        public bool TryAccept(Pose pose, Vector3 opticalPosition, float now, out string reason, bool weakAcquisition = false)
+        public bool TryAccept(Pose pose, Vector3 opticalPosition, float now, out string reason,
+            bool weakAcquisition = false, string sector = null, float visibleDisplacement = 0f)
         {
             reason = "";
-            if (!HasPose && weakAcquisition && !AgreesWithPending(pose, opticalPosition, now, 5f))
+            if (!HasPose && weakAcquisition && !AgreesWithPending(pose, opticalPosition, now, 5f, sector))
             {
                 reason = "La primera pose necesita otra observación concordante.";
                 return false;
@@ -158,8 +162,7 @@ namespace AncorRA.AR
             if (HasPose)
             {
                 // Compare the displacement where the user stands, regardless of distance from the map origin.
-                Vector3 where = Quaternion.Inverse(Target.rotation) * (opticalPosition - Target.position);
-                float meters = Vector3.Distance(pose.position + pose.rotation * where, opticalPosition);
+                float meters = Displacement(Target, pose, opticalPosition);
                 float angle = Quaternion.Angle(Target.rotation, pose.rotation);
                 if (meters > 5f || angle > 25f)
                 {
@@ -167,7 +170,15 @@ namespace AncorRA.AR
                     pendingTime = float.NegativeInfinity;
                     return false;
                 }
-                if ((meters > .40f || angle > 4f) && !AgreesWithPending(pose, opticalPosition, now, 12f))
+                bool changesSector = !string.IsNullOrEmpty(targetSector) && sector != targetSector;
+                if (changesSector && (meters > 1f || angle > 6f || visibleDisplacement > 1.6f))
+                {
+                    reason = "El cambio de fachada desplazaría el campus. Apunta a esa fachada y usa Volver a localizar.";
+                    pendingTime = float.NegativeInfinity;
+                    return false;
+                }
+                if ((meters > .40f || angle > 4f || visibleDisplacement > .75f) &&
+                    !AgreesWithPending(pose, opticalPosition, now, 12f, sector))
                 {
                     reason = "La corrección necesita otra pose concordante.";
                     return false;
@@ -175,17 +186,25 @@ namespace AncorRA.AR
             }
             HasPose = true;
             Target = pose;
+            targetSector = sector;
             pendingTime = float.NegativeInfinity;
             return true;
         }
 
-        bool AgreesWithPending(Pose pose, Vector3 opticalPosition, float now, float window)
+        public static float Displacement(Pose from, Pose to, Vector3 point)
         {
-            Vector3 where = Quaternion.Inverse(pose.rotation) * (opticalPosition - pose.position);
-            bool agrees = now - pendingTime < window && Quaternion.Angle(pending.rotation, pose.rotation) < 3f &&
-                Vector3.Distance(pending.position + pending.rotation * where, opticalPosition) < .35f;
+            Vector3 local = Quaternion.Inverse(from.rotation) * (point - from.position);
+            return Vector3.Distance(to.position + to.rotation * local, point);
+        }
+
+        bool AgreesWithPending(Pose pose, Vector3 opticalPosition, float now, float window, string sector)
+        {
+            bool agrees = pendingSector == sector && now - pendingTime < window &&
+                Quaternion.Angle(pending.rotation, pose.rotation) < 3f &&
+                Displacement(pose, pending, opticalPosition) < .35f;
             pending = pose;
             pendingTime = now;
+            pendingSector = sector;
             return agrees;
         }
     }

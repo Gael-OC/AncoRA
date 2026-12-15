@@ -6,12 +6,25 @@ import unittest
 import cv2
 import numpy as np
 
-from campus_offline import WIDTH, HEIGHT, associate, pick_points, vlad, unit
+from campus_offline import WIDTH, HEIGHT, associate, pick_points, query_frame, vlad, unit
 from colmap_campus import Camera, OBSERVATION, IMAGE_HEADER, image_records, pose
 from geometria import estimate_pose
 
 
 class CampusOfflineTests(unittest.TestCase):
+    def test_portrait_frame_and_tone_preserve_pinhole_rays(self):
+        im = np.full((640, 480), 150, dtype="u1")
+        K = np.array([[400., 0, 240], [0, 401., 319], [0, 0, 1.]])
+        for crop in (False, True):
+            base, k = query_frame(im, K, crop=crop)
+            tone, kt = query_frame(im, K, crop=crop, tone="altas-luces")
+            np.testing.assert_equal(k, kt)
+            self.assertEqual(base.shape, (480, 640))
+            self.assertLess(tone[240, 320], base[240, 320])
+            self.assertAlmostEqual((k[0, 2] + .5 - (0 if crop else 140)) * K[0, 0] / k[0, 0] - .5, K[0, 2])
+            if not crop:
+                self.assertTrue(np.all(tone[:, :140] == 114))
+
     def test_opencv_model_keeps_pixel_centers_and_distortion(self):
         camera = Camera("OPENCV", 4096, 3072, (2700, 2680, 2048, 1536, .08, -.06, .001, -.002))
         full = np.array([[2700., 0, 2048], [0, 2680, 1536], [0, 0, 1]])
