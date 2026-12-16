@@ -100,6 +100,8 @@ namespace AncorRA.AR
         public bool HasReplay => bundledReplay != null || File.Exists(ReplayPath);
         public bool InReplay => replayMode;
         public bool Aligned => correction.HasPose;
+        internal PaseoEpoch Epoch => epoch;
+        internal bool HasLiveAnchor => begun && !paused && !replayMode && Aligned;
         public string Candidate => last?.candidate ?? "";
         public string State => replayMode ? $"{ReplayLabel} · {state}" : state;
         public string ReplayLabel => last?.source == "simulada" ? "Pose simulada" : "Reproducción";

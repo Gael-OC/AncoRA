@@ -16,6 +16,9 @@ namespace AncorRA.AR
         VisualElement safe, developerPanel;
         Label diagnostic, calibrationMessage, walkMessage;
         CampusCalibrationPanel calibration;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        PaseoTrainEvent train;
+#endif
         PaseoMapContent visibleBuilding;
         Button replay, live, fixture, calibrate, record, stopRecording, shareRecording;
         bool park = true;
@@ -129,6 +132,9 @@ namespace AncorRA.AR
             if (tour.HasReplay)
                 welcome.Root.Add(Control("Ver una pose reproducida", () => { welcome.Hide(); tour.ReplayNext(); }));
             safe.Add(welcome.Root);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            train = new PaseoTrainEvent(tour.Buildings, root);
+#endif
             PaseoUiKit.ApplyFonts(root, regularFont, strongFont);
         }
 
@@ -144,6 +150,10 @@ namespace AncorRA.AR
             if (cameraView == null) return;
             var root = GetComponent<UIDocument>().rootVisualElement;
             if (root.panel == null) return;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            train?.Tick(tour.Camera, tour.Epoch, tour.HasLiveAnchor && !welcome.Visible &&
+                !calibration.Active && PaseoUiKit.IsHidden(developerPanel));
+#endif
             var reserved = Screen.safeArea;
             var nw = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(reserved.xMin, Screen.height - reserved.yMax));
             var se = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(reserved.xMax, Screen.height - reserved.yMin));
@@ -196,8 +206,19 @@ namespace AncorRA.AR
             }
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        void OnApplicationPause(bool paused)
+        {
+            if (paused) train?.Reset();
+        }
+#endif
+
         void OnDisable()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            train?.Dispose();
+            train = null;
+#endif
             calibration?.Close();
             var document = GetComponent<UIDocument>();
             document.rootVisualElement?.Clear();
