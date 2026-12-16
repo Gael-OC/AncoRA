@@ -1,0 +1,19 @@
+{
+  "nota": "Distancias NOMINALES entre los CENTROS de marca (no remedidas con precision mas alla de la huincha). La huincha se midio entre esquinas 0 con las marcas orientadas igual, asi que esquina-esquina = centro-centro; el centro (media de los 4 vertices triangulados) es mas robusto si una marca quedo girada. 'ajuste' fija la escala metrica del modelo; 'comprobacion' nunca entra al ajuste y mide el error; 'informativo' solo se reporta. El lado de 160 mm de cada marca es un control local de escala (no entra al ajuste). Ids >= 12 son falsos positivos.",
+  "marca": {"diccionario": "DICT_4X4_50", "lado_mm": 160},
+  "lado_mm": 160,
+  "ids": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  "pares": [
+    {"a": 4, "b": 5, "distancia_m": 3.000, "tolerancia_m": 0.003, "rol": "ajuste", "grupo": "TEO"},
+    {"a": 6, "b": 7, "distancia_m": 3.000, "tolerancia_m": 0.003, "rol": "ajuste", "grupo": "CB"},
+    {"a": 8, "b": 11, "distancia_m": 27.000, "tolerancia_m": 0.010, "rol": "ajuste", "grupo": "linea27"},
+    {"a": 0, "b": 1, "distancia_m": 3.000, "tolerancia_m": 0.003, "rol": "comprobacion", "grupo": "EIC"},
+    {"a": 2, "b": 3, "distancia_m": 3.000, "tolerancia_m": 0.003, "rol": "comprobacion", "grupo": "X1"},
+    {"a": 8, "b": 10, "distancia_m": 18.000, "tolerancia_m": 0.010, "rol": "comprobacion", "grupo": "linea27"},
+    {"a": 9, "b": 11, "distancia_m": 18.000, "tolerancia_m": 0.010, "rol": "comprobacion", "grupo": "linea27"},
+    {"a": 8, "b": 9, "distancia_m": 9.000, "tolerancia_m": 0.010, "rol": "informativo", "grupo": "linea27"},
+    {"a": 9, "b": 10, "distancia_m": 9.000, "tolerancia_m": 0.010, "rol": "informativo", "grupo": "linea27"},
+    {"a": 10, "b": 11, "distancia_m": 9.000, "tolerancia_m": 0.010, "rol": "informativo", "grupo": "linea27"}
+  ],
+  "linea27": {"marcas": [8, 9, 10, 11], "tramo_m": 9.000}
+}

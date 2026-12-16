@@ -13,6 +13,7 @@ using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UIElements;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.Management;
@@ -32,8 +33,11 @@ namespace AncorRA.Editor
 
     /// <summary>
     /// Editor automation of the tour. Builds the scene from Assets/AncoRA/Paseo/&lt;Edificio&gt;/edificio.json: one XR
-    /// Space per map, each with its XR Map at identity and the building box. edificio.json is the source of truth: Prepare
-    /// rebuilds the scene from it every time.
+    /// Space per building, with every map of the building inside it (each XR Map at the local transform that puts it in
+    /// the building frame, PaseoBuildingFrame) and the building's one box. When every building with maps carries
+    /// «campus», it builds a single XR Space instead, with all the maps of all the buildings (each at the local
+    /// transform that puts it in the campus frame) and the box of every building. edificio.json is the source of truth:
+    /// Prepare rebuilds the scene from it every time.
     /// </summary>
     public static class PaseoSetup
     {
@@ -48,6 +52,11 @@ namespace AncorRA.Editor
         const string UiPanelSettings = UiFolder + "/PaseoPanel.asset";
         const string UiFontRegular = UiFolder + "/Fuentes/Inter-Regular.ttf";
         const string UiFontStrong = UiFolder + "/Fuentes/Inter-SemiBold.ttf";
+        // The yellow boxes: flat colour that ignores the depth buffer.
+        const string BoxShaderPath = "Assets/AncoRA/Paseo/_Materiales/PaseoCaja.shader";
+        const string BoxShaderName = "AncoRA/Paseo/Caja";
+        // The block characters and props of the park: flat colour with a fixed light, tested against the depth buffer.
+        const string BlocksShaderPath = "Assets/AncoRA/Paseo/_Materiales/PaseoBloques.shader";
         // The SDK tries back to back only for its startup burst (15 s or 10 successes in all), then every 2 s: at the
         // second building, with a map that fails most tries, the two agreeing localizations the filter needs took long.
         // Starting value of the session interval; PaseoTour then follows PaseoPace (fast while searching, slow on a settled building).
@@ -63,7 +72,7 @@ namespace AncorRA.Editor
         {
             var tour = LoadTour(paths, out var errors, out var warnings);
             foreach (var pair in tour)
-                Debug.Log($"{Tag} {pair.Key} «{pair.Value.nombre}»: {(pair.Value.mapas.Count == 0 ? "sin mapas" : string.Join(", ", pair.Value.mapas.Select(m => $"{m.id} ({(m.caja.colocada ? "caja colocada" : "caja sin colocar")})")))}");
+                Debug.Log($"{Tag} {pair.Key} «{pair.Value.nombre}»{(PaseoConfig.HasCampus(pair.Value) ? " (campus)" : "")}: {(pair.Value.mapas.Count == 0 ? "sin mapas" : string.Join(", ", pair.Value.mapas.Select(m => $"{m.id} ({(m.caja.colocada ? "caja colocada" : "caja sin colocar")})")))}");
             foreach (string warning in warnings)
                 Debug.LogWarning($"{Tag} AVISO: {warning}");
             if (errors.Count > 0)
@@ -160,13 +169,19 @@ namespace AncorRA.Editor
             sdkFields.FindProperty("m_LoggingLevel").intValue = 1;
             sdkFields.ApplyModifiedPropertiesWithoutUndo();
             var localizer = sdk.GetComponentInChildren<Localizer>(true);
-            var device = sdk.GetComponentInChildren<DeviceLocalization>(true);
+            var device = sdk.GetComponentInChildren<DeviceLocalization>(true) ?? throw new InvalidOperationException("SimpleSample no contiene DeviceLocalization.");
             var server = sdk.GetComponentInChildren<ServerLocalization>(true);
             if (server != null)
                 Object.DestroyImmediate(server.gameObject);
+            // The tour's own method takes DeviceLocalization's place: it searches one building per attempt instead of
+            // every map (PaseoLocalization).
+            var methodObject = device.gameObject;
+            Object.DestroyImmediate(device);
+            methodObject.name = "PaseoLocalization";
+            var localization = methodObject.AddComponent<PaseoLocalization>();
             var methods = new SerializedObject(localizer).FindProperty("m_LocalizationMethodObjects");
             methods.arraySize = 1;
-            methods.GetArrayElementAtIndex(0).objectReferenceValue = device;
+            methods.GetArrayElementAtIndex(0).objectReferenceValue = localization;
             methods.serializedObject.ApplyModifiedPropertiesWithoutUndo();
             var session = Object.FindAnyObjectByType<ImmersalSession>() ?? throw new InvalidOperationException("SimpleSample no contiene ImmersalSession.");
             var sessionFields = new SerializedObject(session);
@@ -176,12 +191,24 @@ namespace AncorRA.Editor
             var origin = Object.FindAnyObjectByType<XROrigin>();
             origin.CameraYOffset = 0f;
             origin.RequestedTrackingOriginMode = XROrigin.TrackingOriginMode.Device;
+            var arCamera = origin.Camera;
+            var occlusion = arCamera.GetComponent<AROcclusionManager>() ?? arCamera.gameObject.AddComponent<AROcclusionManager>();
+            occlusion.enabled = false;
+            occlusion.requestedHumanStencilMode = UnityEngine.XR.ARSubsystems.HumanSegmentationStencilMode.Disabled;
+            occlusion.requestedHumanDepthMode = UnityEngine.XR.ARSubsystems.HumanSegmentationDepthMode.Disabled;
+            occlusion.requestedEnvironmentDepthMode = UnityEngine.XR.ARSubsystems.EnvironmentDepthMode.Disabled;
+            occlusion.requestedOcclusionPreferenceMode = UnityEngine.XR.ARSubsystems.OcclusionPreferenceMode.NoOcclusion;
+            arCamera.gameObject.AddComponent<PaseoOcclusion>();
+            arCamera.GetComponent<ARCameraManager>().requestedBackgroundRenderingMode = CameraBackgroundRenderingMode.BeforeOpaques;
+            // The era filter (PaseoEpochFilter) turns post-processing on only while one of its volumes weighs something.
+            var cameraData = arCamera.GetUniversalAdditionalCameraData();
+            cameraData.renderPostProcessing = false;
 
             var templateSpace = Object.FindAnyObjectByType<XRSpace>() ?? throw new InvalidOperationException("SimpleSample no contiene XR Space.");
             if (PrefabUtility.IsPartOfPrefabInstance(templateSpace))
                 PrefabUtility.UnpackPrefabInstance(PrefabUtility.GetOutermostPrefabInstanceRoot(templateSpace), PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
-            // Every localization goes through PaseoPoseFilter (agreement before showing, outliers dropped, average,
-            // slide). The sample's own filter and smoother go: the smoother starts at the world origin. Instantiate
+            // Every localization goes through PaseoPoseFilter (shown at the first one, confirmed by a second that agrees,
+            // outliers dropped, average, slide). The sample's own filter and smoother go: the smoother starts at the world origin. Instantiate
             // remaps the processor reference, so each space keeps its own.
             templateSpace.ProcessPoses = true;
             var poseProcessor = templateSpace.gameObject.AddComponent<PaseoPoseProcessor>();
@@ -205,28 +232,79 @@ namespace AncorRA.Editor
             var border = CreateMaterial(paths.MaterialsFolder + "/PaseoCajaBorde.mat", new Color(1f, 0.9f, 0.1f, 1f), transparent: false);
             var fill = CreateMaterial(paths.MaterialsFolder + "/PaseoCajaRelleno.mat", new Color(1f, 0.45f, 0.05f, 0.28f), transparent: true);
             var solid = CreateMaterial(paths.MaterialsFolder + "/PaseoCajaSolida.mat", new Color(0.62f, 0.25f, 0.03f, 1f), transparent: false);
+            var blocks = PaseoParkBuilder.CreateMaterials(paths.MaterialsFolder + "/Bloques", LoadShader(BlocksShaderPath));
+            var modelMaterials = tour.Values.Any(b => !string.IsNullOrWhiteSpace(b.modelo))
+                ? PaseoBuildingModelBuilder.CreateMaterials(paths.MaterialsFolder + "/Edificios", LoadShader(BlocksShaderPath)) : null;
+            // Every building with a demo model gets the supplied MAX (1950) and OBJ (1980); 2000 keeps its demo.
+            var epochMaterials = new Material[PaseoEpochs.Count][];
+            if (modelMaterials != null)
+                foreach (var epoch in EpochsWithOwnModel)
+                    epochMaterials[(int)epoch] = PaseoBuildingModelBuilder.CreateEpochMaterials(
+                        $"{paths.MaterialsFolder}/Edificios/{PaseoEpochs.Key(epoch)}", LoadShader(BlocksShaderPath), epoch);
 
             var root = new GameObject("Paseo");
             var contents = new List<PaseoMapContent>();
-            foreach (var pair in tour)
+            int mapCount = 0;
+            int spaceCount = 0;
+            var withMaps = tour.Where(pair => pair.Value.mapas.Count > 0).ToList();
+            bool campus = PaseoConfig.IsCampusTour(withMaps.Select(pair => pair.Value));
+            if (campus)
             {
-                if (pair.Value.mapas.Count == 0)
-                    continue;
-                var buildingObject = new GameObject(pair.Key);
-                buildingObject.transform.SetParent(root.transform, false);
-                foreach (var mapConfig in pair.Value.mapas)
+                // Campus mode: one XR Space for the whole tour. Every map sits in it at the transform that puts it in the
+                // campus frame (the maps stay direct children: the SDK reads their local transform against the space), and
+                // every building box is a child of it at its campus pose.
+                var campusObject = new GameObject("Campus");
+                campusObject.transform.SetParent(root.transform, false);
+                var spaceObject = Object.Instantiate(templateSpace.gameObject, campusObject.transform);
+                spaceObject.name = "XR Space Campus";
+                var mapObjects = new List<XRMap> { spaceObject.GetComponentInChildren<XRMap>(true) };
+                int totalMaps = withMaps.Sum(pair => pair.Value.mapas.Count);
+                for (int i = 1; i < totalMaps; i++)
+                    mapObjects.Add(Object.Instantiate(mapObjects[0].gameObject, spaceObject.transform).GetComponent<XRMap>());
+                foreach (var pair in withMaps)
                 {
+                    var relations = PaseoBuildingFrame.CampusMapTransforms(pair.Value);
+                    for (int i = 0; i < pair.Value.mapas.Count; i++)
+                    {
+                        var mapConfig = pair.Value.mapas[i];
+                        ConfigureMap(mapObjects[mapCount], AssetDatabase.LoadAssetAtPath<TextAsset>(BytesPath(paths, pair.Key, mapConfig)), mapConfig.id,
+                            localization, relations[i]);
+                        mapCount++;
+                    }
+                    contents.Add(CreateContent(spaceObject.transform, pair.Key, pair.Value, border, fill, solid, blocks, paths, modelMaterials, epochMaterials, campus: true));
+                }
+                spaceCount = 1;
+            }
+            else
+            {
+                foreach (var pair in withMaps)
+                {
+                    var buildingObject = new GameObject(pair.Key);
+                    buildingObject.transform.SetParent(root.transform, false);
+                    // One space per building; the instance brings one XR Map and the others are copies of it.
                     var spaceObject = Object.Instantiate(templateSpace.gameObject, buildingObject.transform);
-                    spaceObject.name = $"XR Space {mapConfig.id}";
-                    var map = spaceObject.GetComponentInChildren<XRMap>(true);
-                    ConfigureMap(map, AssetDatabase.LoadAssetAtPath<TextAsset>(BytesPath(paths, pair.Key, mapConfig)), mapConfig.id, device);
-                    contents.Add(CreateContent(spaceObject.transform, pair.Key, pair.Value, mapConfig, border, fill, solid));
+                    spaceObject.name = $"XR Space {pair.Key}";
+                    var firstMap = spaceObject.GetComponentInChildren<XRMap>(true);
+                    var mapObjects = new List<XRMap> { firstMap };
+                    for (int i = 1; i < pair.Value.mapas.Count; i++)
+                        mapObjects.Add(Object.Instantiate(firstMap.gameObject, spaceObject.transform).GetComponent<XRMap>());
+                    var relations = PaseoBuildingFrame.MapTransforms(pair.Value);
+                    for (int i = 0; i < pair.Value.mapas.Count; i++)
+                    {
+                        var mapConfig = pair.Value.mapas[i];
+                        ConfigureMap(mapObjects[i], AssetDatabase.LoadAssetAtPath<TextAsset>(BytesPath(paths, pair.Key, mapConfig)), mapConfig.id,
+                            localization, relations[i]);
+                        mapCount++;
+                    }
+                    contents.Add(CreateContent(spaceObject.transform, pair.Key, pair.Value, border, fill, solid, blocks, paths, modelMaterials, epochMaterials, campus: false));
+                    spaceCount++;
                 }
             }
             Object.DestroyImmediate(templateSpace.gameObject);
 
             var tourComponent = root.AddComponent<PaseoTour>();
             tourComponent.Configure(sdk, localizer, contents.ToArray());
+            tourComponent.SetEpochFilter(CreateEpochFilter(root.transform, paths, cameraData));
             root.AddComponent<PaseoSessionLog>().Configure(tourComponent);
             CreateInterface(root.transform, tourComponent);
 
@@ -234,7 +312,82 @@ namespace AncorRA.Editor
             EditorSceneManager.SaveScene(scene);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(paths.Scene, true) };
             AssetDatabase.SaveAssets();
-            Debug.Log($"{Tag} Escena creada: {paths.Scene} con {contents.Count} mapa(s) en {contents.Select(c => c.BuildingId).Distinct().Count()} edificio(s), un XR Space por mapa. Nada de esto está medido en terreno.");
+            Debug.Log($"{Tag} Escena creada: {paths.Scene} con {mapCount} mapa(s) en {contents.Count} edificio(s), " +
+                      (campus ? "modo campus: un solo XR Space para todos los edificios" : $"{spaceCount} XR Space(s), uno por edificio") +
+                      ". Nada de esto está medido en terreno.");
+        }
+
+        // The eras of the era selector with a model of their own; 2000 is the demo model and «Actualidad» has none.
+        static readonly PaseoEpoch[] EpochsWithOwnModel = { PaseoEpoch.Y1950, PaseoEpoch.Y1980 };
+
+        /// <summary>One global URP volume per era with a camera look (PaseoEpochs.Look), all at weight 0 until the tour starts.</summary>
+        static PaseoEpochFilter CreateEpochFilter(Transform parent, PaseoPaths paths, UniversalAdditionalCameraData cameraData)
+        {
+            string folder = paths.MaterialsFolder + "/Epocas";
+            Directory.CreateDirectory(folder);
+            var filterObject = new GameObject("Epocas");
+            filterObject.transform.SetParent(parent, false);
+            var volumes = new Volume[PaseoEpochs.Count];
+            foreach (var epoch in PaseoEpochs.All)
+            {
+                var look = PaseoEpochs.Look(epoch);
+                if (look.IsNeutral)
+                    continue;
+                var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(profile, $"{folder}/Epoca{PaseoEpochs.Key(epoch)}.asset");
+                var mixer = AddOverride<ChannelMixer>(profile);
+                mixer.redOutRedIn.value = look.Red.x;
+                mixer.redOutGreenIn.value = look.Red.y;
+                mixer.redOutBlueIn.value = look.Red.z;
+                mixer.greenOutRedIn.value = look.Green.x;
+                mixer.greenOutGreenIn.value = look.Green.y;
+                mixer.greenOutBlueIn.value = look.Green.z;
+                mixer.blueOutRedIn.value = look.Blue.x;
+                mixer.blueOutGreenIn.value = look.Blue.y;
+                mixer.blueOutBlueIn.value = look.Blue.z;
+                var colour = AddOverride<ColorAdjustments>(profile);
+                colour.saturation.value = look.Saturation;
+                colour.contrast.value = look.Contrast;
+                colour.postExposure.value = look.PostExposure;
+                colour.colorFilter.value = look.ColorFilter;
+                colour.hueShift.overrideState = false;
+                if (look.Grain > 0f)
+                {
+                    var grain = AddOverride<FilmGrain>(profile);
+                    grain.type.value = epoch == PaseoEpoch.Y1950 ? FilmGrainLookup.Medium4 : epoch == PaseoEpoch.Y1980 ? FilmGrainLookup.Medium2 : FilmGrainLookup.Thin1;
+                    grain.intensity.value = look.Grain;
+                    grain.response.value = look.GrainResponse;
+                }
+                if (look.Vignette > 0f)
+                {
+                    var vignette = AddOverride<Vignette>(profile);
+                    vignette.intensity.value = look.Vignette;
+                    vignette.smoothness.value = look.VignetteSmoothness;
+                    vignette.rounded.value = false;
+                }
+                EditorUtility.SetDirty(profile);
+                var volumeObject = new GameObject($"Filtro {PaseoEpochs.Label(epoch)}");
+                volumeObject.transform.SetParent(filterObject.transform, false);
+                var volume = volumeObject.AddComponent<Volume>();
+                volume.isGlobal = true;
+                volume.priority = (int)epoch;
+                volume.weight = 0f;
+                volume.sharedProfile = profile;
+                volume.enabled = false;
+                volumes[(int)epoch] = volume;
+            }
+            var filter = filterObject.AddComponent<PaseoEpochFilter>();
+            filter.Configure(volumes, cameraData);
+            return filter;
+        }
+
+        static T AddOverride<T>(VolumeProfile profile) where T : VolumeComponent
+        {
+            var component = profile.Add<T>(overrides: true);
+            component.name = typeof(T).Name;
+            component.hideFlags = HideFlags.HideInInspector | HideFlags.HideInHierarchy;
+            AssetDatabase.AddObjectToAsset(component, profile);
+            return component;
         }
 
         static void CreateInterface(Transform parent, PaseoTour tour)
@@ -260,7 +413,7 @@ namespace AncorRA.Editor
                 AssetDatabase.CreateAsset(settings, UiPanelSettings);
             }
             settings.themeStyleSheet = Load<ThemeStyleSheet>(UiTheme);
-            // iPhone points as panel units: font sizes and margins read like iOS ones on any phone.
+            // A 390 × 844 reference: font sizes and margins read the same on any phone.
             settings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
             settings.referenceResolution = new Vector2Int(390, 844);
             settings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
@@ -269,20 +422,23 @@ namespace AncorRA.Editor
             return settings;
         }
 
-        static void ConfigureMap(XRMap map, TextAsset bytes, int expectedId, DeviceLocalization device)
+        static void ConfigureMap(XRMap map, TextAsset bytes, int expectedId, PaseoLocalization localization, Matrix4x4 relation)
         {
             // Configure takes id and name from the file name; without -metadata.json the SDK warns and keeps identity alignment.
             map.Configure(bytes);
             map.gameObject.name = $"XR Map {map.mapId}-{map.mapName}";
-            map.LocalizationMethod = device;
+            map.LocalizationMethod = localization;
             map.MapOptions = new List<IMapOption>
             {
                 new MapLoadingOption { m_SerializedDataSource = (int)MapDataSource.Embed, DownloadVisualizationAtRuntime = false }
             };
             map.SerializeMapOptions();
-            // The map frame is the space frame: the box poses in edificio.json rely on it.
-            map.transform.localPosition = Vector3.zero;
-            map.transform.localRotation = Quaternion.identity;
+            // The local transform puts the map in the building frame (the SDK reads it once, when it registers the map, as
+            // the map→space relation); the reference map sits at identity. Nothing else may touch it: XRMap.ApplyAlignment
+            // would reset it, and it only runs from the Editor inspector and from maps created at runtime.
+            PaseoBuildingFrame.Decompose(relation, out var relationPosition, out float relationYaw);
+            map.transform.localPosition = relationPosition;
+            map.transform.localRotation = Quaternion.Euler(0f, relationYaw, 0f);
             map.transform.localScale = Vector3.one;
             if (map.mapId != expectedId)
                 throw new InvalidOperationException($"El XR Map quedó con ID {map.mapId} en vez de {expectedId}.");
@@ -296,36 +452,78 @@ namespace AncorRA.Editor
                    processor.gameObject == space.gameObject;
         }
 
-        static PaseoMapContent CreateContent(Transform space, string buildingId, PaseoBuildingConfig building, PaseoMapConfig mapConfig,
-            Material border, Material fill, Material solid)
+        // The optional photo of the building info sheet, in the building's own folder; null when none is set or the file is missing.
+        static Texture2D LoadPhoto(PaseoPaths paths, string buildingId, PaseoBuildingConfig building) =>
+            string.IsNullOrWhiteSpace(building.foto) ? null : AssetDatabase.LoadAssetAtPath<Texture2D>($"{paths.DataRoot}/{buildingId}/{building.foto}");
+
+        static PaseoMapContent CreateContent(Transform space, string buildingId, PaseoBuildingConfig building,
+            Material border, Material fill, Material solid, PaseoBlockMaterials blocks, PaseoPaths paths, Material[] modelMaterials, Material[][] epochMaterials, bool campus)
         {
-            var boxObject = new GameObject("Caja");
+            // Campus mode puts the boxes of all the buildings under one space.
+            var boxObject = new GameObject(campus ? $"Caja {buildingId}" : "Caja");
             boxObject.transform.SetParent(space, false);
             var box = boxObject.AddComponent<EdificioFacadeFrame>();
             box.Configure(building.tamano[0], building.tamano[1], building.tamano[2], border, fill, solid, building.solido);
 
             var content = boxObject.AddComponent<PaseoMapContent>();
-            content.Configure(mapConfig.id, buildingId, building.nombre, building.descripcion, box);
-            var p = mapConfig.caja.posicion;
-            content.SetPose(new Vector3(p[0], p[1], p[2]), mapConfig.caja.giro, mapConfig.caja.colocada);
+            // No reference map in campus mode (0): the box pose is in the campus frame, not in the frame of any map.
+            content.Configure(building.mapas.Select(m => m.id).ToArray(), campus ? 0 : PaseoBuildingFrame.ReferenceMapId(building), buildingId,
+                building.nombre, building.descripcion, box);
+            content.SetInfo(building.construido, LoadPhoto(paths, buildingId, building));
+            content.SetBoxHidden(building.oculta);
+            content.SetSearchable(building.buscar);
+            bool hasGps = PaseoConfig.HasGps(building);
+            content.SetGps(hasGps, hasGps ? building.gps.latitud : 0.0, hasGps ? building.gps.longitud : 0.0);
+            if (!string.IsNullOrWhiteSpace(building.modelo))
+            {
+                var size = new Vector3(building.tamano[0], building.tamano[1], building.tamano[2]);
+                content.SetBuildingModel(PaseoBuildingModelBuilder.Build(boxObject.transform, buildingId, building.modelo,
+                    size, paths.DataRoot + "/_Modelos", modelMaterials), building.modelo);
+                foreach (var epoch in EpochsWithOwnModel)
+                    content.SetEpochModel(epoch, PaseoBuildingModelBuilder.BuildEpoch(boxObject.transform, buildingId, epoch,
+                        size, paths.DataRoot + "/_Modelos", epochMaterials[(int)epoch]));
+            }
+            // The animated park is a child of the box, so it follows the box pose and size (PaseoPark.Relayout).
+            if (PaseoConfig.HasPark(building))
+            {
+                if (building.parque.tema == "pasillo")
+                    building.parque.SetBoxLocalLine(building.campus);
+                content.SetPark(PaseoParkBuilder.Build(boxObject.transform, buildingId, building.parque,
+                    new Vector3(building.tamano[0], building.tamano[1], building.tamano[2]), blocks));
+            }
+            if (campus)
+            {
+                // Every map of a campus building has its box placed (PaseoConfig.Validate), so the campus pose counts as placed.
+                PaseoBuildingFrame.CampusBox(building, out var campusPosition, out float campusYaw);
+                content.SetPose(campusPosition, campusYaw, placed: true);
+                return content;
+            }
+            // The box of the reference map, which is the box in the building frame.
+            PaseoBuildingFrame.ReferenceBox(building, out var position, out float yaw, out bool placed);
+            content.SetPose(position, yaw, placed);
             return content;
+        }
+
+        static Shader LoadShader(string path)
+        {
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(path) ?? throw new InvalidOperationException($"Falta {path}.");
+            if (ShaderUtil.ShaderHasError(shader))
+                throw new InvalidOperationException($"{path} no compila.");
+            return shader;
         }
 
         static Material CreateMaterial(string path, Color color, bool transparent)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? throw new InvalidOperationException("Falta el shader URP/Unlit.");
-            var material = new Material(shader) { name = Path.GetFileNameWithoutExtension(path) };
+            // URP/Unlit has no ZTest property; AncoRA/Paseo/Caja is a flat colour that ignores the depth buffer.
+            var material = new Material(LoadShader(BoxShaderPath)) { name = Path.GetFileNameWithoutExtension(path) };
             material.SetColor("_BaseColor", color);
-            material.SetFloat("_Cull", 0f); // visible from both sides
+            material.SetFloat("_Cull", (float)CullMode.Off); // visible from both sides
             if (transparent)
             {
-                material.SetFloat("_Surface", 1f);
-                material.SetFloat("_Blend", 0f);
                 material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
                 material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
                 material.SetFloat("_ZWrite", 0f);
-                material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
                 material.SetOverrideTag("RenderType", "Transparent");
                 material.renderQueue = (int)RenderQueue.Transparent;
             }
@@ -341,7 +539,7 @@ namespace AncorRA.Editor
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3 });
-            // The tour does not use occlusion, so Depth must not restrict supported ARCore phones.
+            // Depth remains optional: phones without it keep the unoccluded demo.
             var arCore = UnityEditor.XR.ARCore.ARCoreSettings.GetOrCreateSettings();
             arCore.depth = UnityEditor.XR.ARCore.ARCoreSettings.Requirement.Optional;
             EditorUtility.SetDirty(arCore);
@@ -349,10 +547,6 @@ namespace AncorRA.Editor
             // lines first. Errors keep their trace.
             PlayerSettings.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
             PlayerSettings.SetStackTraceLogType(LogType.Warning, StackTraceLogType.None);
-            // Saving player settings makes Unity 6000.6 rewrite the iOS graphics override as automatic; re-assert the
-            // committed iOS values (Metal, override on) so an Android-only run leaves iOS as it was.
-            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.iOS, false);
-            PlayerSettings.SetGraphicsAPIs(BuildTarget.iOS, new[] { GraphicsDeviceType.Metal });
         }
 
         // ---------------------------------------------------------------- validate
@@ -393,14 +587,95 @@ namespace AncorRA.Editor
                 errors.Add("Los logs normales y los avisos deben ir sin traza (una línea cada uno en logcat); correr Prepare.");
             if (UnityEditor.XR.ARCore.ARCoreSettings.GetOrCreateSettings().depth !=
                 UnityEditor.XR.ARCore.ARCoreSettings.Requirement.Optional)
-                errors.Add("ARCore: Depth debe ser opcional; el paseo no usa oclusión.");
+                errors.Add("ARCore: Depth debe ser opcional; los teléfonos sin profundidad deben poder instalar la app.");
 
             var xrAssets = AssetDatabase.LoadAllAssetsAtPath("Assets/XR/XRGeneralSettings.asset");
-            if (xrAssets.OfType<XRGeneralSettings>().Count() != 4)
-                errors.Add("XRGeneralSettings debe tener exactamente cuatro entradas (sin duplicados de OneDrive).");
+            // Standalone, Android and WebGL (iPhone was dropped); more means OneDrive duplicated objects.
+            if (xrAssets.OfType<XRGeneralSettings>().Count() != 3)
+                errors.Add("XRGeneralSettings debe tener exactamente tres entradas: Standalone, Android y WebGL (sin duplicados de OneDrive).");
             var android = xrAssets.OfType<XRManagerSettings>().Where(m => m.name == "Android Providers").ToArray();
             if (android.Length != 1 || android[0].activeLoaders.Count != 1 || android[0].activeLoaders[0].GetType().Name != "ARCoreLoader")
                 errors.Add("XR: Android debe tener solo ARCoreLoader (sin OpenXR).");
+        }
+
+        // The park is present only when edificio.json asks for it, matches its plan, and uses only the block shader and built-in meshes.
+        static void ValidatePark(string label, PaseoMapContent content, PaseoBuildingConfig config, List<string> errors)
+        {
+            var park = content.Park;
+            if (!PaseoConfig.HasPark(config))
+            {
+                if (park != null)
+                    errors.Add($"{label}: la caja tiene un parque pero edificio.json no tiene «parque». Correr Prepare.");
+                return;
+            }
+            if (park == null)
+            {
+                errors.Add($"{label}: falta el parque de la caja. Correr Prepare.");
+                return;
+            }
+            if (park.transform.parent != content.transform || park.BuildingId != content.BuildingId || park.Theme != config.parque.tema ||
+                !Mathf.Approximately(park.Scale, config.parque.escala) || park.Front != config.parque.frente)
+                errors.Add($"{label}: el parque no coincide con el «parque» de edificio.json (tema, escala o frente). Correr Prepare.");
+            PaseoParkPlan plan;
+            try
+            {
+                plan = PaseoParkLayout.Build(config.parque, new Vector3(config.tamano[0], config.tamano[1], config.tamano[2]), content.BuildingId);
+            }
+            catch (ArgumentException e)
+            {
+                errors.Add($"{label}: el parque no tiene plan: {e.Message} Correr Prepare.");
+                return;
+            }
+            if (park.ActorCount != plan.Actors.Count || park.PropCount != plan.Props.Count)
+                errors.Add($"{label}: el parque tiene {park.ActorCount} personajes y {park.PropCount} adornos, el plan pide {plan.Actors.Count} y {plan.Props.Count}. Correr Prepare.");
+            foreach (var renderer in park.GetComponentsInChildren<Renderer>(true))
+            {
+                var filter = renderer.GetComponent<MeshFilter>();
+                if (renderer.sharedMaterials.Length == 0 || renderer.sharedMaterials.Any(m => m == null || m.shader == null || m.shader.name != PaseoParkBuilder.ShaderName))
+                    errors.Add($"{label}: «{renderer.name}» del parque necesita materiales con el shader {PaseoParkBuilder.ShaderName}. Correr Prepare.");
+                if (filter == null || filter.sharedMesh == null || AssetDatabase.GetAssetPath(filter.sharedMesh) != PaseoParkBuilder.BuiltinMeshAssetPath)
+                    errors.Add($"{label}: «{renderer.name}» del parque debe usar una malla integrada de Unity, no una generada. Correr Prepare.");
+            }
+            if (park.GetComponentsInChildren<Collider>(true).Length != 0)
+                errors.Add($"{label}: el parque no debe tener colisionadores. Correr Prepare.");
+        }
+
+        static void ValidateModel(string label, PaseoMapContent content, PaseoBuildingConfig config, List<string> errors)
+        {
+            var model = content.BuildingModel;
+            if (string.IsNullOrWhiteSpace(config.modelo))
+            {
+                if (model != null || EpochsWithOwnModel.Any(e => content.OwnEpochModel(e) != null))
+                    errors.Add($"{label}: tiene modelo pero edificio.json no pide «modelo». Correr Prepare.");
+                return;
+            }
+            if (model == null || content.ModelStyle != config.modelo || model.parent != content.transform ||
+                Vector3.Distance(model.localScale, PaseoMapContent.ModelScale(content.SizeMeters)) > 1e-3f || model.localPosition.sqrMagnitude > 1e-6f ||
+                Quaternion.Angle(model.localRotation, Quaternion.identity) > 0.01f)
+            {
+                errors.Add($"{label}: falta el modelo «{config.modelo}» o no coincide con la caja. Correr Prepare.");
+                return;
+            }
+            var filter = model.GetComponent<MeshFilter>();
+            var renderer = model.GetComponent<MeshRenderer>();
+            if (filter == null || filter.sharedMesh == null || !AssetDatabase.Contains(filter.sharedMesh) ||
+                renderer == null || renderer.sharedMaterials.Length != filter.sharedMesh.subMeshCount ||
+                renderer.sharedMaterials.Any(m => m == null || m.shader == null || m.shader.name != PaseoParkBuilder.ShaderName ||
+                    m.renderQueue != (int)RenderQueue.Geometry))
+                errors.Add($"{label}: el modelo necesita su malla guardada y materiales opacos. Correr Prepare.");
+            foreach (var epoch in EpochsWithOwnModel)
+            {
+                var own = content.OwnEpochModel(epoch);
+                var ownFilter = own != null ? own.GetComponent<MeshFilter>() : null;
+                var ownRenderer = own != null ? own.GetComponent<MeshRenderer>() : null;
+                if (own == null || own.parent != content.transform || Vector3.Distance(own.localScale, PaseoMapContent.ModelScale(content.SizeMeters)) > 1e-3f ||
+                    own.localPosition.sqrMagnitude > 1e-6f || Quaternion.Angle(own.localRotation, Quaternion.identity) > 0.01f ||
+                    ownFilter == null || ownFilter.sharedMesh == null || !AssetDatabase.Contains(ownFilter.sharedMesh) ||
+                    ownFilter.sharedMesh == filter.sharedMesh ||
+                    ownRenderer == null || ownRenderer.sharedMaterials.Length != ownFilter.sharedMesh.subMeshCount ||
+                    ownRenderer.sharedMaterials.Any(m => m == null || m.shader == null || m.shader.name != PaseoParkBuilder.ShaderName))
+                    errors.Add($"{label}: falta el modelo de {PaseoEpochs.Label(epoch)} o no coincide con la caja. Correr Prepare.");
+            }
         }
 
         static void ValidateScene(PaseoPaths paths, SortedDictionary<string, PaseoBuildingConfig> tour, List<string> errors, List<string> warnings)
@@ -414,8 +689,14 @@ namespace AncorRA.Editor
                 Object.FindObjectsByType<Camera>(all, none).Length != 1)
                 errors.Add("Debe haber una sola ARSession, XROrigin y cámara AR.");
             if (Object.FindObjectsByType<ServerLocalization>(all, none).Length != 0 ||
-                Object.FindObjectsByType<DeviceLocalization>(all, none).Length != 1)
-                errors.Add("Debe haber un único DeviceLocalization y ningún ServerLocalization.");
+                Object.FindObjectsByType<DeviceLocalization>(all, none).Length != 0 ||
+                Object.FindObjectsByType<PaseoLocalization>(all, none).Length != 1)
+                errors.Add("Debe haber un único PaseoLocalization (búsqueda por edificio), sin DeviceLocalization ni ServerLocalization; correr Prepare.");
+            var arCamera = Object.FindAnyObjectByType<ARCameraManager>();
+            if (arCamera == null || arCamera.GetComponent<PaseoOcclusion>() == null ||
+                arCamera.GetComponent<AROcclusionManager>() == null ||
+                arCamera.requestedBackgroundRenderingMode != CameraBackgroundRenderingMode.BeforeOpaques)
+                errors.Add("Falta la prueba de oclusión en la cámara con fondo BeforeOpaques; correr Prepare.");
 
             var sessions = Object.FindObjectsByType<ImmersalSession>(all, none);
             if (sessions.Length != 1 || !Mathf.Approximately(sessions[0].SessionUpdateInterval, LocalizationIntervalSeconds))
@@ -424,69 +705,141 @@ namespace AncorRA.Editor
             var sdks = Object.FindObjectsByType<ImmersalSDK>(all, none);
             if (sdks.Length != 1 || !string.IsNullOrEmpty(sdks[0].developerToken) ||
                 sdks[0].Localizer.AvailableLocalizationMethods.Length != 1 ||
-                sdks[0].Localizer.AvailableLocalizationMethods[0] is not DeviceLocalization)
-                errors.Add("SDK: debe haber uno, sin token serializado y con DeviceLocalization como único método.");
+                sdks[0].Localizer.AvailableLocalizationMethods[0] is not PaseoLocalization)
+                errors.Add("SDK: debe haber uno, sin token serializado y con PaseoLocalization como único método.");
 
             var maps = Object.FindObjectsByType<XRMap>(all, none);
             var spaces = Object.FindObjectsByType<XRSpace>(all, none);
             var contents = Object.FindObjectsByType<PaseoMapContent>(all, none);
-            var expected = tour.SelectMany(pair => pair.Value.mapas.Select(m => (building: pair.Key, config: pair.Value, map: m))).ToList();
-            if (maps.Length != expected.Count || spaces.Length != expected.Count || contents.Length != expected.Count)
-                errors.Add($"Se esperaban {expected.Count} mapas, XR Spaces y cajas; hay {maps.Length}, {spaces.Length} y {contents.Length}. Correr Prepare.");
+            var expected = tour.Where(pair => pair.Value.mapas.Count > 0).ToList();
+            int expectedMaps = expected.Sum(pair => pair.Value.mapas.Count);
+            // Campus mode: every building with maps carries «campus», and the whole tour is one XR Space.
+            bool campus = PaseoConfig.IsCampusTour(expected.Select(pair => pair.Value));
+            int expectedSpaces = campus ? 1 : expected.Count;
+            if (maps.Length != expectedMaps || spaces.Length != expectedSpaces || contents.Length != expected.Count)
+                errors.Add($"Se esperaban {expectedMaps} mapas en {expectedSpaces} XR Space{(campus ? " (modo campus: uno solo para todos los edificios)" : "s (uno por edificio)")} y {expected.Count} cajas; hay {maps.Length}, {spaces.Length} y {contents.Length}. Correr Prepare.");
 
-            foreach (var (building, config, mapConfig) in expected)
+            XRSpace campusSpace = null;
+            foreach (var pair in expected)
             {
-                string label = $"{building}, mapa {mapConfig.id}";
-                var map = maps.FirstOrDefault(m => m.mapId == mapConfig.id);
-                if (map == null)
-                {
-                    errors.Add($"{label}: no hay XR Map con ese ID.");
-                    continue;
-                }
-                var space = map.GetComponentInParent<XRSpace>();
-                var options = map.MapOptions.OfType<MapLoadingOption>().SingleOrDefault();
-                if (space == null || space.GetComponentsInChildren<XRMap>(true).Length != 1)
-                    errors.Add($"{label}: el XR Map debe estar solo dentro de su propio XR Space.");
-                else if (!FiltersPoses(space))
-                    errors.Add($"{label}: su XR Space debe filtrar la pose con su propio PaseoPoseProcessor (ProcessPoses encendido, único procesador).");
-                if (map.mapFile == null || AssetDatabase.GetAssetPath(map.mapFile) != BytesPath(paths, building, mapConfig) ||
-                    map.LocalizationMethod is not DeviceLocalization || options == null ||
-                    options.m_SerializedDataSource != (int)MapDataSource.Embed || options.DownloadVisualizationAtRuntime)
-                    errors.Add($"{label}: debe usar su .bytes embebido y DeviceLocalization.");
-                if (map.transform.localPosition != Vector3.zero || map.transform.localRotation != Quaternion.identity ||
-                    map.transform.localScale != Vector3.one)
-                    errors.Add($"{label}: el XR Map debe quedar en identidad dentro de su XR Space.");
-
-                var content = contents.FirstOrDefault(c => c.MapId == mapConfig.id);
-                if (content == null || space == null || content.GetComponentInParent<XRSpace>() != space)
+                string building = pair.Key;
+                var config = pair.Value;
+                string label = $"Edificio {building}";
+                var content = contents.FirstOrDefault(c => c.BuildingId == building);
+                var space = content != null ? content.GetComponentInParent<XRSpace>() : null;
+                if (content == null || space == null)
                 {
                     errors.Add($"{label}: falta su caja dentro de su XR Space.");
                     continue;
                 }
-                if (content.BuildingId != building || content.BuildingName != config.nombre || content.Description != config.descripcion)
-                    errors.Add($"{label}: la caja tiene edificio, nombre o descripción distintos a edificio.json; correr Prepare.");
+                if (campus)
+                {
+                    // The space-wide checks (its maps, its filter) run once, below.
+                    if (campusSpace == null)
+                        campusSpace = space;
+                    else if (space != campusSpace)
+                        errors.Add($"{label}: su caja debe estar en el XR Space del campus, el mismo de los demás edificios. Correr Prepare.");
+                }
+                else
+                {
+                    var inSpace = space.GetComponentsInChildren<XRMap>(true).Select(m => m.mapId).OrderBy(id => id).ToArray();
+                    if (!inSpace.SequenceEqual(config.mapas.Select(m => m.id).OrderBy(id => id)))
+                        errors.Add($"{label}: su XR Space debe contener exactamente sus mapas ({string.Join(", ", config.mapas.Select(m => m.id))}); tiene [{string.Join(", ", inSpace)}]. Correr Prepare.");
+                    if (!FiltersPoses(space))
+                        errors.Add($"{label}: su XR Space debe filtrar la pose con su propio PaseoPoseProcessor (ProcessPoses encendido, único procesador).");
+                }
+
+                // Every map sits in the building frame: its local transform is T = B_R · B_M⁻¹ (identity for the reference);
+                // in campus mode, in the campus frame: T = B_C · B_M⁻¹ for every map.
+                var relations = campus ? PaseoBuildingFrame.CampusMapTransforms(config) : PaseoBuildingFrame.MapTransforms(config);
+                for (int i = 0; i < config.mapas.Count; i++)
+                {
+                    var mapConfig = config.mapas[i];
+                    string mapLabel = $"{label}, mapa {mapConfig.id}";
+                    var map = maps.FirstOrDefault(m => m.mapId == mapConfig.id);
+                    if (map == null)
+                    {
+                        errors.Add($"{mapLabel}: no hay XR Map con ese ID.");
+                        continue;
+                    }
+                    var options = map.MapOptions.OfType<MapLoadingOption>().SingleOrDefault();
+                    if (map.GetComponentInParent<XRSpace>() != space)
+                        errors.Add($"{mapLabel}: el XR Map debe estar dentro del XR Space {(campus ? "del campus" : "de su edificio")}.");
+                    if (map.mapFile == null || AssetDatabase.GetAssetPath(map.mapFile) != BytesPath(paths, building, mapConfig) ||
+                        map.LocalizationMethod is not PaseoLocalization || options == null ||
+                        options.m_SerializedDataSource != (int)MapDataSource.Embed || options.DownloadVisualizationAtRuntime)
+                        errors.Add($"{mapLabel}: debe usar su .bytes embebido y PaseoLocalization.");
+                    PaseoBuildingFrame.Decompose(relations[i], out var relationPosition, out float relationYaw);
+                    if (Vector3.Distance(map.transform.localPosition, relationPosition) > 1e-3f ||
+                        !IsTurnAroundVertical(map.transform.localEulerAngles, relationYaw) ||
+                        map.transform.localScale != Vector3.one)
+                        errors.Add($"{mapLabel}: el XR Map no está donde lo deja edificio.json dentro del marco {(campus ? "del campus" : "del edificio")} (posición {relationPosition}, giro {relationYaw:F2}°); correr Prepare.");
+                }
+
+                if (content.BuildingName != config.nombre || content.Description != config.descripcion ||
+                    content.BuiltYear != (config.construido ?? "") ||
+                    content.Photo != LoadPhoto(paths, building, config))
+                    errors.Add($"{label}: la caja tiene nombre, descripción, año de construcción o foto distintos a edificio.json; correr Prepare.");
+                // The campus has no reference map: its boxes carry 0.
+                int expectedReference = campus ? 0 : PaseoBuildingFrame.ReferenceMapId(config);
+                if (!content.MapIds.SequenceEqual(config.mapas.Select(m => m.id)) || content.ReferenceMapId != expectedReference)
+                    errors.Add($"{label}: la caja tiene mapas o mapa de referencia distintos a edificio.json; correr Prepare.");
+                bool hasGps = PaseoConfig.HasGps(config);
+                if (content.HasGps != hasGps || (hasGps && (Math.Abs(content.Latitude - config.gps.latitud) > 1e-9 ||
+                                                            Math.Abs(content.Longitude - config.gps.longitud) > 1e-9)))
+                    errors.Add($"{label}: la caja tiene un «gps» distinto a edificio.json; correr Prepare.");
                 // edificio.json is the source of truth: a scene left behind by a hand edit must not reach the APK.
-                var p = mapConfig.caja.posicion;
+                Vector3 boxPosition;
+                float boxYaw;
+                bool boxPlaced;
+                if (campus)
+                {
+                    // The box pose is the campus pose, and counts as placed.
+                    PaseoBuildingFrame.CampusBox(config, out boxPosition, out boxYaw);
+                    boxPlaced = true;
+                }
+                else
+                    PaseoBuildingFrame.ReferenceBox(config, out boxPosition, out boxYaw, out boxPlaced);
                 if (content.Box != null && (
                         Vector3.Distance(content.SizeMeters, new Vector3(config.tamano[0], config.tamano[1], config.tamano[2])) > 1e-3f ||
                         content.Box.Solid != config.solido ||
-                        Vector3.Distance(content.LocalPosition, new Vector3(p[0], p[1], p[2])) > 1e-3f ||
-                        Mathf.Abs(Mathf.DeltaAngle(content.LocalYaw, mapConfig.caja.giro)) > 1e-2f ||
-                        content.Placed != mapConfig.caja.colocada))
+                        content.BoxHidden != config.oculta ||
+                        content.Searchable != config.buscar ||
+                        Vector3.Distance(content.LocalPosition, boxPosition) > 1e-3f ||
+                        Mathf.Abs(Mathf.DeltaAngle(content.LocalYaw, boxYaw)) > 1e-2f ||
+                        content.Placed != boxPlaced))
                     errors.Add($"{label}: la caja de la escena no coincide con edificio.json; correr Prepare.");
                 var box = content.Box;
                 var renderer = box != null ? box.GetComponent<MeshRenderer>() : null;
                 if (box == null || !box.IsBox || !box.HasSolidMaterial || renderer == null || renderer.sharedMaterials.Length != 2 ||
-                    renderer.sharedMaterials.Any(m => m == null || m.shader == null || m.shader.name != "Universal Render Pipeline/Unlit"))
-                    errors.Add($"{label}: la caja necesita sus tres materiales URP/Unlit.");
-                if (!mapConfig.caja.colocada)
+                    renderer.sharedMaterials.Any(m => m == null || m.shader == null || m.shader.name != BoxShaderName))
+                    errors.Add($"{label}: la caja necesita sus tres materiales con el shader {BoxShaderName} (sin prueba de profundidad).");
+                ValidatePark(label, content, config, errors);
+                ValidateModel(label, content, config, errors);
+                if (!boxPlaced)
                     warnings.Add($"{label}: caja sin colocar; aparecerá delante de la cámara hasta ajustarla en terreno.");
+            }
+
+            if (campus && campusSpace != null)
+            {
+                var inCampus = campusSpace.GetComponentsInChildren<XRMap>(true).Select(m => m.mapId).OrderBy(id => id).ToArray();
+                var allIds = expected.SelectMany(pair => pair.Value.mapas.Select(m => m.id)).OrderBy(id => id).ToArray();
+                if (!inCampus.SequenceEqual(allIds))
+                    errors.Add($"Campus: su XR Space debe contener los mapas de todos los edificios ({string.Join(", ", allIds)}); tiene [{string.Join(", ", inCampus)}]. Correr Prepare.");
+                if (!FiltersPoses(campusSpace))
+                    errors.Add("Campus: su XR Space debe filtrar la pose con su PaseoPoseProcessor (ProcessPoses encendido, único procesador).");
+                if (Object.FindObjectsByType<PaseoPoseProcessor>(all, none).Length != 1)
+                    errors.Add("Campus: debe haber un único PaseoPoseProcessor en la escena, el del XR Space del campus. Correr Prepare.");
             }
 
             var tours = Object.FindObjectsByType<PaseoTour>(all, none);
             if (tours.Length != 1 || tours[0].Sdk == null || tours[0].Localizer == null ||
                 tours[0].Contents.Count != contents.Length || tours[0].Contents.Any(c => c == null))
                 errors.Add("Debe haber un único PaseoTour con SDK, Localizer y todas las cajas asignadas.");
+            var epochFilter = tours.Length == 1 ? tours[0].EpochFilter : null;
+            if (epochFilter == null || PaseoEpochs.All.Any(e => (epochFilter.VolumeFor(e) == null) != PaseoEpochs.Look(e).IsNeutral ||
+                    (epochFilter.VolumeFor(e) != null && (!epochFilter.VolumeFor(e).isGlobal || epochFilter.VolumeFor(e).sharedProfile == null))))
+                errors.Add("El PaseoTour necesita su filtro de épocas (PaseoEpochFilter) con un volumen global por época con filtro. Correr Prepare.");
             var logs = Object.FindObjectsByType<PaseoSessionLog>(all, none);
             if (logs.Length != 1 || tours.Length != 1 || logs[0].Tour != tours[0])
                 errors.Add("Debe haber un único registro de sesión (PaseoSessionLog) conectado al PaseoTour; correr Prepare.");
@@ -503,6 +856,11 @@ namespace AncorRA.Editor
             if (Object.FindObjectsByType<TextMesh>(all, none).Length != 0)
                 errors.Add("Quedan textos 3D (TextMesh) en la escena: los nombres van en la interfaz; correr Prepare.");
         }
+
+        // Euler angles, not Quaternion.Angle: its float acos cannot resolve 0.01°.
+        static bool IsTurnAroundVertical(Vector3 euler, float yaw) =>
+            Mathf.Abs(Mathf.DeltaAngle(euler.y, yaw)) <= 1e-2f && Mathf.Abs(Mathf.DeltaAngle(euler.x, 0f)) <= 1e-2f &&
+            Mathf.Abs(Mathf.DeltaAngle(euler.z, 0f)) <= 1e-2f;
 
         [MenuItem("AncoRA/Paseo/Comprobar carga nativa de los mapas")]
         public static void CheckNativeMapsInEditor() => CheckNativeMapsCore(Real);
@@ -565,38 +923,53 @@ namespace AncorRA.Editor
         // ---------------------------------------------------------------- build
 
         [MenuItem("AncoRA/Paseo/Compilar APK de Android")]
-        public static void BuildAndroid()
+        public static void BuildAndroid() => BuildAndroidTo(AndroidApk);
+
+        [MenuItem("AncoRA/Paseo/Compilar APK de capturas offline")]
+        public static void BuildOfflineCaptureAndroid() => BuildAndroidTo("Builds/Android/AncoRA-Capturas-Offline.apk");
+
+        [MenuItem("AncoRA/Paseo/Compilar APK de construcción offline")]
+        public static void BuildConstructionCaptureAndroid() => BuildAndroidTo("Builds/Android/AncoRA-Construccion-Offline.apk");
+
+        [MenuItem("AncoRA/Paseo/Compilar grabador de campus con video ARCore")]
+        public static void BuildCampusRecorderAndroid() => BuildAndroidTo("Builds/Android/AncoRA-Grabacion-Campus.apk", true);
+
+        static void BuildAndroidTo(string apkPath, bool recorder = false)
         {
             // Validate first: with broken data or scene this stops here and no APK is produced.
             ValidateCore(Real);
             string originalId = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
             string originalName = PlayerSettings.productName;
+            string originalVersion = PlayerSettings.bundleVersion;
+            int originalCode = PlayerSettings.Android.bundleVersionCode;
             try
             {
                 EnsureAndroidSettings();
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, ApplicationId);
-                PlayerSettings.productName = ProductName;
+                PlayerSettings.productName = recorder ? "AncoRA Capturas" : ProductName;
+                if (recorder) { PlayerSettings.bundleVersion = "1.5.4"; PlayerSettings.Android.bundleVersionCode = Math.Max(29, originalCode); }
                 EditorUserBuildSettings.buildAppBundle = false;
-                Directory.CreateDirectory(Path.GetDirectoryName(AndroidApk));
+                Directory.CreateDirectory(Path.GetDirectoryName(apkPath));
                 var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
                 {
                     scenes = new[] { Real.Scene },
-                    locationPathName = AndroidApk,
+                    locationPathName = apkPath,
                     target = BuildTarget.Android,
+                    extraScriptingDefines = recorder ? new[] { "ANCORA_CAPTURE" } : Array.Empty<string>(),
                     // Development: Debug.Log reaches logcat (release builds did not show it).
                     options = BuildOptions.Development
                 });
                 if (report.summary.result != BuildResult.Succeeded)
                     throw new InvalidOperationException($"Build Android: {report.summary.result} ({report.summary.totalErrors} errores).");
-                long bytes = new FileInfo(AndroidApk).Length;
-                Debug.Log($"{Tag} APK listo: {AndroidApk} ({bytes / 1048576f:F1} MB en disco). Un build correcto NO demuestra precisión en terreno.");
+                long bytes = new FileInfo(apkPath).Length;
+                Debug.Log($"{Tag} APK listo: {apkPath} ({bytes / 1048576f:F1} MB en disco). Un build correcto NO demuestra precisión en terreno.");
             }
             finally
             {
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, originalId);
                 PlayerSettings.productName = originalName;
-                // The build rewrites the iOS graphics override as automatic; put the committed values back before saving.
-                EnsureAndroidSettings();
+                PlayerSettings.bundleVersion = originalVersion;
+                PlayerSettings.Android.bundleVersionCode = originalCode;
                 AssetDatabase.SaveAssets();
             }
         }

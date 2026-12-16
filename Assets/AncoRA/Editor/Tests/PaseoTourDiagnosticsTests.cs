@@ -60,7 +60,7 @@ namespace AncorRA.Tests
                     new LocalizationResult { Success = false, MapId = 0 }
                 }
             });
-            StringAssert.Contains("3 intentos, 2 sin coincidencia", tour.DescribeMaps());
+            StringAssert.Contains("3 intentos, 2 sin coincidencia", tour.LocalizationSummary);
         }
 
         [Test]
