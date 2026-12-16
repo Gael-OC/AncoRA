@@ -46,6 +46,10 @@ namespace AncorRA.AR
         public static PaseoCard Building(string name, bool hasInfo = false, bool confirmed = true) =>
             new(PaseoCardKind.Building, name, BuildingSubtitle, confirmed, hasInfo);
 
+        /// <summary>The Campus Offline card shows its description inline.</summary>
+        public static PaseoCard Building(string name, string description) =>
+            new(PaseoCardKind.Building, name, description ?? "", true);
+
         public static PaseoCard Choose(bool sdkReady, bool tracking, string shownBuilding, bool hasInfo = false, bool confirmed = true,
             bool lookingAtGround = false)
         {
