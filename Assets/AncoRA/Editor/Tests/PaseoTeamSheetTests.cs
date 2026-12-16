@@ -41,7 +41,7 @@ namespace AncorRA.Tests
         [Test]
         public void RightAtTheMediumStepMovesAQuarterMetre()
         {
-            sheet.SetTarget("Teología · mapa 152259");
+            sheet.SetTarget("Teología");
             Assert.AreEqual("medio", sheet.StepName);
             sheet.Press(PaseoSheetAction.Right, 0f);
             Assert.AreEqual(1, edits.Count);
@@ -52,7 +52,7 @@ namespace AncorRA.Tests
         [Test]
         public void TheStepCyclesMediumFineCoarse()
         {
-            sheet.SetTarget("X1 · mapa 152198");
+            sheet.SetTarget("X1");
             sheet.Press(PaseoSheetAction.NextStep, 0f);
             Assert.AreEqual("fino", sheet.StepName);
             sheet.Press(PaseoSheetAction.TurnLeft, 0f);
@@ -86,6 +86,25 @@ namespace AncorRA.Tests
             sheet.CopyRequested += () => copied = true;
             sheet.Press(PaseoSheetAction.Copy, 0f);
             Assert.IsTrue(copied);
+        }
+
+        [Test]
+        public void SharingTheLogIsAskedWithoutABuilding()
+        {
+            int shares = 0;
+            sheet.ShareRequested += () => shares++;
+            sheet.SetTarget(null);
+            sheet.Press(PaseoSheetAction.Share, 0f);
+            Assert.AreEqual(1, shares);
+            Assert.IsNotNull(sheet.Root.Q<Button>("equipo-compartir"));
+        }
+
+        [Test]
+        public void TheSheetHasNoDetectionTestsAnyMore()
+        {
+            Assert.IsNull(sheet.Root.Q("equipo-pruebas"));
+            foreach (string name in new[] { "equipo-imagen", "equipo-busqueda", "equipo-brujula", "equipo-oclusion", "equipo-contraste", "equipo-solver", "equipo-prior" })
+                Assert.IsNull(sheet.Root.Q(name), name);
         }
 
         [Test]

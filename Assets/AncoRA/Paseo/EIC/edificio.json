@@ -6,6 +6,12 @@
     18.7
   ],
   "solido": false,
+  "buscar": false,
+  "oculta": true,
+  "gps": {
+    "latitud": -29.964325,
+    "longitud": -71.349254
+  },
   "mapas": [
     {
       "id": 152242,
@@ -19,6 +25,28 @@
         "giro": 174.16,
         "colocada": true
       }
+    },
+    {
+      "id": 152795,
+      "archivo": "152795-eicnuevo1.bytes",
+      "caja": {
+        "posicion": [
+          -17.81,
+          2.17,
+          -6.04
+        ],
+        "giro": 70.4,
+        "colocada": true
+      }
     }
-  ]
+  ],
+  "campus": {
+    "posicion": [
+      -3.88,
+      4.02,
+      -34.98
+    ],
+    "giro": 334.39,
+    "nube": "Campus.ply"
+  }
 }

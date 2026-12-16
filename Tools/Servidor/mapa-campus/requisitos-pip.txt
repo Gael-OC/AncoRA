@@ -1,0 +1,9 @@
+# Paquetes de PyPI que NO estan en el entorno conda-forge (entorno-linux-64.lock).
+# Instalar con:  pip install --require-hashes --no-deps -r requisitos-pip.txt
+# (--no-deps es obligatorio: romatch declara dependencias de entrenamiento -wandb, albumentations, poselib, matplotlib, timm- que este
+#  script NO usa; las que si usa -einops, loguru, torch, torchvision, kornia, opencv, pillow, numpy- deben venir del lock de conda:
+#  conda-forge: einops, loguru, kornia, torchvision.)
+# romatch 0.1.2 = RoMa v1 (MIT, Johan Edstedt). Solo lo usa `roma anadir`; sin el paquete el orquestador sigue sin RoMa.
+# Se usa con use_custom_corr=False (no hace falta fused-local-corr ni compilar nada) y con los pesos locales de pesos.lock (nunca baja nada).
+romatch==0.1.2 \
+    --hash=sha256:4a9f1e21e9876aee471acddd0ae7092584d928a9f109b03a5344f859f5d67798

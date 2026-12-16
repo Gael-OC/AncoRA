@@ -1,0 +1,8 @@
+.deps/
+.weights/
+.venv/
+__pycache__/
+salida/
+*.npz
+.venv-onnx/
+*.onnx

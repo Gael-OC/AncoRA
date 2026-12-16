@@ -6,6 +6,26 @@
     10.7
   ],
   "solido": false,
+  "modelo": "clasico",
+  "gps": {
+    "latitud": -29.964054,
+    "longitud": -71.349144
+  },
+  "parque": {
+    "tema": "pasillo",
+    "escala": 1,
+    "frente": "+z",
+    "desde": [
+      -1.4,
+      7.1
+    ],
+    "hasta": [
+      -12.9,
+      -10.5
+    ],
+    "suelo": 1,
+    "personas": 3
+  },
   "mapas": [
     {
       "id": 152259,
@@ -19,6 +39,28 @@
         "giro": 66.66,
         "colocada": true
       }
+    },
+    {
+      "id": 152693,
+      "archivo": "152693-teologiadenuevo123.bytes",
+      "caja": {
+        "posicion": [
+          -11.702,
+          1.554,
+          -12.926
+        ],
+        "giro": 330.779,
+        "colocada": true
+      }
     }
-  ]
+  ],
+  "campus": {
+    "posicion": [
+      7.01,
+      3.17,
+      -6.11
+    ],
+    "giro": 303.01,
+    "nube": "Campus.ply"
+  }
 }

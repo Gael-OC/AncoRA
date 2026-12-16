@@ -6,6 +6,12 @@
     10.7
   ],
   "solido": false,
+  "modelo": "academico",
+  "buscar": false,
+  "gps": {
+    "latitud": -29.963828,
+    "longitud": -71.349024
+  },
   "mapas": [
     {
       "id": 152192,
@@ -46,5 +52,14 @@
         "colocada": true
       }
     }
-  ]
+  ],
+  "campus": {
+    "posicion": [
+      22.51,
+      3.1,
+      17.52
+    ],
+    "giro": 216.11,
+    "nube": "Campus.ply"
+  }
 }
