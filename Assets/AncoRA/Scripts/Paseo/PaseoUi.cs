@@ -43,6 +43,9 @@ namespace AncorRA.AR
         PaseoLabelsView labels;
         PaseoFilmOverlay film;
         PaseoTeamSheet sheet;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        PaseoTrainEvent train;
+#endif
         PaseoOcclusion occlusion;
         Rect appliedSafeArea;
         float nextRefresh;
@@ -107,6 +110,10 @@ namespace AncorRA.AR
             root.Add(film.Root);
             labels = new PaseoLabelsView();
             root.Add(labels.Root);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (teamTools && !CaptureMode && tour != null)
+                train = new PaseoTrainEvent(tour, root);
+#endif
             safe = new VisualElement { name = "area-segura", pickingMode = PickingMode.Ignore };
             safe.AddToClassList("paseo-safe");
             root.Add(safe);
@@ -267,6 +274,12 @@ namespace AncorRA.AR
         }
 
 #if UNITY_EDITOR
+        public void SelectTrainEpochForSimulation()
+        {
+            tour.SetEpoch(PaseoEpoch.Y1950);
+            cameraView.SetEpoch(tour.Epoch);
+        }
+
         /// <summary>Editor simulation (PaseoSimulation): presses «Comenzar» for the team. False while the interface is not built yet.</summary>
         public bool PressStartForSimulation()
         {
@@ -335,7 +348,19 @@ namespace AncorRA.AR
         {
             if (root != null && !CaptureMode)
                 RefreshLabels();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            train?.Tick(tour, !welcome.Visible && sheet?.IsOpen != true);
+#endif
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        void OnDisable() => train?.Reset();
+
+        void OnApplicationPause(bool paused)
+        {
+            if (paused) train?.Reset();
+        }
+#endif
 
         // GuiSafeArea.Rect is in screen pixels with a top-left origin, which is what ScreenToPanel expects.
         void ApplySafeArea()
@@ -655,6 +680,9 @@ namespace AncorRA.AR
 
         void OnDestroy()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            train?.Dispose();
+#endif
             if (CaptureMode) Screen.sleepTimeout = previousSleepTimeout;
         }
 
