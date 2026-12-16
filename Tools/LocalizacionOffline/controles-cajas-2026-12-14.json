@@ -1,0 +1,19 @@
+[
+  {
+    "edificio": "Teologia",
+    "control": "Esquina del parapeto junto a la rampa, visible en dos fachadas",
+    "observaciones": [
+      {"imagen": "15t/TEO__cerca__IMG_20261111_122537.jpg", "tamano": [640, 480], "px": [290, 10]},
+      {"imagen": "15t/TEO__lejos__IMG_20261111_123845.jpg", "tamano": [640, 480], "px": [205, 153]}
+    ]
+  },
+  {
+    "edificio": "CienciasBasicas",
+    "control": "Esquina del parapeto entre el paño lateral y la fachada larga",
+    "observaciones": [
+      {"imagen": "15t/CB__lejos__IMG_20261111_123907.jpg", "tamano": [640, 480], "px": [363, 166]},
+      {"imagen": "s25/CB__lejos__IMG_20261111_123651.jpg", "tamano": [640, 480], "px": [296, 128]},
+      {"imagen": "s25/CB__lejos__IMG_20261111_123803.jpg", "tamano": [640, 480], "px": [170, 119]}
+    ]
+  }
+]

@@ -1,0 +1,206 @@
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace AncorRA.AR
+{
+    [RequireComponent(typeof(UIDocument))]
+    public sealed class CampusOfflineUi : MonoBehaviour
+    {
+        [SerializeField] CampusOfflineTour tour;
+        [SerializeField] StyleSheet styleSheet;
+        [SerializeField] Font regularFont, strongFont;
+        PaseoCameraView cameraView;
+        PaseoWelcomeView welcome;
+        PaseoLabelsView labels;
+        PaseoLabelItem[] items;
+        VisualElement safe, developerPanel;
+        Label diagnostic, calibrationMessage, walkMessage;
+        CampusCalibrationPanel calibration;
+        PaseoMapContent visibleBuilding;
+        Button replay, live, fixture, calibrate, record, stopRecording, shareRecording;
+        bool park = true;
+        float nextPanelUpdate;
+
+        public void Configure(CampusOfflineTour controller, StyleSheet sheet, Font regular, Font strong)
+        {
+            tour = controller;
+            styleSheet = sheet;
+            regularFont = regular;
+            strongFont = strong;
+        }
+
+        void OnEnable()
+        {
+            var root = GetComponent<UIDocument>().rootVisualElement;
+            if (styleSheet != null) root.styleSheets.Add(styleSheet);
+            root.AddToClassList("paseo-root");
+            root.pickingMode = PickingMode.Ignore;
+            labels = new PaseoLabelsView();
+            items = new PaseoLabelItem[tour.Buildings.Length];
+            root.Add(labels.Root);
+            safe = new VisualElement { pickingMode = PickingMode.Ignore };
+            safe.AddToClassList("paseo-safe");
+            root.Add(safe);
+            cameraView = new PaseoCameraView();
+            safe.Add(cameraView.Root);
+            cameraView.HelpRequested += () => { if (!calibration.Active) welcome.Show(); };
+            cameraView.ParkToggled += () =>
+            {
+                park = !park;
+                cameraView.SetPark(park);
+                tour.TogglePark();
+            };
+            cameraView.SetEpoch(PaseoEpochs.Parse(PlayerPrefs.GetString("AncoRA.Campus.Epoca")));
+            cameraView.EpochRequested += era =>
+            {
+                tour.SetEpoch(era);
+                cameraView.SetEpoch(era);
+                cameraView.FlashEpoch(era);
+            };
+            var dev = new Button(() =>
+            {
+                if (!calibration.Active) developerPanel.ToggleInClassList(PaseoUiKit.HiddenClass);
+            }) { text = "Prueba" };
+            dev.AddToClassList("paseo-park");
+            dev.style.left = 4;
+            dev.style.right = StyleKeyword.Auto;
+            dev.style.top = 4;
+            safe.Add(dev);
+            stopRecording = new Button(() =>
+            {
+                tour.StopRecording();
+                PaseoUiKit.SetHidden(developerPanel, false);
+            }) { text = "Detener grabación" };
+            stopRecording.AddToClassList("paseo-park");
+            stopRecording.style.top = 4;
+            PaseoUiKit.SetHidden(stopRecording, true);
+            safe.Add(stopRecording);
+            developerPanel = new VisualElement { name = "localizacion-offline" };
+            developerPanel.AddToClassList("paseo-section");
+            developerPanel.style.position = Position.Absolute;
+            developerPanel.style.top = 86;
+            developerPanel.style.left = 8;
+            developerPanel.style.right = 8;
+            developerPanel.Add(PaseoUiKit.Text("Localización del campus", "paseo-section__title", true));
+            diagnostic = PaseoUiKit.Text("", "paseo-sheet__hint");
+            developerPanel.Add(diagnostic);
+            var recordingControls = new VisualElement();
+            recordingControls.style.flexDirection = FlexDirection.Row;
+            record = Control("Grabar recorrido", () =>
+            {
+                if (tour.StartRecording()) PaseoUiKit.SetHidden(developerPanel, true);
+            });
+            shareRecording = Control("Compartir último ZIP", tour.ShareWalk);
+            record.style.flexGrow = 1;
+            shareRecording.style.flexGrow = 1;
+            recordingControls.Add(record);
+            recordingControls.Add(shareRecording);
+            developerPanel.Add(recordingControls);
+            walkMessage = PaseoUiKit.Text("", "paseo-sheet__hint");
+            developerPanel.Add(walkMessage);
+            developerPanel.Add(Control("Volver a localizar", () => { tour.ResumeLive(); tour.ResetSearch(); }));
+            calibrate = Control("Calibrar cajas", () =>
+            {
+                if (calibration.Open(visibleBuilding)) PaseoUiKit.SetHidden(developerPanel, true);
+                else calibrationMessage.text = "Localiza el campus en vivo para ajustar una caja.";
+            });
+            developerPanel.Add(calibrate);
+            developerPanel.Add(Control("Exportar calibración", () => calibration.Export(calibrationMessage)));
+            calibrationMessage = PaseoUiKit.Text("", "paseo-sheet__hint");
+            developerPanel.Add(calibrationMessage);
+            replay = Control("Reproducir siguiente pose", tour.ReplayNext);
+            live = Control("Volver a cámara en vivo", tour.ResumeLive);
+            fixture = Control("Procesar foto de prueba", tour.SolveFixture);
+            developerPanel.Add(replay);
+            developerPanel.Add(fixture);
+            developerPanel.Add(live);
+            PaseoUiKit.SetHidden(developerPanel, true);
+            safe.Add(developerPanel);
+            calibration = new CampusCalibrationPanel(tour, cameraView);
+            safe.Add(calibration.Root);
+
+            welcome = new PaseoWelcomeView();
+            welcome.ShowMessage("La cámara localiza las fachadas sin conexión. La ubicación es opcional.");
+            welcome.Started += () =>
+            {
+                tour.Begin();
+                welcome.Hide();
+            };
+            if (tour.HasReplay)
+                welcome.Root.Add(Control("Ver una pose reproducida", () => { welcome.Hide(); tour.ReplayNext(); }));
+            safe.Add(welcome.Root);
+            PaseoUiKit.ApplyFonts(root, regularFont, strongFont);
+        }
+
+        static Button Control(string text, System.Action action)
+        {
+            var control = new Button(action) { text = text };
+            control.AddToClassList("paseo-button");
+            return control;
+        }
+
+        void LateUpdate()
+        {
+            if (cameraView == null) return;
+            var root = GetComponent<UIDocument>().rootVisualElement;
+            if (root.panel == null) return;
+            var reserved = Screen.safeArea;
+            var nw = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(reserved.xMin, Screen.height - reserved.yMax));
+            var se = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(reserved.xMax, Screen.height - reserved.yMin));
+            safe.style.left = nw.x;
+            safe.style.top = nw.y;
+            safe.style.right = root.layout.width - se.x;
+            safe.style.bottom = root.layout.height - se.y;
+
+            var visible = default(PaseoMapContent);
+            Vector2 focus = new(.5f, .5f);
+            float best = .45f * .45f;
+            for (int i = 0; i < items.Length; i++)
+            {
+                var b = tour.Buildings[i];
+                var world = b.transform.position + Vector3.up * b.SizeMeters.y * .5f;
+                Vector2? point = null;
+                if (b.IsDrawn)
+                {
+                    var viewport = tour.Camera.WorldToViewportPoint(world);
+                    if (viewport.z > 0f && viewport.x > .04f && viewport.x < .96f && viewport.y > .20f && viewport.y < .88f)
+                    {
+                        point = RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, world, tour.Camera);
+                        float d = ((Vector2)viewport - focus).sqrMagnitude;
+                        if (d < best) { best = d; visible = b; }
+                    }
+                }
+                items[i] = new PaseoLabelItem(b.BuildingName, point);
+            }
+            visibleBuilding = visible;
+            calibration.Tick();
+            labels.Set(items);
+            cameraView.SetCard(calibration.Active ? PaseoCard.None : visible != null ? PaseoCard.Building(visible.BuildingName, visible.Description) :
+                tour.Aligned ? PaseoCard.None : PaseoCard.Hint(PaseoCard.HintTitle, PaseoCard.HintSubtitle));
+            cameraView.SetStatus(tour.State, tour.State.Contains("Pose confirmada") ? PaseoStatusLevel.Ok :
+                tour.State.Contains("Seguimiento perdido") ? PaseoStatusLevel.Error : PaseoStatusLevel.Waiting);
+            if (Time.unscaledTime >= nextPanelUpdate)
+            {
+                nextPanelUpdate = Time.unscaledTime + .25f;
+                diagnostic.text = tour.Diagnostics;
+                record.SetEnabled(tour.CanRecordWalk && !tour.IsRecording);
+                calibrate.SetEnabled(!tour.IsRecording);
+                PaseoUiKit.SetHidden(shareRecording, !tour.HasRecordedWalk || tour.IsRecording);
+                PaseoUiKit.SetHidden(stopRecording, !tour.IsRecording);
+                stopRecording.text = $"Detener · {tour.RecordedPhotos} fotos";
+                walkMessage.text = tour.WalkMessage;
+                PaseoUiKit.SetHidden(walkMessage, string.IsNullOrEmpty(tour.WalkMessage));
+                PaseoUiKit.SetHidden(replay, !tour.HasReplay || tour.IsRecording);
+                PaseoUiKit.SetHidden(live, !tour.InReplay);
+                PaseoUiKit.SetHidden(fixture, !tour.HasFixture || tour.IsRecording);
+            }
+        }
+
+        void OnDisable()
+        {
+            calibration?.Close();
+            var document = GetComponent<UIDocument>();
+            document.rootVisualElement?.Clear();
+        }
+    }
+}
