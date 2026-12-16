@@ -1,4 +1,6 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using UnityEngine.XR.ARFoundation;
@@ -14,12 +16,15 @@ namespace AncorRA.AR
         readonly VisualElement ring = new() { name = "tren-1950", pickingMode = PickingMode.Ignore };
         readonly PaseoMapContent science, theology;
         readonly Transform campus;
+        readonly Func<PaseoMapContent, bool> isConfirmed;
         PaseoTrainModel model;
 
-        public PaseoTrainEvent(PaseoTour tour, VisualElement parent)
+        public PaseoTrainEvent(IReadOnlyList<PaseoMapContent> contents, VisualElement parent,
+            Func<PaseoMapContent, bool> isConfirmed = null)
         {
-            if (tour.Contents == null) return;
-            foreach (var content in tour.Contents)
+            this.isConfirmed = isConfirmed;
+            if (contents == null) return;
+            foreach (var content in contents)
             {
                 if (content == null || content.ReferenceMapId != 0) continue;
                 if (content.BuildingId == "CienciasBasicas") science = content;
@@ -35,19 +40,17 @@ namespace AncorRA.AR
             parent.Add(ring);
         }
 
-        public void Tick(PaseoTour tour, bool unobstructed)
+        public void Tick(Camera camera, PaseoEpoch epoch, bool unobstructed)
         {
             bool tracking = ARSession.state == ARSessionState.SessionTracking;
-            if (campus == null || science == null || theology == null || !unobstructed || !tracking || !Application.isFocused ||
-                tour.Epoch != PaseoEpoch.Y1950 || !science.IsShown || !theology.IsShown ||
-                science.EpochChanging || theology.EpochChanging || !tour.IsConfirmed(science) ||
-                !tour.IsConfirmed(theology) || ring.panel == null)
+            if (campus == null || science == null || theology == null || camera == null ||
+                !unobstructed || !tracking || !Application.isFocused || epoch != PaseoEpoch.Y1950 ||
+                !science.IsShown || !theology.IsShown || science.EpochChanging || theology.EpochChanging ||
+                ring.panel == null || (isConfirmed != null && (!isConfirmed(science) || !isConfirmed(theology))))
             {
                 Reset();
                 return;
             }
-            var camera = Camera.main;
-            if (camera == null) { Reset(); return; }
             var viewer = campus.InverseTransformPoint(camera.transform.position);
             bool inZone = PaseoTrainPass.InZone(viewer.x, viewer.z);
             if (PaseoTrainPath.Clearance(viewer.x, viewer.z) < 1.5f) { Reset(); return; }
@@ -105,7 +108,12 @@ namespace AncorRA.AR
             model?.Hide();
         }
 
-        public void Dispose() => model?.Dispose();
+        public void Dispose()
+        {
+            ring.RemoveFromHierarchy();
+            model?.Dispose();
+            model = null;
+        }
     }
 }
 #endif

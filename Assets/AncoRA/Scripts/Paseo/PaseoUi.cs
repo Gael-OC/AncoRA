@@ -112,7 +112,7 @@ namespace AncorRA.AR
             root.Add(labels.Root);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (teamTools && !CaptureMode && tour != null)
-                train = new PaseoTrainEvent(tour, root);
+                train = new PaseoTrainEvent(tour.Contents, root, tour.IsConfirmed);
 #endif
             safe = new VisualElement { name = "area-segura", pickingMode = PickingMode.Ignore };
             safe.AddToClassList("paseo-safe");
@@ -349,7 +349,7 @@ namespace AncorRA.AR
             if (root != null && !CaptureMode)
                 RefreshLabels();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            train?.Tick(tour, !welcome.Visible && sheet?.IsOpen != true);
+            train?.Tick(Camera.main, tour.Epoch, !welcome.Visible && sheet?.IsOpen != true);
 #endif
         }
 
