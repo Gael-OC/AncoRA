@@ -6,8 +6,9 @@ El nuevo modo de 60 s a 2 imágenes/s se compila con `AncorRA.Editor.PaseoSetup.
 
 Implementación inicial para comparar SIFT, SIFT+LightGlue, ALIKED+LightGlue y XFeat+LighterGlue con datos propios.
 Incluye importación de registros, comparación 2D, construcción de mapas desde cámaras registradas, localización
-PnP/RANSAC y refinamiento multicuadro con poses ópticas normalizadas. La aplicación Android conserva su localizador
-actual; **este banco todavía no lo sustituye por un motor Android**.
+PnP/RANSAC y refinamiento multicuadro con poses ópticas normalizadas. La prueba de campus del 14 de diciembre
+usa este banco junto con el motor Android propio XFeat/OpenCV en un APK independiente. El paseo histórico
+conserva su entrada anterior.
 
 ## Instalar y preparar una sola vez
 
@@ -355,3 +356,7 @@ sin añadirlos a mapa/consultas o transferir calibración. Propuestas multivista
 Salida `salida/20261106-ensayo-78/`, herramientas `experimentos/ensayo_78_20261106.py`
 y `analizar_78_20261106.py`. El informe enlazado contiene los comandos completos para una salida nueva,
 condiciones, cámaras ausentes, tracks, auditorías, avisos y límites. **20 pruebas Python aprobadas de nuevo.**
+
+## Campus offline en Android
+
+El [exportador COLMAP métrico y la prueba Android](../../Docs/CampusOffline-Android.md) usan XFeat ONNX, paquetes de los cuatro sectores y la escena del paseo con AR Foundation. La prueba se compila en un proyecto aislado e incluye reproducción de poses calculadas en el banco.

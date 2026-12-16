@@ -1,0 +1,80 @@
+MAPA DEL CAMPUS - AncoRA (reconstrucción 3D con GPU, ~2 950 fotos)
+==================================================================
+
+Qué es
+------
+El script grande de reconstrucción 3D del campus (UCN). Toma unas 2 950 fotos de 12 MP (cuatro cámaras:
+dos teléfonos, un teléfono de primeros planos y un dron, en dos vuelos) y reconstruye el campus con varios
+métodos (SIFT, ALIKED y DISK con LightGlue, mapeo global e incremental, RoMa y una nube densa). Después
+mide cada resultado contra unas marcas (hojas con códigos ArUco) puestas a distancias conocidas, elige la
+mejor reconstrucción y la deja en metros. Todo el cálculo importante va en la GPU; no hay respaldo en CPU.
+
+Si usted ya corrió la "prueba del servidor": es el mismo formato (un zip, un comando, un zip de vuelta),
+pero más grande y más largo.
+
+Requisitos
+----------
+- Linux x86-64 con GPU NVIDIA y su driver (que "nvidia-smi" funcione; driver 575 o más nuevo recomendado).
+- LA GPU DEBE ESTAR LIBRE: al menos 30 GB de memoria libre y sin otros procesos que la usen durante la
+  corrida (se pensó para una RTX 6000 Ada de 48 GB completa). El script lo revisa al inicio y, si no
+  está libre, se detiene en segundos diciendo qué procesos la usan (no detiene nada por su cuenta).
+- Unos 150 GB libres en el disco de la carpeta del paquete (fotos, entorno, bases de datos y la nube densa).
+- Internet la primera vez: unos 8-10 GB (el entorno, ~5 GB, desde conda.anaconda.org y github.com, y los
+  pesos de los modelos, ~2 GB, desde github.com, raw.githubusercontent.com, dl.fbaipublicfiles.com y
+  huggingface.co; cada archivo se verifica con su suma SHA-256). Los paquetes de Python extra, si hubiera,
+  vienen de pypi.org con hashes fijos.
+- bash, curl o wget, y si es posible python3 y zip (el script trae los suyos dentro del entorno).
+- NO necesita sudo, Docker ni instalar nada en el sistema.
+
+Qué hace y qué no hace en el servidor
+-------------------------------------
+- Instala micromamba (un solo ejecutable) y el entorno SOLO dentro de la carpeta del paquete (entorno/).
+- No usa sudo, no modifica el sistema, no toca .bashrc ni la configuración del usuario, no abre puertos, no
+  deja procesos corriendo cuando termina.
+- No envía datos a ninguna parte: internet solo se usa para las descargas iniciales.
+- Las fotos solo se leen. Los resultados quedan en <nombre>/resultados.
+- Para borrar todo: eliminar la carpeta del paquete.
+
+Cómo correrlo
+-------------
+    unzip ancora-mapa-campus-*.zip
+    cd ancora-mapa-campus-*
+    nohup bash correr.sh > consola.txt 2>&1 &
+    tail -f consola.txt          (Ctrl+C solo deja de mirar; el trabajo sigue)
+
+(O con tmux: "tmux new -s ancora", "bash correr.sh", separarse con Ctrl+B y luego D.)
+Para verificar que todo está bien ANTES de dejarlo toda la noche, mire los primeros 10-30 minutos de
+consola.txt: debe pasar "preflight", "entorno" (la descarga es lo más largo), "entorno-prueba" y empezar
+"sift-extraer". Si algo falta (GPU ocupada, disco, internet) se detiene en minutos con un mensaje claro.
+
+Cuánto puede tardar
+-------------------
+Estimación SIN medir (nunca lo corrimos en una GPU de este tipo): de unas 12 horas a un par de días,
+según la GPU y el estado del disco. Lo más largo suele ser el emparejado exhaustivo de SIFT, los
+mapeadores incrementales y la nube densa. El tiempo real de cada paso queda en resultados/tiempos.tsv.
+Si necesita acotarlo: "ANCORA_HORAS_MAX=24 bash correr.sh" omite las etapas opcionales (mapeo
+incremental, RoMa, nube densa) cuando ya se gastaron esas horas; lo demás sigue.
+
+Cómo retomar
+------------
+Si se corta (SSH, luz, reinicio) basta con lanzar EXACTAMENTE el mismo comando otra vez: retoma desde el
+último paso terminado y salta los que ya están hechos (dice "ya estaba hecho"). Las revisiones del inicio
+(GPU, disco, catálogo) se repiten siempre. Si falló un paso, al relanzar lo intenta de nuevo.
+Si la GPU deja de estar libre a mitad de camino, el script se detiene con el motivo; libérela y relance.
+
+Qué devolvernos
+---------------
+Los archivos .zip que quedan en <nombre>/resultados (el script imprime sus rutas al final, junto con
+"TODO BIEN" o "CON PROBLEMAS"):
+  - resultados-<nombre>-<fecha>-<equipo>.zip   el final (siempre se genera, aunque algo haya fallado).
+  - parcial-A-..., parcial-B-..., parcial-C-... livianos (informes y métricas; sin bases de datos ni
+    rasgos). Se generan al terminar SIFT (A), ALIKED (B) y DISK (C). Si quiere mandarnos algo antes de que
+    termine todo, mande los parciales: nos sirven para ir revisando.
+Envíelos aunque diga "CON PROBLEMAS": traen el registro para saber qué pasó. No hace falta enviar las fotos
+ni las bases de datos (no van en los zips). El zip final puede pesar varios GB (incluye la nube densa).
+
+Si algo falla
+-------------
+El script muestra los errores al final y los deja en ERRORES.txt (dentro del zip). Si una corrida falla,
+las demás siguen. Lo más probable es que la GPU no esté libre o falte espacio en disco: arréglelo y lance
+el MISMO comando otra vez (no hace falta borrar nada ni volver a descargar el entorno).
