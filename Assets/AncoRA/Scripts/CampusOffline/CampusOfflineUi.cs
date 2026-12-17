@@ -11,11 +11,15 @@ namespace AncorRA.AR
         [SerializeField] Font regularFont, strongFont;
         PaseoCameraView cameraView;
         PaseoWelcomeView welcome;
+        PaseoBuildingInfoView infoView;
         PaseoLabelsView labels;
         PaseoLabelItem[] items;
         VisualElement safe, developerPanel;
         Label diagnostic, calibrationMessage, walkMessage;
         CampusCalibrationPanel calibration;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        PaseoTrainEvent train;
+#endif
         PaseoMapContent visibleBuilding;
         Button replay, live, fixture, calibrate, record, stopRecording, shareRecording;
         bool park = true;
@@ -43,6 +47,10 @@ namespace AncorRA.AR
             root.Add(safe);
             cameraView = new PaseoCameraView();
             safe.Add(cameraView.Root);
+            infoView = new PaseoBuildingInfoView();
+            infoView.CloseRequested += infoView.Hide;
+            cameraView.InfoRequested += OpenInfo;
+            safe.Add(infoView.Root);
             cameraView.HelpRequested += () => { if (!calibration.Active) welcome.Show(); };
             cameraView.ParkToggled += () =>
             {
@@ -129,6 +137,9 @@ namespace AncorRA.AR
             if (tour.HasReplay)
                 welcome.Root.Add(Control("Ver una pose reproducida", () => { welcome.Hide(); tour.ReplayNext(); }));
             safe.Add(welcome.Root);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            train = new PaseoTrainEvent(tour.Buildings, root);
+#endif
             PaseoUiKit.ApplyFonts(root, regularFont, strongFont);
         }
 
@@ -137,6 +148,15 @@ namespace AncorRA.AR
             var control = new Button(action) { text = text };
             control.AddToClassList("paseo-button");
             return control;
+        }
+
+        void OpenInfo()
+        {
+            var building = visibleBuilding;
+            if (building == null || !building.HasInfo || welcome.Visible || calibration.Active ||
+                !PaseoUiKit.IsHidden(developerPanel))
+                return;
+            infoView.Show(building.BuildingName, building.BuiltYear, building.Description, building.Photo);
         }
 
         void LateUpdate()
@@ -172,10 +192,16 @@ namespace AncorRA.AR
                 }
                 items[i] = new PaseoLabelItem(b.BuildingName, point);
             }
-            visibleBuilding = visible;
             calibration.Tick();
+            bool unobstructed = !welcome.Visible && !calibration.Active && PaseoUiKit.IsHidden(developerPanel);
+            if (infoView.IsOpen && (visible != visibleBuilding || !unobstructed))
+                infoView.Hide();
+            visibleBuilding = visible;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            train?.Tick(tour.Camera, tour.Epoch, tour.HasLiveAnchor && unobstructed && !infoView.IsOpen);
+#endif
             labels.Set(items);
-            cameraView.SetCard(calibration.Active ? PaseoCard.None : visible != null ? PaseoCard.Building(visible.BuildingName, visible.Description) :
+            cameraView.SetCard(calibration.Active ? PaseoCard.None : visible != null ? PaseoCard.Building(visible.BuildingName, hasInfo: visible.HasInfo) :
                 tour.Aligned ? PaseoCard.None : PaseoCard.Hint(PaseoCard.HintTitle, PaseoCard.HintSubtitle));
             cameraView.SetStatus(tour.State, tour.State.Contains("Pose confirmada") ? PaseoStatusLevel.Ok :
                 tour.State.Contains("Seguimiento perdido") ? PaseoStatusLevel.Error : PaseoStatusLevel.Waiting);
@@ -196,8 +222,19 @@ namespace AncorRA.AR
             }
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        void OnApplicationPause(bool paused)
+        {
+            if (paused) train?.Reset();
+        }
+#endif
+
         void OnDisable()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            train?.Dispose();
+            train = null;
+#endif
             calibration?.Close();
             var document = GetComponent<UIDocument>();
             document.rootVisualElement?.Clear();

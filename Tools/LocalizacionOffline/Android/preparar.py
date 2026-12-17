@@ -12,12 +12,14 @@ ROOT = HERE.parents[2]
 ASSET = ROOT / "Assets"
 PASEO = Path("AncoRA/Scripts/Paseo")
 COMMON = (
-    "PaseoActivityLine", "PaseoBlockMotion", "PaseoBoxStore", "PaseoCard", "PaseoConfig",
+    "PaseoActivityLine", "PaseoBlockMotion", "PaseoBoxStore", "PaseoCard", "PaseoConfig", "PaseoDebug",
     "PaseoEpoch", "PaseoEpochFilter", "PaseoMapContent", "PaseoOcclusion", "PaseoPark",
     "PaseoParkLayout", "PaseoParkLine", "PaseoParkPath", "PaseoParkSchedule",
-    "PaseoStableHash", "PaseoStatusText", "Ui/PaseoCameraView", "Ui/PaseoLabelsView",
-    "Ui/PaseoUiKit", "Ui/PaseoWelcomeView",
+    "PaseoStableHash", "PaseoStatusText", "PaseoSteamMesh", "PaseoTrainEvent", "PaseoTrainModel",
+    "PaseoTrainPass", "PaseoTrainSound", "Ui/PaseoBuildingInfoView", "Ui/PaseoCameraView", "Ui/PaseoLabelsView",
+    "Ui/PaseoLogo", "Ui/PaseoLogoShape", "Ui/PaseoUiKit", "Ui/PaseoWelcomeView",
 )
+TRAIN_SHADERS = ("PaseoSteamMetal.shader", "PaseoTrainSmoke.shader")
 SECTORS = {"CienciasBasicas", "EIC", "Teologia", "X1"}
 DROP_COMPONENTS = {"PaseoSessionLog", "PaseoTour", "PaseoPoseProcessor", "PaseoUi"}
 XR_SPACE = "7e870a96aef1a4fb0b543d281fcb163e"
@@ -121,6 +123,7 @@ def stage(args):
                         ignore=shutil.ignore_patterns("*.bytes", "*.bytes.meta", "*.ply", "*.ply.meta",
                                                      "OpenXR*", "_FuentesModelos*"))
     for path in [Path("AncoRA/Scripts/EdificioFacadeFrame.cs"), Path("DefaultVolumeProfile.asset"),
+                 *(Path("AncoRA/Resources") / shader for shader in TRAIN_SHADERS),
                  *(PASEO / (script + ".cs") for script in COMMON)]:
         (assets / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ASSET / path, assets / path)

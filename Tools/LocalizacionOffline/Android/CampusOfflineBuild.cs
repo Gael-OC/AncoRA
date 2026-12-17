@@ -78,7 +78,10 @@ namespace AncorRA.Editor
             ApplyBoxAdjustments(buildings);
             Directory.CreateDirectory(ModelPath);
             foreach (var b in buildings)
+            {
                 StoreModels(b);
+                ConfigureBuilding(b, $"Assets/AncoRA/Paseo/{b.BuildingId}");
+            }
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
             AssetDatabase.SaveAssets();
@@ -143,6 +146,15 @@ namespace AncorRA.Editor
         static T GetOrAdd<T>(GameObject owner) where T : Component =>
             owner.TryGetComponent<T>(out var value) ? value : owner.AddComponent<T>();
 
+        internal static void ConfigureBuilding(PaseoMapContent building, string folder)
+        {
+            var config = PaseoConfig.Parse(File.ReadAllText($"{folder}/{PaseoConfig.FileName}"));
+            var photo = string.IsNullOrWhiteSpace(config.foto) ? null :
+                AssetDatabase.LoadAssetAtPath<Texture2D>($"{folder}/{config.foto}");
+            building.Configure(Array.Empty<int>(), 0, building.BuildingId, building.BuildingName, config.descripcion, building.Box);
+            building.SetInfo(config.construido, photo);
+        }
+
         static void StoreModels(PaseoMapContent b)
         {
             var models = new[] { b.OwnEpochModel(PaseoEpoch.Y1950), b.OwnEpochModel(PaseoEpoch.Y1980), b.BuildingModel };
@@ -166,7 +178,6 @@ namespace AncorRA.Editor
             b.SetEpochModel(PaseoEpoch.Y1950, null);
             b.SetEpochModel(PaseoEpoch.Y1980, null);
             b.SetBuildingModel(null, b.ModelStyle);
-            b.Configure(Array.Empty<int>(), 0, b.BuildingId, b.BuildingName, b.Description, b.Box);
             foreach (var model in models.Where(m => m != null).Distinct()) Object.DestroyImmediate(model.gameObject);
         }
 
@@ -177,8 +188,8 @@ namespace AncorRA.Editor
             if (string.IsNullOrEmpty(apk)) throw new InvalidOperationException("Falta ANCORA_OFFLINE_APK.");
             PlayerSettings.productName = "AncoRA Campus Offline";
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "cl.ancora.campusoffline");
-            PlayerSettings.bundleVersion = "0.6.1";
-            PlayerSettings.Android.bundleVersionCode = 8;
+            PlayerSettings.bundleVersion = "0.6.3";
+            PlayerSettings.Android.bundleVersionCode = 10;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
