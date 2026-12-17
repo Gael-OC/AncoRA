@@ -121,6 +121,19 @@ namespace AncorRA.AR
 
         void HandleKeys(Camera cam)
         {
+            if (Input.GetKeyDown(KeyCode.T) && tour.Begun && !PaseoUi.CaptureMode)
+            {
+                var camera = GameObject.Find(SimulationCameraName);
+                var science = tour.Contents.FirstOrDefault(c => c.BuildingId == "CienciasBasicas" && c.ReferenceMapId == 0);
+                if (camera != null && science != null)
+                {
+                    var campus = science.transform.parent;
+                    var eye = campus.TransformPoint(PaseoTrainEvent.View);
+                    var target = campus.TransformPoint(PaseoTrainEvent.Target);
+                    camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
+                    if (ui != null) ui.SelectTrainEpochForSimulation();
+                }
+            }
             bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl) ||
                         Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
