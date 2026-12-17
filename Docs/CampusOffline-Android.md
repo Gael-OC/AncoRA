@@ -97,7 +97,7 @@ Desde la versión 0.5.1, las cajas offline respetan el búfer de profundidad y l
 
 La versión 0.6.1 usa bordes amarillos finos sin relleno para las cajas de diagnóstico. EIC se dibuja como dos alas y se muestra en vivo mientras EIC sea la última fachada confirmada y la cámara esté a 22 m o menos del contorno de un ala. X1 ajusta el límite delantero y la base, Teología el ancho y el plano de fachada y Ciencias Básicas el giro y la profundidad. Los ajustes salen de la nube métrica SIFT y se contrastaron con proyecciones en fotos registradas. La colocación física se comprueba en terreno.
 
-La versión 0.6.2 de prueba añade el [tren de 1950](Tren1950.md) sobre el anclaje de Campus Offline. Tras localizar el campus en vivo, selecciona 1950 y apunta al círculo desde la zona de observación durante cinco segundos. Durante la reproducción de poses, la calibración y la pausa de la cámara, el tren queda desactivado.
+La versión 0.6.2 de prueba añade el [tren de 1950](Tren1950.md) sobre el anclaje de Campus Offline. Tras localizar el campus en vivo, selecciona 1950 y apunta durante dos segundos al círculo entre Ciencias Básicas y Teología desde la zona de observación. Durante la reproducción de poses, la calibración y la pausa de la cámara, el tren queda desactivado.
 
 La versión 0.6.3 incorpora la [ficha del edificio](DISENO-INTERFAZ.md#ficha-del-edificio) del Paseo. El botón «Conocer el edificio» aparece si el `edificio.json` tiene una descripción. La foto y el año se muestran cuando están disponibles.
 

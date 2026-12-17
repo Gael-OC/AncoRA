@@ -15,6 +15,7 @@ COMMON = (
     "PaseoActivityLine", "PaseoBlockMotion", "PaseoBoxStore", "PaseoCard", "PaseoConfig", "PaseoDebug",
     "PaseoEpoch", "PaseoEpochFilter", "PaseoMapContent", "PaseoOcclusion", "PaseoPark",
     "PaseoParkLayout", "PaseoParkLine", "PaseoParkPath", "PaseoParkSchedule",
+    "PaseoPeriodMesh", "PaseoPeriodBuilding", "PaseoPeriodRenderer", "PaseoStreetTrack",
     "PaseoStableHash", "PaseoStatusText", "PaseoSteamMesh", "PaseoTrainEvent", "PaseoTrainModel",
     "PaseoTrainPass", "PaseoTrainSound", "Ui/PaseoBuildingInfoView", "Ui/PaseoCameraView", "Ui/PaseoLabelsView",
     "Ui/PaseoLogo", "Ui/PaseoLogoShape", "Ui/PaseoUiKit", "Ui/PaseoWelcomeView",

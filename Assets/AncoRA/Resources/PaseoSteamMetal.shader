@@ -1,5 +1,11 @@
 Shader "AncoRA/Paseo/Ferrocarril"
 {
+    Properties
+    {
+        _Meters ("Scale and finish", Vector) = (1,1,1,0)
+        _Reveal ("Reveal", Range(0,1)) = 1
+        _RevealRange ("Reveal range", Vector) = (-0.5,0.5,0,0)
+    }
     SubShader
     {
         Tags { "RenderType"="Opaque" "Queue"="Transparent+10" "RenderPipeline"="UniversalPipeline" }
@@ -13,7 +19,13 @@ Shader "AncoRA/Paseo/Ferrocarril"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
-            #include "../Paseo/_Materiales/PaseoOcclusion.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _Cars[3];
+                float4 _Meters;
+                float4 _RevealRange;
+                float _Reveal;
+            CBUFFER_END
 
             struct Input { float3 position : POSITION; float3 normal : NORMAL; half4 color : COLOR; };
             struct Varyings
@@ -22,8 +34,8 @@ Shader "AncoRA/Paseo/Ferrocarril"
                 float3 localPos : TEXCOORD0;
                 half3 normal : TEXCOORD1;
                 float3 view : TEXCOORD2;
-                float4 screen : TEXCOORD3;
-                half3 paint : COLOR;
+                half4 paint : COLOR;
+                float wallU : TEXCOORD4;
             };
             Varyings Vert(Input v)
             {
@@ -33,8 +45,8 @@ Shader "AncoRA/Paseo/Ferrocarril"
                 o.localPos = v.position;
                 o.normal = TransformObjectToWorldNormal(v.normal);
                 o.view = GetWorldSpaceViewDir(world);
-                o.screen = ComputeScreenPos(o.position);
-                o.paint = v.color.rgb;
+                o.paint = v.color;
+                o.wallU = abs(v.normal.x) > abs(v.normal.z) ? v.position.z : v.position.x;
                 return o;
             }
             // Object-space patina follows each car and wheel, even if the AR origin changes.
@@ -52,22 +64,89 @@ Shader "AncoRA/Paseo/Ferrocarril"
                     lerp(lerp(Grain(q), Grain(q+x), f.x), lerp(Grain(q+y), Grain(q+x+y), f.x), f.y),
                     lerp(lerp(Grain(q+z), Grain(q+x+z), f.x), lerp(Grain(q+y+z), Grain(q+x+y+z), f.x), f.y), f.z);
             }
+            // Project the three moving footprints onto the road in campus space, without a shadow map.
+            float Contact(float2 p, float4 car, float halfLength)
+            {
+                float2 d = p - car.xy;
+                float2 q = abs(float2(dot(d, car.zw), dot(d, float2(car.w, -car.z))));
+                return 1 - smoothstep(0, 0.58, length(max(q - float2(halfLength, 0.79), 0)));
+            }
+
             half4 Frag(Varyings i) : SV_Target
             {
-                PaseoClipForeground(i.screen, i.screen.w);
                 half3 n = normalize(i.normal), v = normalize(i.view);
                 half3 light = normalize(half3(-0.46, 0.84, 0.37));
+                float3 p = i.localPos * _Meters.xyz;
+                if (_Meters.w > 0.5)
+                {
+                    float edge = 0;
+                    if (_Reveal < 0.999)
+                    {
+                        float cut = lerp(_RevealRange.x, _RevealRange.y, _Reveal)
+                            + (Grain(floor(p * 2)) - 0.5) * 0.05;
+                        clip(cut - i.localPos.y);
+                        edge = 1 - saturate((cut - i.localPos.y) / 0.04);
+                    }
+                    // Matte limewash and dusty paving. Filter fine detail at viewing distance.
+                    float footprint = max(length(ddx(p)), length(ddy(p)));
+                    float stains = Mottle(p * float3(2.4, 0.73, 2.4));
+                    float grit = (Mottle(p * 24) - 0.5) * saturate(1 - footprint * 17);
+                    half3 color = i.paint.rgb * (0.79 + 0.33 * dot(n, light)) * (0.91 + 0.18 * stains + 0.21 * grit);
+                    if (_Meters.w < 1.5)
+                    {
+                        float damp = 1 - smoothstep(0.04, 0.79, p.y + 0.5 * _Meters.y);
+                        color *= 1 - damp * (0.35 - 0.3 * stains);
+                        // Blue-grey window panes reflect the sky above the observer.
+                        if (i.paint.a > 0.5)
+                        {
+                            float sky = smoothstep(-0.12, 0.32, reflect(-v, n).y);
+                            color = lerp(color * 0.69, half3(0.59,0.71,0.76), sky * 0.58);
+                        }
+                    }
+                    else if (n.y > 0.95)
+                    {
+                        if (i.paint.b > 0.75)
+                            color += half3(0.18,0.19,0.2) * pow(1 - saturate(dot(v,n)), 3.0);
+                        float shadow = max(Contact(p.xz, _Cars[2], 2.81),
+                            max(Contact(p.xz, _Cars[0], 2.09), Contact(p.xz, _Cars[1], 2.09)));
+                        color *= 1 - shadow * 0.61;
+                    }
+                    else if (abs(n.y) < 0.1)
+                    {
+                        // Offset ashlar courses in the retaining wall on the lower approach.
+                        float2 stone = float2(i.wallU / 0.59, p.y / 0.245);
+                        stone.x += 0.5 * floor(stone.y);
+                        float2 seam = abs(frac(stone) - 0.5);
+                        color *= (0.88 + 0.2 * Grain(float3(floor(stone), 0)))
+                            * (1 - 0.24 * smoothstep(0.46, 0.49, max(seam.x, seam.y)));
+                    }
+                    color = lerp(color, half3(1,0.91,0.69), edge);
+                    #ifndef UNITY_COLORSPACE_GAMMA
+                        color = SRGBToLinear(max(color, 0.0));
+                    #endif
+                    return half4(color, 1);
+                }
                 float coarse = Mottle(i.localPos * float3(14, 5, 13));
                 float dust = Mottle(i.localPos * 79);
-                float grain = Grain(floor(i.localPos * 510));
+                float grain = lerp(0.5, Grain(floor(p * 265)), saturate(1 - 110 * length(fwidth(p))));
                 float oxide = smoothstep(0.56, 0.91, coarse * 0.62 + dust * 0.25 + grain * 0.13);
-                half3 c = i.paint * (0.72 + 0.43 * dot(n, light));
+                half3 c = i.paint.rgb * (0.72 + 0.43 * dot(n, light));
                 c *= 0.63 + 0.42 * coarse + 0.31 * dust + 0.23 * (grain - 0.5);
                 c += half3(0.126, 0.06, 0.017) * oxide;
                 half sky = pow(saturate(reflect(-v,n).y), 4.0);
                 half spec = pow(saturate(dot(n, normalize(v + light))), 26.0);
                 c += half3(0.85,0.91,1.0) * (sky * 0.127 + spec * 0.36) * (0.35 + 0.65 * dust);
-                if (i.paint.r > 0.99) c = half3(1.38, 1.2, 0.85);
+                // Fresnel reflection on the cab and carriage glazing, with softer patina on glass.
+                if (i.paint.a > 0.5)
+                {
+                    float horizon = smoothstep(-0.11, 0.26, reflect(-v, n).y);
+                    float fresnel = pow(1 - saturate(dot(n, v)), 4);
+                    c = lerp(i.paint.rgb * 0.47, half3(0.64,0.75,0.81), 0.1 + 0.35 * horizon + 0.42 * fresnel);
+                }
+                else if (i.paint.r > 0.99)
+                    c = lerp(half3(0.88, 0.69, 0.42), half3(1.38, 1.2, 0.85), saturate(dot(n, v)));
+                else if (i.paint.r > i.paint.b * 1.95 && i.localPos.y > 0.7)
+                    c *= 0.86 + 0.28 * Mottle(p * float3(24, 1.5, 84));
                 #ifndef UNITY_COLORSPACE_GAMMA
                     c = SRGBToLinear(max(c, 0.0));
                 #endif
