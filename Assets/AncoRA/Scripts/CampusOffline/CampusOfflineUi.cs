@@ -11,6 +11,7 @@ namespace AncorRA.AR
         [SerializeField] Font regularFont, strongFont;
         PaseoCameraView cameraView;
         PaseoWelcomeView welcome;
+        PaseoBuildingInfoView infoView;
         PaseoLabelsView labels;
         PaseoLabelItem[] items;
         VisualElement safe, developerPanel;
@@ -46,6 +47,10 @@ namespace AncorRA.AR
             root.Add(safe);
             cameraView = new PaseoCameraView();
             safe.Add(cameraView.Root);
+            infoView = new PaseoBuildingInfoView();
+            infoView.CloseRequested += infoView.Hide;
+            cameraView.InfoRequested += OpenInfo;
+            safe.Add(infoView.Root);
             cameraView.HelpRequested += () => { if (!calibration.Active) welcome.Show(); };
             cameraView.ParkToggled += () =>
             {
@@ -145,15 +150,20 @@ namespace AncorRA.AR
             return control;
         }
 
+        void OpenInfo()
+        {
+            var building = visibleBuilding;
+            if (building == null || !building.HasInfo || welcome.Visible || calibration.Active ||
+                !PaseoUiKit.IsHidden(developerPanel))
+                return;
+            infoView.Show(building.BuildingName, building.BuiltYear, building.Description, building.Photo);
+        }
+
         void LateUpdate()
         {
             if (cameraView == null) return;
             var root = GetComponent<UIDocument>().rootVisualElement;
             if (root.panel == null) return;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            train?.Tick(tour.Camera, tour.Epoch, tour.HasLiveAnchor && !welcome.Visible &&
-                !calibration.Active && PaseoUiKit.IsHidden(developerPanel));
-#endif
             var reserved = Screen.safeArea;
             var nw = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(reserved.xMin, Screen.height - reserved.yMax));
             var se = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(reserved.xMax, Screen.height - reserved.yMin));
@@ -182,10 +192,16 @@ namespace AncorRA.AR
                 }
                 items[i] = new PaseoLabelItem(b.BuildingName, point);
             }
-            visibleBuilding = visible;
             calibration.Tick();
+            bool unobstructed = !welcome.Visible && !calibration.Active && PaseoUiKit.IsHidden(developerPanel);
+            if (infoView.IsOpen && (visible != visibleBuilding || !unobstructed))
+                infoView.Hide();
+            visibleBuilding = visible;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            train?.Tick(tour.Camera, tour.Epoch, tour.HasLiveAnchor && unobstructed && !infoView.IsOpen);
+#endif
             labels.Set(items);
-            cameraView.SetCard(calibration.Active ? PaseoCard.None : visible != null ? PaseoCard.Building(visible.BuildingName, visible.Description) :
+            cameraView.SetCard(calibration.Active ? PaseoCard.None : visible != null ? PaseoCard.Building(visible.BuildingName, hasInfo: visible.HasInfo) :
                 tour.Aligned ? PaseoCard.None : PaseoCard.Hint(PaseoCard.HintTitle, PaseoCard.HintSubtitle));
             cameraView.SetStatus(tour.State, tour.State.Contains("Pose confirmada") ? PaseoStatusLevel.Ok :
                 tour.State.Contains("Seguimiento perdido") ? PaseoStatusLevel.Error : PaseoStatusLevel.Waiting);
