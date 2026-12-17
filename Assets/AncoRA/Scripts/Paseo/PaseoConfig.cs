@@ -22,6 +22,8 @@ namespace AncorRA.AR
         public bool solido;
         // Optional low-poly replacement, baked by Prepare. Blank keeps the diagnostic box.
         public string modelo;
+        // Coverage beyond each side and above the measured box, in metres.
+        public float margenModelo = 0.4f;
         // True: the building keeps locating (its maps still count) but its box and card are not drawn.
         public bool oculta;
         // False: the localization does not search this building's maps (its box is still placed through the campus frame by
@@ -222,6 +224,8 @@ namespace AncorRA.AR
                 result.Errors.Add($"{where}: falta «nombre».");
             if (config.tamano == null || config.tamano.Length != 3 || config.tamano.Any(v => !IsFinite(v) || v < 0.1f))
                 result.Errors.Add($"{where}: «tamano» debe tener tres medidas (ancho, alto, fondo) de al menos 0,1 m.");
+            if (!IsFinite(config.margenModelo) || config.margenModelo < 0f)
+                result.Errors.Add($"{where}: «margenModelo» debe ser un número no negativo en metros.");
             if (!string.IsNullOrWhiteSpace(config.modelo) && Array.IndexOf(BuildingModels, config.modelo) < 0)
                 result.Errors.Add($"{where}: «modelo» desconocido (válidos: {string.Join(", ", BuildingModels)}).");
             if (string.IsNullOrWhiteSpace(config.descripcion))

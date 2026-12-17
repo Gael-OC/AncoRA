@@ -469,6 +469,7 @@ namespace AncorRA.Editor
             // No reference map in campus mode (0): the box pose is in the campus frame, not in the frame of any map.
             content.Configure(building.mapas.Select(m => m.id).ToArray(), campus ? 0 : PaseoBuildingFrame.ReferenceMapId(building), buildingId,
                 building.nombre, building.descripcion, box);
+            content.SetModelMargin(building.margenModelo);
             content.SetInfo(building.construido, LoadPhoto(paths, buildingId, building));
             content.SetBoxHidden(building.oculta);
             content.SetSearchable(building.buscar);
@@ -643,6 +644,8 @@ namespace AncorRA.Editor
         static void ValidateModel(string label, PaseoMapContent content, PaseoBuildingConfig config, List<string> errors)
         {
             var model = content.BuildingModel;
+            if (Mathf.Abs(content.ModelMargin - config.margenModelo) > 1e-4f)
+                errors.Add($"{label}: el margen del modelo no coincide con edificio.json. Correr Prepare.");
             if (string.IsNullOrWhiteSpace(config.modelo))
             {
                 if (model != null || EpochsWithOwnModel.Any(e => content.OwnEpochModel(e) != null))
@@ -650,7 +653,7 @@ namespace AncorRA.Editor
                 return;
             }
             if (model == null || content.ModelStyle != config.modelo || model.parent != content.transform ||
-                Vector3.Distance(model.localScale, PaseoMapContent.ModelScale(content.SizeMeters)) > 1e-3f || model.localPosition.sqrMagnitude > 1e-6f ||
+                Vector3.Distance(model.localScale, PaseoMapContent.ModelScale(content.SizeMeters, content.ModelMargin)) > 1e-3f || Vector3.Distance(model.localPosition, PaseoMapContent.ModelPosition(content.ModelMargin)) > 1e-3f ||
                 Quaternion.Angle(model.localRotation, Quaternion.identity) > 0.01f)
             {
                 errors.Add($"{label}: falta el modelo «{config.modelo}» o no coincide con la caja. Correr Prepare.");
@@ -668,8 +671,8 @@ namespace AncorRA.Editor
                 var own = content.OwnEpochModel(epoch);
                 var ownFilter = own != null ? own.GetComponent<MeshFilter>() : null;
                 var ownRenderer = own != null ? own.GetComponent<MeshRenderer>() : null;
-                if (own == null || own.parent != content.transform || Vector3.Distance(own.localScale, PaseoMapContent.ModelScale(content.SizeMeters)) > 1e-3f ||
-                    own.localPosition.sqrMagnitude > 1e-6f || Quaternion.Angle(own.localRotation, Quaternion.identity) > 0.01f ||
+                if (own == null || own.parent != content.transform || Vector3.Distance(own.localScale, PaseoMapContent.ModelScale(content.SizeMeters, content.ModelMargin)) > 1e-3f ||
+                    Vector3.Distance(own.localPosition, PaseoMapContent.ModelPosition(content.ModelMargin)) > 1e-3f || Quaternion.Angle(own.localRotation, Quaternion.identity) > 0.01f ||
                     ownFilter == null || ownFilter.sharedMesh == null || !AssetDatabase.Contains(ownFilter.sharedMesh) ||
                     ownFilter.sharedMesh == filter.sharedMesh ||
                     ownRenderer == null || ownRenderer.sharedMaterials.Length != ownFilter.sharedMesh.subMeshCount ||

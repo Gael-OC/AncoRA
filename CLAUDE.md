@@ -198,6 +198,10 @@ caras de cada edificio cubre cada mapa.
 
 `BuildAndroid` compila siempre en modo desarrollo (logs y hoja del equipo activos). Todavía no hay build de release.
 
+### Margen de los modelos
+
+Cada `edificio.json` puede definir `"margenModelo": 0.4` en metros. Se añade esa distancia a cada lado y al techo del modelo; el suelo y la caja medida no se mueven. Si se omite, son 0,4 m. Tras modificarlo, ejecutar `Prepare` y `Validate`; comprobar la cobertura en terreno.
+
 ### Vista simulada (Editor, sin teléfono)
 
 - Para iterar épocas, parque e interfaz en segundos: menú `AncoRA/Paseo/Simulación/Activar vista simulada` (genera `Assets/AncoRA/Paseo/_Simulacion/EntornoCampus.prefab`, un bloque gris por edificio, y asigna el cargador XR Simulation a Standalone; Android no se toca) y Play. `Desactivar vista simulada` lo quita; hacerlo antes de volver a probar con el teléfono.

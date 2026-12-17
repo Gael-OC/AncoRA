@@ -37,6 +37,7 @@ namespace AncorRA.AR
 
         [SerializeField] string buildingId;
         [SerializeField] string theme;
+        [SerializeField] float roofMargin;
         [SerializeField] float scale = 1.5f;
         [SerializeField] string front = "+z";
         // Theme «pasillo»: the line the walkers follow in the frame of the box (PaseoParkConfig.SetBoxLocalLine) and how many.
@@ -86,6 +87,12 @@ namespace AncorRA.AR
                 Relayout(new Vector3(frame.WidthMeters, frame.HeightMeters, frame.DepthMeters));
         }
 
+        public void SetRoofMargin(float margin)
+        {
+            roofMargin = margin;
+            if (plan != null) Relayout(boxSize);
+        }
+
         /// <summary>Places every character and prop for a box of this size (the team can resize the box in the field).</summary>
         public void Relayout(Vector3 size)
         {
@@ -115,7 +122,7 @@ namespace AncorRA.AR
                 if (spot.Walks)
                 {
                     float groundY = spot.Line ? spot.LineFrom.y : PaseoParkLayout.Resolve(Vector2.zero, spot.Surface, size).y;
-                    basePositions[i] = new Vector3(0f, groundY, 0f);
+                    basePositions[i] = new Vector3(0f, groundY + (spot.Surface == PaseoSurface.Techo && !spot.Line ? roofMargin : 0f), 0f);
                     paths[i] = spot.Line
                         ? new PaseoParkLine(new Vector2(spot.LineFrom.x, spot.LineFrom.z), new Vector2(spot.LineTo.x, spot.LineTo.z))
                         : spot.Surface == PaseoSurface.Techo
@@ -125,6 +132,7 @@ namespace AncorRA.AR
                 else
                 {
                     basePositions[i] = PaseoParkLayout.Resolve(spot.Normalized, spot.Surface, size);
+                    if (spot.Surface == PaseoSurface.Techo) basePositions[i].y += roofMargin;
                     paths[i] = null;
                     root.localPosition = basePositions[i];
                     root.localRotation = Quaternion.Euler(0f, spot.Yaw, 0f);
@@ -134,7 +142,7 @@ namespace AncorRA.AR
             {
                 var spot = plan.Props[i];
                 var position = PaseoParkLayout.Resolve(spot.Normalized, spot.Surface, size);
-                position.y += spot.HeightAbove * scale;
+                position.y += spot.HeightAbove * scale + (spot.Surface == PaseoSurface.Techo ? roofMargin : 0f);
                 props[i].localPosition = position;
                 props[i].localScale = Vector3.one * (scale * spot.Scale);
             }

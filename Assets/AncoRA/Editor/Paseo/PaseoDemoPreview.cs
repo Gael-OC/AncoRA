@@ -47,7 +47,7 @@ namespace AncorRA.Editor
                     var c = contents[i];
                     camera.orthographicSize = c.SizeMeters.x * 0.45f;
                     camera.transform.position = new Vector3(25f, 19f, 32f);
-                    camera.transform.LookAt(new Vector3(0f, c.SizeMeters.y / 2f, 0f));
+                    camera.transform.LookAt(new Vector3(0f, (c.SizeMeters.y + c.ModelMargin) / 2f, 0f));
                     RenderModel(camera, c, c.BuildingModel, $"{folder}/{c.BuildingId}.png", 1f);
                     // One view per era, and the 1950 model half built, as the era change shows it.
                     foreach (var epoch in new[] { PaseoEpoch.Y1950, PaseoEpoch.Y1980 })
@@ -85,9 +85,9 @@ namespace AncorRA.Editor
             var clone = Object.Instantiate(model.gameObject);
             clone.SetActive(true);
             clone.layer = 31;
-            clone.transform.position = new Vector3(0f, c.SizeMeters.y / 2f, 0f);
+            clone.transform.position = new Vector3(0f, (c.SizeMeters.y + c.ModelMargin) / 2f, 0f);
             clone.transform.rotation = Quaternion.identity;
-            clone.transform.localScale = PaseoMapContent.ModelScale(c.SizeMeters);
+            clone.transform.localScale = PaseoMapContent.ModelScale(c.SizeMeters, c.ModelMargin);
             if (reveal < 1f)
             {
                 var block = new MaterialPropertyBlock();
