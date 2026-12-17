@@ -413,10 +413,11 @@ namespace AncorRA.Editor
                 AssetDatabase.CreateAsset(settings, UiPanelSettings);
             }
             settings.themeStyleSheet = Load<ThemeStyleSheet>(UiTheme);
-            // A 390 × 844 reference: font sizes and margins read the same on any phone.
+            // 390 points on the short side, so type and margins read the same on any phone in either orientation:
+            // 390 × ~844 in portrait and ~844 × 390 in landscape (Shrink scales by the smaller of width/390 and height/390).
             settings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-            settings.referenceResolution = new Vector2Int(390, 844);
-            settings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+            settings.referenceResolution = new Vector2Int(390, 390);
+            settings.screenMatchMode = PanelScreenMatchMode.Shrink;
             settings.match = 0f;
             EditorUtility.SetDirty(settings);
             return settings;
@@ -945,6 +946,7 @@ namespace AncorRA.Editor
             try
             {
                 EnsureAndroidSettings();
+                AncorRA.Editor.PaseoIcon.Apply();
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, ApplicationId);
                 PlayerSettings.productName = recorder ? "AncoRA Capturas" : ProductName;
                 if (recorder) { PlayerSettings.bundleVersion = "1.5.4"; PlayerSettings.Android.bundleVersionCode = Math.Max(29, originalCode); }

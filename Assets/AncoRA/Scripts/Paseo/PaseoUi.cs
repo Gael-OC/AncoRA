@@ -9,9 +9,9 @@ using UnityEngine.XR.ARFoundation;
 namespace AncorRA.AR
 {
     /// <summary>
-    /// The tour's interface on UI Toolkit: the welcome (permissions, then AR starts), the camera overlay (status pill,
-    /// search activity, bottom card and name pills over the boxes) and the team sheet
-    /// (five taps on the top-left corner).
+    /// The tour's interface on UI Toolkit (design v3, Docs/DISENO-INTERFAZ.md): the welcome (permissions, then AR starts),
+    /// the camera overlay (viewfinder, status pill, search activity, bottom panel with the card and the years, and name
+    /// labels over the boxes), the help sheet and the team sheet (five taps on the top-left corner).
     /// Views only draw; the decisions live in PaseoStartFlow, PaseoPermissionFlow, PaseoActivity, PaseoCard,
     /// PaseoCardChoice, PaseoMapRow and PaseoBoxNudge.
     /// </summary>
@@ -38,6 +38,7 @@ namespace AncorRA.AR
         PaseoWelcomeView welcome;
         PaseoCameraView cameraView;
         PaseoBuildingInfoView infoView;
+        PaseoHelpView helpView;
         // The building the bottom card shows, so the info sheet opens with its data.
         PaseoMapContent cardContent;
         PaseoLabelsView labels;
@@ -104,6 +105,8 @@ namespace AncorRA.AR
             if (styleSheet != null)
                 root.styleSheets.Add(styleSheet);
             root.AddToClassList("paseo-root");
+            // Landscape rules hang from a class on the root; it follows the panel size.
+            root.RegisterCallback<GeometryChangedEvent>(e => PaseoOrientation.Apply(root, e.newRect.width, e.newRect.height));
 
             // Film wear of the old eras, under every label and control.
             film = new PaseoFilmOverlay();
@@ -122,7 +125,7 @@ namespace AncorRA.AR
             cameraView.HelpRequested += () =>
             {
                 LogUi("ayuda=1");
-                welcome.Show();
+                helpView.Show();
             };
             cameraView.SetPark(tour == null || tour.ParkEnabled);
             cameraView.ParkToggled += () =>
@@ -152,6 +155,11 @@ namespace AncorRA.AR
             infoView.CloseRequested += CloseInfo;
             safe.Add(infoView.Root);
 
+            // The help sheet covers the whole screen (its card stays in the safe area); the welcome goes above it.
+            helpView = new PaseoHelpView();
+            helpView.CloseRequested += () => LogUi("ayuda=0");
+            root.Add(helpView.Root);
+
             if (teamTools)
                 AttachTeamTools();
 
@@ -178,10 +186,11 @@ namespace AncorRA.AR
                 cameraView.Root.Add(openCapture);
                 PaseoUiKit.SetHidden(cameraView.Root.Q("ayuda"), true);
                 PaseoUiKit.SetHidden(cameraView.Root.Q("parque"), true);
-                PaseoUiKit.SetHidden(cameraView.Root.Q("epocas"), true);
+                cameraView.SetErasAvailable(false);
                 // The recorder shows the camera as it is.
                 if (tour != null && tour.EpochFilter != null)
                     tour.EpochFilter.SetEpoch(PaseoEpoch.Actualidad, animate: false);
+                cameraView.SetEpoch(PaseoEpoch.Actualidad);
                 welcome.Root.Q<Button>("comenzar").text = "Abrir grabador";
                 welcome.Root.Q<Label>(className: "paseo-welcome__subtitle").text = "Grabador de campus · video, fotos y registros juntos";
                 var stepTexts = welcome.Root.Query<Label>(className: "paseo-step__text").ToList();
@@ -296,7 +305,7 @@ namespace AncorRA.AR
             flow.Answer(permissions.CameraGranted, permissions.LocationGranted);
             if (flow.State == PaseoStartState.NeedsCamera)
             {
-                welcome.ShowMessage("Sin la cámara la app no puede funcionar. Vuelve a tocar Comenzar, o actívala en Ajustes > Apps > AncoRA Paseo > Permisos.");
+                welcome.ShowError("Sin la cámara la app no puede funcionar. Vuelve a tocar Comenzar, o actívala en Ajustes > Apps > AncoRA Paseo > Permisos.");
                 Debug.LogWarning($"{Tag} Permiso de cámara negado: la bienvenida se queda.");
                 return;
             }
@@ -349,7 +358,7 @@ namespace AncorRA.AR
             if (root != null && !CaptureMode)
                 RefreshLabels();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            train?.Tick(Camera.main, tour.Epoch, !welcome.Visible && sheet?.IsOpen != true);
+            train?.Tick(Camera.main, tour.Epoch, !welcome.Visible && helpView?.IsOpen != true && sheet?.IsOpen != true);
 #endif
         }
 
@@ -376,6 +385,9 @@ namespace AncorRA.AR
             safe.style.top = topLeft.y;
             safe.style.right = screen.x - bottomRight.x;
             safe.style.bottom = screen.y - bottomRight.y;
+            // The welcome and the help sheet are full screen (curves and scrim reach the edges); their content keeps to the safe area.
+            welcome?.SetSafeInsets(topLeft.x, topLeft.y, screen.x - bottomRight.x, screen.y - bottomRight.y);
+            helpView?.SetSafeInsets(topLeft.x, topLeft.y, screen.x - bottomRight.x, screen.y - bottomRight.y);
         }
 
         void RefreshCamera()

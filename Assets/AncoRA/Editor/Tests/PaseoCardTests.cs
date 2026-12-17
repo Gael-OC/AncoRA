@@ -11,7 +11,8 @@ namespace AncorRA.Tests
             var card = PaseoCard.Choose(sdkReady: true, tracking: true, "Teología");
             Assert.AreEqual(PaseoCardKind.Building, card.Kind);
             Assert.AreEqual("Teología", card.Title);
-            Assert.AreEqual(PaseoCard.BuildingSubtitle, card.Subtitle);
+            Assert.AreEqual("", card.Subtitle, "a confirmed building has no text: the years sit below the card");
+            Assert.IsTrue(card.Located);
         }
 
         [Test]
@@ -23,9 +24,14 @@ namespace AncorRA.Tests
         }
 
         [Test]
-        public void ABuildingCardAlwaysInvitesToTheEraSelectorAndCarriesWhetherItHasInfo()
+        public void AnUnconfirmedBuildingCardAsksToHoldStillAndEveryOneCarriesWhetherItHasInfo()
         {
-            Assert.AreEqual("Toca un año para ver cómo era.", PaseoCard.Choose(true, true, "X1").Subtitle);
+            Assert.AreEqual("Reconociendo el edificio. Mantén quieto el teléfono un momento.",
+                PaseoCard.Choose(true, true, "X1", confirmed: false).Subtitle);
+            Assert.AreEqual(PaseoCard.ConfirmingSubtitle, PaseoCard.Building("X1", confirmed: false).Subtitle);
+            Assert.IsFalse(PaseoCard.Building("X1", confirmed: false).Located);
+            Assert.IsFalse(PaseoCard.Hint("a", "b").Located);
+            Assert.IsFalse(PaseoCard.None.Located);
             Assert.IsFalse(PaseoCard.Choose(true, true, "X1").HasInfo);
             Assert.IsTrue(PaseoCard.Choose(true, true, "X1", hasInfo: true).HasInfo);
             Assert.AreNotEqual(PaseoCard.Building("X1", hasInfo: true), PaseoCard.Building("X1", hasInfo: false));

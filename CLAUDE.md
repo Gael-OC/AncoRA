@@ -23,6 +23,26 @@ Idioma: textos en pantalla y logs en español; comentarios del código en inglé
 **Historia completa** (versiones 1.1–1.3.6, pruebas de terreno, pilotos, decisiones): `Docs/HISTORIA.md`. Leerla solo si
 la tarea lo necesita. Tags: `archivo/cartel-pace` (app del cartel), `archivo/pilotos-immersal` (pilotos Immersal y Geospatial).
 
+## Interfaz v3 y ícono (17-dic-2026, rama `codex/rediseno-interfaz`, **sin compilar ni ver en el teléfono**)
+
+- Rediseño de las pantallas del público (bienvenida con curvas de nivel y logo UCN, panel inferior compacto con años, visor de
+  esquinas por estado, hoja de ayuda, ficha, versión horizontal). **Especificación: `Docs/DISENO-INTERFAZ.md`, sección «Rediseño v3».**
+  Código: `PaseoCameraView`, `PaseoWelcomeView`, `PaseoHelpView`, `PaseoBuildingInfoView`, `PaseoFinder`, `PaseoOrientation`,
+  `PaseoGlyph`, `Paseo.uss`. EditMode: 629 pruebas, 628 aprobadas, 0 fallan, 1 ignorada que ya lo estaba.
+- Marca en `Assets/AncoRA/Paseo/_Ui/Marca/` (ver su `LEEME.md`): SVG fuente + PNG que usa la app. **Pendiente:** confirmar con la
+  UCN el uso del logo recoloreado.
+- Ícono de Android: `PaseoIcon.Apply` (lo llama `BuildAndroidTo`; PNG de `Tools/GenerarIcono.js`). Ya asignado en `ProjectSettings`.
+- `PaseoPanel.asset` pasó a referencia 390×390 con `Shrink` (también en `PaseoSetup.LoadOrCreatePanelSettings`): con la anterior
+  (390×844, ancho) el panel horizontal quedaba inutilizable. **Sin probar en un teléfono.**
+- **Ver la interfaz sin teléfono:** menú `AncoRA/Paseo/Vista previa de la interfaz (PNG)` (`AncorRA.Editor.PaseoUiPreview.RenderAll`)
+  escribe 24 PNG (12 pantallas × vertical/horizontal) en `Logs/ui-preview/`. Funciona en batch **sin `-nographics`**:
+  `Start-Process 'C:\Program Files\Unity\Hub\Editor\6000.6.0f1\Editor\Unity.exe' -ArgumentList '-batchmode','-projectPath',<repo>,'-executeMethod','AncorRA.Editor.PaseoUiPreview.RenderAll','-quit' -Wait`.
+- **Pendiente / por ver en el teléfono:** (1) el chip «Recreación ilustrativa» sale desde el inicio porque la época por defecto es 1950;
+  (2) en horizontal el panel tapa las esquinas de abajo del visor; (3) un nombre largo («Ciencias Básicas») se parte en dos líneas junto
+  a «Conocer ›»; (4) botones «Ver 1950/1980/2000» en la ficha (necesitan épocas listas por edificio); (5) pantalla propia de «sin
+  cámara» con «Abrir ajustes» (hoy solo cambia a rojo la nota de la bienvenida); (6) Campus Offline comparte vistas y USS, sin probar
+  en su escena; (7) cambio de época y permisos con el panel nuevo.
+
 ## Estado (2026-11-25, versión 1.6.2, código Android 32, rama `nicowo`)
 
 - **Meta: demo en el campus el 7-dic.** Calendario y lista de la visita 1: `Docs/PLAN-2026-11-25.md` (recorta

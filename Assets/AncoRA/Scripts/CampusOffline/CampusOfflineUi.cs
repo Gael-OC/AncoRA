@@ -39,6 +39,8 @@ namespace AncorRA.AR
             if (styleSheet != null) root.styleSheets.Add(styleSheet);
             root.AddToClassList("paseo-root");
             root.pickingMode = PickingMode.Ignore;
+            // The shared views follow the landscape rules of Paseo.uss through a class on the root.
+            root.RegisterCallback<GeometryChangedEvent>(e => PaseoOrientation.Apply(root, e.newRect.width, e.newRect.height));
             labels = new PaseoLabelsView();
             items = new PaseoLabelItem[tour.Buildings.Length];
             root.Add(labels.Root);

@@ -27,7 +27,7 @@ namespace AncorRA.Tests
                 var root = document.rootVisualElement;
                 foreach (string name in new[] { "equipo", "esquina-equipo", "actividad", "grabando", "detener-captura" })
                     Assert.AreEqual(teamTools, root.Q(name) != null, name);
-                foreach (string name in new[] { "logo", "comenzar", "ayuda", "estado", "tarjeta" })
+                foreach (string name in new[] { "logo", "comenzar", "ayuda", "estado", "panel", "tarjeta", "visor", "ayuda-hoja", "ucn-logo" })
                     Assert.IsNotNull(root.Q(name), name);
             }
             finally
@@ -41,7 +41,7 @@ namespace AncorRA.Tests
         public void TheWelcomeOffersStartAndExplainsThePermissions()
         {
             var view = new PaseoWelcomeView();
-            Assert.AreEqual("La app pedirá usar la cámara y la ubicación.", PaseoWelcomeView.DefaultNote);
+            Assert.AreEqual("La app pedirá la cámara y la ubicación.", PaseoWelcomeView.DefaultNote);
             Assert.AreEqual("Comenzar", view.Root.Q<Button>("comenzar").text);
             Assert.AreEqual(PaseoWelcomeView.DefaultNote, view.Root.Q<Label>("bienvenida-nota").text);
             bool started = false;
@@ -51,15 +51,64 @@ namespace AncorRA.Tests
         }
 
         [Test]
-        public void TheWelcomeDrawsTheLogoBeforeTheTitle()
+        public void TheWelcomeDrawsTheLogoBeforeTheTitleInOneRow()
         {
             var view = new PaseoWelcomeView();
             var logo = view.Root.Q<PaseoLogo>("logo");
             Assert.IsNotNull(logo);
             var title = view.Root.Q<Label>(className: "paseo-welcome__title");
             Assert.IsNotNull(title);
-            Assert.Less(view.Root.IndexOf(logo), view.Root.IndexOf(title));
+            Assert.AreSame(logo.parent, view.Root.Q("bienvenida-marca"));
+            Assert.Less(logo.parent.IndexOf(logo), logo.parent.IndexOf(title.parent));
             Assert.AreEqual(PickingMode.Ignore, logo.pickingMode);
+            var parts = view.Root.Query<Label>(className: "paseo-welcome__title").ToList();
+            Assert.AreEqual("Anco", parts[0].text);
+            Assert.AreEqual("RA", parts[1].text);
+            Assert.IsTrue(parts[1].ClassListContains("paseo-welcome__title--accent"));
+        }
+
+        [Test]
+        public void TheWelcomeShowsTheUniversityLogoAndTheStartButton()
+        {
+            var view = new PaseoWelcomeView();
+            Assert.IsNotNull(view.Root.Q("ucn-logo"));
+            Assert.AreEqual(PickingMode.Ignore, view.Root.Q("ucn-logo").pickingMode);
+            Assert.AreEqual("Universidad Católica del Norte", view.Root.Q<Label>("ucn-nombre").text);
+            Assert.AreEqual("Coquimbo", view.Root.Q<Label>("ucn-ciudad").text);
+            var start = view.Root.Q<Button>("comenzar");
+            Assert.IsNotNull(start);
+            Assert.IsTrue(start.ClassListContains("paseo-button--primary"));
+            Assert.IsNotNull(view.Root.Q("bienvenida-fondo"), "the level curves");
+            Assert.AreEqual(PickingMode.Ignore, view.Root.Q("bienvenida-fondo").pickingMode);
+            Assert.AreEqual("Paseo por la Escuela de Ingeniería", view.Root.Q<Label>(className: "paseo-welcome__subtitle").text);
+        }
+
+        [Test]
+        public void ADeniedPermissionTurnsTheNoteRedUntilANormalMessage()
+        {
+            var view = new PaseoWelcomeView();
+            var note = view.Root.Q<Label>("bienvenida-nota");
+            view.ShowError("Sin la cámara la app no puede funcionar.");
+            Assert.AreEqual("Sin la cámara la app no puede funcionar.", note.text);
+            Assert.IsTrue(note.ClassListContains(PaseoWelcomeView.ErrorNoteClass));
+            view.ShowMessage("Responde los permisos de cámara y ubicación.");
+            Assert.IsFalse(note.ClassListContains(PaseoWelcomeView.ErrorNoteClass));
+            view.ShowError("Otra vez.");
+            view.Hide();
+            view.Show();
+            Assert.IsFalse(note.ClassListContains(PaseoWelcomeView.ErrorNoteClass), "Show restores the default note");
+            Assert.AreEqual(PaseoWelcomeView.DefaultNote, note.text);
+        }
+
+        [Test]
+        public void TheWelcomeKeepsItsContentInsideTheSafeArea()
+        {
+            var view = new PaseoWelcomeView();
+            view.SetSafeInsets(10f, 24f, 12f, 30f);
+            Assert.AreEqual(10f, view.Root.style.paddingLeft.value.value, 1e-3f);
+            Assert.AreEqual(24f, view.Root.style.paddingTop.value.value, 1e-3f);
+            Assert.AreEqual(12f, view.Root.style.paddingRight.value.value, 1e-3f);
+            Assert.AreEqual(30f, view.Root.style.paddingBottom.value.value, 1e-3f);
         }
 
         [Test]
@@ -99,7 +148,10 @@ namespace AncorRA.Tests
             Assert.AreEqual(2, steps.Count);
             Assert.AreEqual("Apunta la cámara a un edificio.", steps[0].text);
             Assert.AreEqual("Mira cómo era antes.", steps[1].text);
-            Assert.AreEqual(2, view.Root.Query<Label>(className: "paseo-step__badge").ToList().Count);
+            var badges = view.Root.Query<VisualElement>(className: "paseo-step__badge").ToList();
+            Assert.AreEqual(2, badges.Count);
+            foreach (var badge in badges)
+                Assert.IsNotNull(badge.Q<PaseoGlyph>(), "each step has a glyph");
         }
 
         [Test]
@@ -127,46 +179,164 @@ namespace AncorRA.Tests
         }
 
         [Test]
-        public void NoCardMeansTheCardIsHidden()
+        public void NoCardMeansTheBottomPanelIsHidden()
         {
             var view = new PaseoCameraView(true);
             view.SetCard(PaseoCard.None);
-            Assert.IsTrue(PaseoUiKit.IsHidden(view.Root.Q("tarjeta")));
+            Assert.IsTrue(PaseoUiKit.IsHidden(view.Root.Q("panel")));
+            Assert.IsTrue(PaseoUiKit.IsHidden(view.Root.Q("epocas")));
+            Assert.AreEqual(PaseoFinderState.Hidden, view.Finder);
         }
 
         [Test]
-        public void ABuildingCardShowsNameMarkAndTheEraInvitation()
+        public void TheCardAndTheYearsShareOneBottomPanel()
+        {
+            var view = new PaseoCameraView(false);
+            var panel = view.Root.Q("panel");
+            Assert.IsNotNull(panel.Q("tarjeta"));
+            Assert.IsNotNull(panel.Q("epocas"));
+            Assert.AreEqual(PaseoEpochs.Count, panel.Q("epocas").childCount);
+            Assert.AreSame(panel.parent, view.Root.Q(className: "paseo-bottom"), "the only floating piece at the bottom");
+        }
+
+        [Test]
+        public void AConfirmedBuildingShowsItsNameMarkAndNoSubtitle()
         {
             var view = new PaseoCameraView(false);
             view.SetCard(PaseoCard.Building("Teología"));
-            Assert.IsFalse(PaseoUiKit.IsHidden(view.Root.Q("tarjeta")));
+            Assert.IsFalse(PaseoUiKit.IsHidden(view.Root.Q("panel")));
             Assert.AreEqual("Teología", view.Root.Q<Label>("tarjeta-titulo").text);
-            Assert.AreEqual("Toca un año para ver cómo era.", view.Root.Q<Label>("tarjeta-texto").text);
+            Assert.IsTrue(PaseoUiKit.IsHidden(view.Root.Q("tarjeta-texto")), "«Toca un año…» is gone");
             Assert.IsFalse(PaseoUiKit.IsHidden(view.Root.Q("tarjeta-marca")));
+            Assert.IsTrue(view.Root.Q("panel").ClassListContains(PaseoCameraView.LocatedPanelClass));
             Assert.IsNull(view.Root.Q("tarjeta-chip"));
         }
 
         [Test]
-        public void AnUnconfirmedBuildingSaysSoOnItsMark()
+        public void AnUnconfirmedBuildingSaysSoOnItsMarkAndAsksToHoldStill()
         {
             var view = new PaseoCameraView(false);
             view.SetCard(PaseoCard.Building("Teología", confirmed: false));
             var mark = view.Root.Q("tarjeta-marca");
             Assert.IsTrue(mark.ClassListContains(PaseoCameraView.PendingMarkClass));
+            Assert.AreEqual("Reconociendo el edificio. Mantén quieto el teléfono un momento.", view.Root.Q<Label>("tarjeta-texto").text);
+            Assert.IsTrue(view.Root.Q("panel").ClassListContains(PaseoCameraView.ConfirmingPanelClass));
             view.SetCard(PaseoCard.Building("Teología", confirmed: true));
             Assert.IsFalse(mark.ClassListContains(PaseoCameraView.PendingMarkClass));
+            Assert.IsFalse(view.Root.Q("panel").ClassListContains(PaseoCameraView.ConfirmingPanelClass));
         }
 
         [Test]
-        public void TheCardButtonShowsOnlyForABuildingWithInfo()
+        public void TheViewfinderColourFollowsTheState()
+        {
+            var view = new PaseoCameraView(false);
+            var finder = view.Root.Q("visor");
+            Assert.AreEqual(4, finder.childCount);
+            Assert.AreEqual(PickingMode.Ignore, finder.pickingMode);
+            foreach (var corner in finder.Children())
+                Assert.AreEqual(PickingMode.Ignore, corner.pickingMode);
+            Assert.IsTrue(PaseoUiKit.IsHidden(finder), "no card: hidden");
+
+            view.SetCard(PaseoCard.Hint(PaseoCard.HintTitle, PaseoCard.HintSubtitle));
+            Assert.AreEqual(PaseoFinderState.Searching, view.Finder);
+            Assert.IsFalse(PaseoUiKit.IsHidden(finder));
+            Assert.IsTrue(finder.ClassListContains(PaseoFinder.SearchingClass));
+
+            view.SetCard(PaseoCard.Building("X1", confirmed: false));
+            Assert.AreEqual(PaseoFinderState.Confirming, view.Finder);
+            Assert.IsTrue(finder.ClassListContains(PaseoFinder.ConfirmingClass));
+            Assert.IsFalse(finder.ClassListContains(PaseoFinder.SearchingClass));
+
+            view.SetCard(PaseoCard.Building("X1", confirmed: true));
+            Assert.AreEqual(PaseoFinderState.Located, view.Finder);
+            Assert.IsTrue(finder.ClassListContains(PaseoFinder.LocatedClass));
+            Assert.IsFalse(finder.ClassListContains(PaseoFinder.ConfirmingClass));
+
+            view.SetCard(PaseoCard.None);
+            Assert.IsTrue(PaseoUiKit.IsHidden(finder));
+            Assert.AreEqual("", PaseoFinder.ClassFor(PaseoFinderState.Hidden));
+        }
+
+        [Test]
+        public void TheYearsAppearOnlyWithAConfirmedBuilding()
+        {
+            var view = new PaseoCameraView(false);
+            var years = view.Root.Q("epocas");
+            Assert.IsTrue(PaseoUiKit.IsHidden(years), "nothing yet");
+            view.SetCard(PaseoCard.Hint(PaseoCard.HintTitle, PaseoCard.HintSubtitle));
+            Assert.IsTrue(PaseoUiKit.IsHidden(years), "searching");
+            view.SetCard(PaseoCard.Building("X1", confirmed: false));
+            Assert.IsTrue(PaseoUiKit.IsHidden(years), "confirming");
+            view.SetCard(PaseoCard.Building("X1", confirmed: true));
+            Assert.IsFalse(PaseoUiKit.IsHidden(years), "located");
+            view.SetCard(PaseoCard.None);
+            Assert.IsTrue(PaseoUiKit.IsHidden(years));
+        }
+
+        [Test]
+        public void TheYearsCanBeTurnedOffForTheRecorder()
+        {
+            var view = new PaseoCameraView(true);
+            view.SetErasAvailable(false);
+            view.SetCard(PaseoCard.Building("X1"));
+            Assert.IsTrue(PaseoUiKit.IsHidden(view.Root.Q("epocas")));
+            view.SetErasAvailable(true);
+            Assert.IsFalse(PaseoUiKit.IsHidden(view.Root.Q("epocas")));
+        }
+
+        [Test]
+        public void ThePastEraChipStaysUntilTodayIsOnAgain()
+        {
+            var view = new PaseoCameraView(false);
+            var chip = view.Root.Q<Label>("epoca-aviso");
+            Assert.AreEqual("Recreación ilustrativa", chip.text);
+            Assert.IsTrue(PaseoUiKit.IsHidden(chip), "hidden before any era is set");
+            foreach (var era in new[] { PaseoEpoch.Y1950, PaseoEpoch.Y1980, PaseoEpoch.Y2000 })
+            {
+                view.SetEpoch(era);
+                Assert.IsFalse(PaseoUiKit.IsHidden(chip), PaseoEpochs.Key(era));
+            }
+            view.SetEpoch(PaseoEpoch.Actualidad);
+            Assert.IsTrue(PaseoUiKit.IsHidden(chip));
+            Assert.AreEqual(PickingMode.Ignore, chip.pickingMode);
+        }
+
+        [Test]
+        public void TheYearOnShowMarksOneButtonAndTheBigYearHasNoFootnote()
+        {
+            var view = new PaseoCameraView(false);
+            view.SetEpoch(PaseoEpoch.Y1980);
+            Assert.IsTrue(view.Root.Q<Button>("epoca-1980").ClassListContains(PaseoCameraView.EpochOnClass));
+            Assert.IsFalse(view.Root.Q<Button>("epoca-1950").ClassListContains(PaseoCameraView.EpochOnClass));
+            Assert.AreEqual("Hoy", view.Root.Q<Button>("epoca-actualidad").text);
+            view.FlashEpoch(PaseoEpoch.Y1950);
+            Assert.AreEqual("1950", view.Root.Q("epoca-anuncio").Q<Label>().text);
+            Assert.IsNull(view.Root.Q("epoca-nota"));
+            Assert.AreEqual(1, view.Root.Q("epoca-anuncio").childCount);
+        }
+
+        [Test]
+        public void TheHelpButtonHasTheQuestionMarkInACircleAndTheWord()
+        {
+            var view = new PaseoCameraView(false);
+            var help = view.Root.Q<Button>("ayuda");
+            Assert.AreEqual("Ayuda", help.Q<Label>(className: "paseo-help__text").text);
+            Assert.AreEqual("?", help.Q<Label>(className: "paseo-help__mark").text);
+            Assert.IsNotNull(help.Q(className: "paseo-help__circle"));
+        }
+
+        [Test]
+        public void TheCardButtonShowsOnlyForAConfirmedBuildingWithInfo()
         {
             var view = new PaseoCameraView(false);
             var button = view.Root.Q<Button>("conocer");
-            Assert.AreEqual("Conocer el edificio ›", button.text);
+            Assert.AreEqual("Conocer ›", button.text);
             Assert.IsTrue(button.ClassListContains("paseo-button--outline"));
             Assert.IsTrue(PaseoUiKit.IsHidden(button), "no card yet");
             view.SetCard(PaseoCard.Building("X1", hasInfo: false));
             Assert.IsTrue(PaseoUiKit.IsHidden(button));
+            view.SetCard(PaseoCard.Building("X1", hasInfo: true, confirmed: false));
+            Assert.IsTrue(PaseoUiKit.IsHidden(button), "no info button while confirming");
             view.SetCard(PaseoCard.Building("X1", hasInfo: true));
             Assert.IsFalse(PaseoUiKit.IsHidden(button));
             view.SetCard(PaseoCard.Hint(PaseoCard.HintTitle, PaseoCard.HintSubtitle));
@@ -195,7 +365,7 @@ namespace AncorRA.Tests
             view.SetStatus("Buscando", PaseoStatusLevel.Waiting);
             Assert.IsFalse(PaseoUiKit.IsHidden(pill), "no card: the pill shows");
             view.SetCard(PaseoCard.Building("X1"));
-            Assert.IsTrue(PaseoUiKit.IsHidden(pill), "card visible: the pill hides");
+            Assert.IsTrue(PaseoUiKit.IsHidden(pill), "panel visible: the pill hides");
             view.SetStatus("X1: ubicado", PaseoStatusLevel.Ok);
             Assert.IsTrue(PaseoUiKit.IsHidden(pill));
             view.SetStatus("Error: algo", PaseoStatusLevel.Error);
@@ -287,7 +457,7 @@ namespace AncorRA.Tests
         public void ANewCardSlidesInButTheSameCardDoesNotReplay()
         {
             var view = new PaseoCameraView(false);
-            var card = view.Root.Q("tarjeta");
+            var card = view.Root.Q("panel");
             view.SetCard(PaseoCard.Building("X1"));
             Assert.IsTrue(card.ClassListContains(PaseoCameraView.EnteringClass));
             card.RemoveFromClassList(PaseoCameraView.EnteringClass); // what the scheduled step does on device
@@ -298,13 +468,99 @@ namespace AncorRA.Tests
         }
 
         [Test]
-        public void HelpBringsTheWelcomeBack()
+        public void HelpRaisesItsEvent()
         {
             var view = new PaseoCameraView(true);
             bool asked = false;
             view.HelpRequested += () => asked = true;
             view.PressHelp();
             Assert.IsTrue(asked);
+        }
+
+        [Test]
+        public void TheHelpSheetStartsClosedWithThreeStepsATipAndAButton()
+        {
+            var view = new PaseoHelpView();
+            Assert.IsFalse(view.IsOpen);
+            Assert.AreEqual("Cómo usar AncoRA", view.Root.Q<Label>("ayuda-titulo").text);
+            var steps = view.Root.Query<Label>(className: "paseo-helpstep__text").ToList();
+            Assert.AreEqual(3, steps.Count);
+            Assert.AreEqual("Apunta la cámara a un edificio del paseo.", steps[0].text);
+            Assert.AreEqual("Espera a que aparezca su nombre y el cuadro se ponga verde.", steps[1].text);
+            Assert.AreEqual("Toca un año para ver cómo era.", steps[2].text);
+            var numbers = view.Root.Query<Label>(className: "paseo-helpstep__number").ToList();
+            Assert.AreEqual(3, numbers.Count);
+            Assert.AreEqual("1", numbers[0].text);
+            Assert.AreEqual("3", numbers[2].text);
+            Assert.AreEqual("Consejo.", view.Root.Q<Label>(className: "paseo-helptip__lead").text);
+            StringAssert.Contains("15–50 m", view.Root.Q<Label>(className: "paseo-helptip__text").text);
+            Assert.AreEqual("Entendido", view.Root.Q<Button>("ayuda-entendido").text);
+        }
+
+        [Test]
+        public void TheHelpSheetOpensAndClosesWithItsButton()
+        {
+            var view = new PaseoHelpView();
+            int closed = 0;
+            view.CloseRequested += () => closed++;
+            view.Show();
+            Assert.IsTrue(view.IsOpen);
+            view.PressClose();
+            Assert.IsFalse(view.IsOpen);
+            Assert.AreEqual(1, closed);
+            view.Show();
+            Assert.IsTrue(view.IsOpen);
+            view.Hide();
+            Assert.IsFalse(view.IsOpen);
+        }
+
+        [Test]
+        public void TheHelpSheetKeepsItsCardInsideTheSafeArea()
+        {
+            var view = new PaseoHelpView();
+            view.SetSafeInsets(4f, 20f, 6f, 28f);
+            Assert.AreEqual(4f, view.Root.style.paddingLeft.value.value, 1e-3f);
+            Assert.AreEqual(28f, view.Root.style.paddingBottom.value.value, 1e-3f);
+        }
+
+        [Test]
+        public void TheRootGetsTheLandscapeClassOnlyWhenWiderThanTall()
+        {
+            var root = new VisualElement();
+            Assert.IsTrue(PaseoOrientation.Apply(root, 844f, 390f));
+            Assert.IsTrue(root.ClassListContains(PaseoOrientation.LandscapeClass));
+            Assert.AreEqual("paseo--landscape", PaseoOrientation.LandscapeClass);
+            Assert.IsFalse(PaseoOrientation.Apply(root, 390f, 844f));
+            Assert.IsFalse(root.ClassListContains(PaseoOrientation.LandscapeClass));
+            Assert.IsFalse(PaseoOrientation.Apply(root, 500f, 500f), "a square panel is portrait");
+            PaseoOrientation.Apply(root, 844f, 390f);
+            Assert.IsTrue(PaseoOrientation.Apply(root, 0f, 0f), "an unlaid panel changes nothing");
+            Assert.IsTrue(root.ClassListContains(PaseoOrientation.LandscapeClass));
+            Assert.IsFalse(PaseoOrientation.Apply(null, 844f, 390f));
+        }
+
+        [Test]
+        public void TheGlyphsHaveTheirStrokes()
+        {
+            Assert.AreEqual(5, PaseoGlyph.StrokeCount(PaseoGlyphKind.Viewfinder));
+            Assert.AreEqual(2, PaseoGlyph.StrokeCount(PaseoGlyphKind.Clock));
+        }
+
+        [Test]
+        public void TheBrandPicturesImportWithoutMipmapsOrCompression()
+        {
+            Assert.IsTrue(AncorRA.Editor.PaseoMarcaImport.Applies("Assets/AncoRA/Paseo/_Ui/Marca/ucn-app.png"));
+            Assert.IsFalse(AncorRA.Editor.PaseoMarcaImport.Applies("Assets/AncoRA/Paseo/_Ui/Marca/LEEME.md"));
+            Assert.IsFalse(AncorRA.Editor.PaseoMarcaImport.Applies("Assets/AncoRA/Paseo/_Icono/icono.png"));
+            foreach (string name in new[] { "topo-vertical", "topo-horizontal", "ucn-app" })
+            {
+                var importer = UnityEditor.AssetImporter.GetAtPath($"Assets/AncoRA/Paseo/_Ui/Marca/{name}.png") as UnityEditor.TextureImporter;
+                Assert.IsNotNull(importer, name);
+                Assert.IsFalse(importer.mipmapEnabled, name);
+                Assert.AreEqual(UnityEditor.TextureImporterNPOTScale.None, importer.npotScale, name);
+                Assert.IsTrue(importer.alphaIsTransparency, name);
+                Assert.AreEqual(UnityEditor.TextureImporterCompression.Uncompressed, importer.textureCompression, name);
+            }
         }
 
         [Test]
