@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Linq;
 using AncorRA.AR;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 namespace AncorRA.Editor
@@ -15,6 +16,41 @@ namespace AncorRA.Editor
             new Vector4(0, 1, 0, 0), new Vector4(0, 0, 0, 1));
 
         static readonly float[] CameraFromMap = { 1, 0, 0, -10, 0, 0, -1, 3, 0, 1, 0, -20, 0, 0, 0, 1 };
+
+        [Test]
+        public void BuildingInfoIsReadFromTheSameJsonAsThePaseo()
+        {
+            var folderName = $"CampusOfflineTest-{Guid.NewGuid():N}";
+            var folder = $"Assets/{folderName}";
+            AssetDatabase.CreateFolder("Assets", folderName);
+            var host = new GameObject("Edificio");
+            try
+            {
+                var building = host.AddComponent<PaseoMapContent>();
+                var photo = new Texture2D(1, 1);
+                AssetDatabase.CreateAsset(photo, $"{folder}/fachada.asset");
+                var configPath = $"{folder}/{PaseoConfig.FileName}";
+                File.WriteAllText(configPath, "{\"descripcion\":\"Descripción\",\"construido\":\"1958\",\"foto\":\"fachada.asset\"}");
+
+                CampusOfflineBuild.ConfigureBuilding(building, folder);
+
+                Assert.That(building.HasInfo, Is.True);
+                Assert.That(building.Description, Is.EqualTo("Descripción"));
+                Assert.That(building.BuiltYear, Is.EqualTo("1958"));
+                Assert.That(building.Photo, Is.EqualTo(photo));
+
+                File.WriteAllText(configPath, "{}");
+                CampusOfflineBuild.ConfigureBuilding(building, folder);
+                Assert.That(building.HasInfo, Is.False);
+                Assert.That(building.BuiltYear, Is.Empty);
+                Assert.That(building.Photo, Is.Null);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
 
         [Test]
         public void EicNeedsAConfirmedPoseAndAViewerNearItsFootprint()

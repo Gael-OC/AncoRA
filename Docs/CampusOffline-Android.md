@@ -99,6 +99,8 @@ La versión 0.6.1 usa bordes amarillos finos sin relleno para las cajas de diagn
 
 La versión 0.6.2 de prueba añade el [tren de 1950](Tren1950.md) sobre el anclaje de Campus Offline. Tras localizar el campus en vivo, selecciona 1950 y apunta al círculo desde la zona de observación durante cinco segundos. Durante la reproducción de poses, la calibración y la pausa de la cámara, el tren queda desactivado.
 
+La versión 0.6.3 incorpora la [ficha del edificio](DISENO-INTERFAZ.md#ficha-del-edificio) del Paseo. El botón «Conocer el edificio» aparece si el `edificio.json` tiene una descripción. La foto y el año se muestran cuando están disponibles.
+
 La corrección compara cuánto movería las esquinas de otras cajas que quedan en el encuadre. Un desplazamiento mayor de 0,75 m en esas cajas pide otra observación de la misma fachada. Si cambia la fachada y la propuesta mueve más de 1 m el punto de la cámara, gira más de 6° o mueve más de 1,6 m otra caja en el encuadre, la app mantiene el anclaje. **Volver a localizar** permite iniciar un anclaje directo. El ZIP del recorrido guarda el mayor desplazamiento estimado y la geometría de las dos secciones de EIC.
 
 ## Grabar un recorrido para revisar las cajas
