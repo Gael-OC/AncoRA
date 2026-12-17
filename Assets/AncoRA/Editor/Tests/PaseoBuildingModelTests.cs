@@ -71,16 +71,22 @@ namespace AncorRA.Tests
             var config = PaseoConfig.Parse(json);
             Assert.AreEqual("clasico", PaseoConfig.Parse(PaseoConfig.Serialize(config)).modelo);
             Assert.IsTrue(PaseoConfig.Validate("Teologia", config, new string[0], false).Ok);
+            config.margenModelo = -1f;
+            Assert.IsTrue(PaseoConfig.Validate("Teologia", config, new string[0], false).Errors.Any(e => e.Contains("margenModelo")));
+            config.margenModelo = 0.7f;
+            Assert.AreEqual(0.7f, PaseoConfig.Parse(PaseoConfig.Serialize(config)).margenModelo, 1e-4f);
             config.modelo = "desconocido";
             Assert.IsTrue(PaseoConfig.Validate("Teologia", config, new string[0], false).Errors.Any(e => e.Contains("modelo")));
         }
 
         [Test]
-        public void ModelReachesPastTheBoxSidesButKeepsFloorAndRoof()
+        public void ModelReachesPastTheBoxSidesAndTopButKeepsFloor()
         {
             var scale = PaseoMapContent.ModelScale(new Vector3(22.3f, 8.3f, 10.7f));
             Assert.AreEqual(22.3f + 0.8f, scale.x, 1e-4f);
-            Assert.AreEqual(8.3f, scale.y, 1e-4f, "the park of some buildings stands on the roof");
+            Assert.AreEqual(8.7f, scale.y, 1e-4f);
+            Assert.AreEqual(-8.3f / 2f, PaseoMapContent.ModelPosition(0.4f).y - scale.y / 2f, 1e-4f);
+            Assert.AreEqual(new Vector3(24.3f, 9.3f, 12.7f), PaseoMapContent.ModelScale(new Vector3(22.3f, 8.3f, 10.7f), 1f));
             Assert.AreEqual(10.7f + 0.8f, scale.z, 1e-4f);
         }
     }

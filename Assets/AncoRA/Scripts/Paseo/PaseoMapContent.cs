@@ -32,6 +32,7 @@ namespace AncorRA.AR
         // Normalized mesh baked in the Editor; scales with the measured box and shares its pose.
         [SerializeField] Transform buildingModel;
         [SerializeField] string modelStyle;
+        [SerializeField] float modelMargin = 0.4f;
         // Era models (index = PaseoEpoch). 2000 is the demo model above and «Actualidad» has none; an era without its own
         // model falls back to the demo model.
         [SerializeField] Transform[] epochModels = new Transform[PaseoEpochs.Count];
@@ -109,19 +110,19 @@ namespace AncorRA.AR
         public float LocalYaw => transform.localEulerAngles.y;
         public Vector3 SizeMeters => new(box.WidthMeters, box.HeightMeters, box.DepthMeters);
 
-        /// <summary>
-        /// How far a building model reaches past each side of its box. The model has to hide the real building: a localization
-        /// a few decimetres off would otherwise let the real facade peek out at the edges. Metres, not a share of the box,
-        /// because the error is in metres. Only sideways: the floor stays on the ground and the roof at the box top, where the
-        /// park of some buildings stands (PaseoParkLayout); the error of a localization is mostly horizontal.
-        /// </summary>
-        public const float ModelMarginSideMeters = 0.4f;
+        /// <summary>Model coverage beyond each side and the top of the measured box, in metres.</summary>
+        public float ModelMargin => modelMargin;
+        public static Vector3 ModelScale(Vector3 size, float margin = 0.4f) =>
+            new(size.x + 2f * margin, size.y + margin, size.z + 2f * margin);
+        public static Vector3 ModelPosition(float margin) => new(0f, margin * 0.5f, 0f);
 
-        /// <summary>The scale of a model (a unit box centred on the origin, floor at y = -0.5) for a box of <paramref name="size"/>.</summary>
-        public static Vector3 ModelScale(Vector3 size) =>
-            new(size.x + 2f * ModelMarginSideMeters, size.y, size.z + 2f * ModelMarginSideMeters);
+        void FitModel(Transform model, Vector3 size)
+        {
+            model.localScale = ModelScale(size, modelMargin);
+            model.localPosition = ModelPosition(modelMargin);
+        }
 
-        static void FitModel(Transform model, Vector3 size) => model.localScale = ModelScale(size);
+        public void SetModelMargin(float margin) => modelMargin = margin;
 
         /// <summary>Editor setup (PaseoSetup.Prepare).</summary>
         public void Configure(int[] maps, int referenceMap, string building, string displayName, string buildingDescription,
@@ -157,7 +158,12 @@ namespace AncorRA.AR
         public void SetSearchable(bool value) => searchable = value;
 
         /// <summary>Editor setup (PaseoSetup.Prepare): the park built under the box, or none.</summary>
-        public void SetPark(PaseoPark builtPark) => park = builtPark;
+        public void SetPark(PaseoPark builtPark)
+        {
+            park = builtPark;
+            if (park != null)
+                park.SetRoofMargin(HasModels ? modelMargin : 0f);
+        }
 
         /// <summary>Editor setup: replaces the diagnostic frame with an opaque model.</summary>
         public void SetBuildingModel(Transform model, string style)
