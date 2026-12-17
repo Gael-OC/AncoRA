@@ -16,7 +16,7 @@ COMMON = (
     "PaseoEpoch", "PaseoEpochFilter", "PaseoMapContent", "PaseoOcclusion", "PaseoPark",
     "PaseoParkLayout", "PaseoParkLine", "PaseoParkPath", "PaseoParkSchedule",
     "PaseoStableHash", "PaseoStatusText", "PaseoSteamMesh", "PaseoTrainEvent", "PaseoTrainModel",
-    "PaseoTrainPass", "PaseoTrainSound", "Ui/PaseoCameraView", "Ui/PaseoLabelsView",
+    "PaseoTrainPass", "PaseoTrainSound", "Ui/PaseoBuildingInfoView", "Ui/PaseoCameraView", "Ui/PaseoLabelsView",
     "Ui/PaseoLogo", "Ui/PaseoLogoShape", "Ui/PaseoUiKit", "Ui/PaseoWelcomeView",
 )
 TRAIN_SHADERS = ("PaseoSteamMetal.shader", "PaseoTrainSmoke.shader")
