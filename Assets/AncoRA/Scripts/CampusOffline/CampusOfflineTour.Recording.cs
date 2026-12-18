@@ -197,7 +197,7 @@ namespace AncorRA.AR
                 entry.sensor_ns = queryStamp;
                 entry.resultado = result;
                 entry.aplicado = applied;
-                entry.max_desplazamiento_otras_cajas_m = visibleDisplacement;
+                entry.max_desplazamiento_cajas_visibles_m = visibleDisplacement;
                 entry.propuesta_world = valid ? PoseRows(proposed) : null;
                 recording.Write(entry, now);
                 if (applied)

@@ -6,7 +6,7 @@ import unittest
 import cv2
 import numpy as np
 
-from campus_offline import WIDTH, HEIGHT, associate, pick_points, query_frame, vlad, unit
+from campus_offline import WIDTH, HEIGHT, XFeat, associate, pick_points, query_frame, vlad, unit
 from colmap_campus import Camera, OBSERVATION, IMAGE_HEADER, image_records, pose
 from geometria import estimate_pose
 
@@ -24,6 +24,20 @@ class CampusOfflineTests(unittest.TestCase):
             self.assertAlmostEqual((k[0, 2] + .5 - (0 if crop else 140)) * K[0, 0] / k[0, 0] - .5, K[0, 2])
             if not crop:
                 self.assertTrue(np.all(tone[:, :140] == 114))
+
+    def test_letterbox_points_do_not_take_slots_in_feature_selection(self):
+        class SyntheticOutputs:
+            def run(self, *_):
+                points = np.zeros((1, 1, HEIGHT, WIDTH), dtype="f4")
+                points[0, 0, 200, [30, 140, 160, 500, 600]] = .9
+                return np.ones((1, 64, 60, 80), "f4"), points, np.ones((1, 1, 60, 80), "f4")
+
+        features = XFeat.__new__(XFeat)
+        features.session = SyntheticOutputs()
+        features.input = type("Input", (), {"name": "image"})()
+        image = np.full((HEIGHT, WIDTH), 114, "u1")
+        points, _ = features(image, bounds=(140, 0, 360, 480))
+        np.testing.assert_array_equal(points, [[160, 200]])
 
     def test_opencv_model_keeps_pixel_centers_and_distortion(self):
         camera = Camera("OPENCV", 4096, 3072, (2700, 2680, 2048, 1536, .08, -.06, .001, -.002))
