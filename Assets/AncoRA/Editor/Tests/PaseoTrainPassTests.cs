@@ -5,21 +5,112 @@ namespace AncorRA.Tests
 {
     public class PaseoTrainPassTests
     {
+        static void CheckMesh(PaseoPeriodMesh mesh)
+        {
+            int count = mesh.Positions.Count;
+            Assert.IsTrue(count > 0 && count <= 65535);
+            Assert.AreEqual(count, mesh.Colors.Count);
+            Assert.AreEqual(count, mesh.Normals.Count);
+            Assert.AreEqual(0, mesh.Indices.Count % 3);
+            Assert.IsFalse(mesh.Indices.Exists(index => index < 0 || index >= count));
+            Assert.IsFalse(mesh.Positions.Exists(p => !float.IsFinite(p.LengthSquared())));
+            Assert.IsFalse(mesh.Normals.Exists(n => !(System.Math.Abs(n.LengthSquared() - 1) < 0.001f)));
+        }
+
+#if !ANCORA_CAPTURE
+        [Test]
+        public void StreetFrontsFitTheCalibratedHeightsAndUse16BitIndices()
+        {
+            void Check(string id, float width, float height, float depth)
+            {
+                var building = PaseoPeriodBuilding.Create(id, width + 0.8f, height, depth + 0.8f);
+                CheckMesh(building);
+                Assert.IsFalse(building.Positions.Exists(p => System.Math.Abs(p.Y) > height / 2 + 0.001f));
+            }
+            Check("CienciasBasicas", 19.9f, 8.65f, 9.15f);
+            Check("Teologia", 23.24f, 8.39f, 10.92f);
+            Check("EIC", 42.8f, 12.5f, 21.5f);
+            Check("X1", 27.16f, 4.41f, 9.10f);
+            Assert.IsTrue(PaseoPeriodBuilding.Create("unknown", 12, 4, 7) == null);
+        }
+#endif
+
+        [Test]
+        public void RailHeadsStayUnderWheelTreadsAboveThePaving()
+        {
+            var track = new PaseoStreetTrack();
+            CheckMesh(track);
+            CheckMesh(PaseoSteamMesh.Engine());
+            CheckMesh(PaseoSteamMesh.Carriage());
+            CheckMesh(PaseoSteamMesh.Axle(PaseoTrainPass.WheelRadius));
+            CheckMesh(PaseoSteamMesh.Axle(PaseoTrainPass.CoachRadius));
+            int samples = 0;
+            bool low = false, high = false;
+            for (int i = 0; i < track.Positions.Count; i++)
+            {
+                if (track.Colors[i] != 0xD2D1C7) continue;
+                var p = track.Positions[i];
+                float offset = PaseoTrainPath.Clearance(p.X, p.Z);
+                Assert.IsTrue(System.Math.Abs(offset - PaseoStreetTrack.RailOffset) < 0.031f);
+                float height = p.Y - PaseoStreetTrack.RailHeight;
+                low |= height < -0.43f;
+                high |= height > 1;
+                samples++;
+            }
+            Assert.IsTrue(samples > 1000 && low && high);
+        }
+
+        [Test]
+        public void WheelsFollowTheClimbAndTheEngineReachesTheCrestBeforeTheCoaches()
+        {
+            Assert.IsTrue(PaseoTrainPass.TrackLength > PaseoTrainPath.Length);
+            Assert.AreEqual(PaseoTrainPath.Length, PaseoTrainPath.Station(PaseoTrainPass.TrackLength), 0.0001f);
+            float height = PaseoTrainPath.Lower;
+            for (float d = 0.05f; d < PaseoTrainPass.TrackLength; d += 0.05f)
+            {
+                float station = PaseoTrainPath.Station(d);
+                float rise = PaseoTrainPath.Elevation(station) - height;
+                float run = station - PaseoTrainPath.Station(d - 0.05f);
+                Assert.IsTrue(rise >= -0.00001f && rise < 0.005f);
+                Assert.AreEqual(0.0025f, rise * rise + run * run, 0.00001f);
+                height += rise;
+            }
+            Assert.AreEqual(PaseoTrainPath.Upper, height, 0.0001f);
+            Assert.IsTrue(PaseoTrainPath.Elevation(PaseoTrainPath.Station(30)) >
+                PaseoTrainPath.Elevation(PaseoTrainPath.Station(30 - PaseoTrainPass.TrainLength)) + 1.3f);
+            var engine = PaseoSteamMesh.Engine();
+            Assert.IsTrue(engine.Positions.Exists(p => p.Y > 3.5f));
+            Assert.IsTrue(engine.Positions.Exists(p => p.X > 1.2f));
+        }
+
         [Test]
         public void SoundCoversThePassAndStopsWithTheWheels()
         {
-            float[] samples = PaseoTrainSound.Render();
-            Assert.AreEqual(PaseoTrainPass.Duration * PaseoTrainSound.Rate, samples.Length);
-            double rolling = 0;
-            float peak = 0;
-            for (int i = 0; i < samples.Length; i++)
+            var stems = PaseoTrainSound.Render();
+            Assert.AreEqual(3, stems.Length);
+            foreach (var samples in stems)
             {
-                peak = System.Math.Max(peak, System.Math.Abs(samples[i]));
-                if (i > 5 * PaseoTrainSound.Rate && i < 15 * PaseoTrainSound.Rate)
-                    rolling += samples[i] * samples[i];
+                Assert.AreEqual(PaseoTrainPass.Duration * PaseoTrainSound.Rate, samples.Length);
+                double rolling = 0;
+                float peak = 0;
+                for (int i = 0; i < samples.Length; i++)
+                {
+                    peak = System.Math.Max(peak, System.Math.Abs(samples[i]));
+                    if (i > 5 * PaseoTrainSound.Rate && i < 15 * PaseoTrainSound.Rate)
+                        rolling += samples[i] * samples[i];
+                }
+                Assert.IsTrue(peak < 1 && rolling / (10 * PaseoTrainSound.Rate) > 0.001);
+                Assert.AreEqual(0f, samples[samples.Length - 1]);
             }
-            Assert.IsTrue(peak < 1 && rolling / (10 * PaseoTrainSound.Rate) > 0.001);
-            Assert.AreEqual(0f, samples[samples.Length - 1]);
+            // The original two-second whistle belongs to the middle source only.
+            double Energy(float[] samples)
+            {
+                double energy = 0;
+                for (int i = 0; i < PaseoTrainSound.Rate; i++)
+                    energy += samples[i] * samples[i];
+                return energy;
+            }
+            Assert.IsTrue(Energy(stems[1]) > 10 * (Energy(stems[0]) + Energy(stems[2])));
         }
 
         [Test]
@@ -29,7 +120,7 @@ namespace AncorRA.Tests
             Assert.IsTrue(PaseoTrainPass.InZone(5.8f, 15.4f));
             Assert.IsFalse(PaseoTrainPass.InZone(6.3f, 15.1f));
             Assert.IsFalse(PaseoTrainPass.InZone(4.9f, 17f));
-            Assert.IsFalse(PaseoTrainPass.InZone(19.3f, 10.3f));
+            Assert.IsFalse(PaseoTrainPass.InZone(PaseoTrainPath.TargetEast, PaseoTrainPath.TargetNorth));
         }
 
         static void Frames(PaseoTrainPass state, int count, bool inZone = true, bool aimed = true)
@@ -39,19 +130,19 @@ namespace AncorRA.Tests
         }
 
         [Test]
-        public void BothConditionsMustHoldForFiveContinuousSeconds()
+        public void BothConditionsMustHoldForTwoContinuousSeconds()
         {
             var state = new PaseoTrainPass();
             Frames(state, 400, false);
             Assert.AreEqual(0f, state.Progress);
-            Frames(state, 299);
+            Frames(state, 119);
             Assert.IsFalse(state.Running);
             Frames(state, 1, aimed: false);
             Assert.AreEqual(0f, state.Progress);
-            Frames(state, 299);
+            Frames(state, 119);
             Frames(state, 1, false);
             Assert.AreEqual(0f, state.Progress);
-            Frames(state, 299);
+            Frames(state, 119);
             Assert.IsFalse(state.Running);
             Frames(state, 1);
             Assert.IsTrue(state.Running);
@@ -61,10 +152,10 @@ namespace AncorRA.Tests
         public void LosingLocalizationOrChangingEraCancelsActivationAndPlayback()
         {
             var state = new PaseoTrainPass();
-            Frames(state, 250);
+            Frames(state, 100);
             state.Tick(false, true, true, 0);
             Assert.AreEqual(0f, state.Progress);
-            Frames(state, 300);
+            Frames(state, 120);
             Assert.IsTrue(state.Running);
             state.Tick(false, false, false, 0);
             Assert.IsFalse(state.Running);
@@ -74,7 +165,7 @@ namespace AncorRA.Tests
         public void TrainKeepsGoingWhenFollowingItAndDoesNotLoop()
         {
             var state = new PaseoTrainPass();
-            Frames(state, 300);
+            Frames(state, 120);
             Frames(state, (int)(PaseoTrainPass.Duration * 30), false, false);
             Assert.AreEqual(PaseoTrainPass.Travel / 2, state.Distance, 0.001f);
             Frames(state, (int)(PaseoTrainPass.Duration * 30));
@@ -90,7 +181,7 @@ namespace AncorRA.Tests
         {
             var start = PaseoTrainPath.Point(0);
             var end = PaseoTrainPath.Point(PaseoTrainPath.Length);
-            Assert.AreEqual(22.08f, start.east, 0.01f);
+            Assert.AreEqual(29.62f, start.east, 0.01f);
             Assert.AreEqual(-15.87f, end.east, 0.1f);
             Assert.AreEqual(-16.88f, end.north, 0.1f);
             Assert.IsTrue(PaseoTrainPath.Clearance(4.9f, 15.1f) > 3.3f);
@@ -98,18 +189,18 @@ namespace AncorRA.Tests
             {
                 double angle = i * System.Math.PI / 180;
                 Assert.IsTrue(PaseoTrainPath.Clearance(4.9f + 1.25f * (float)System.Math.Cos(angle),
-                    15.1f + 1.8f * (float)System.Math.Sin(angle)) > 1.5f);
+                    15.1f + 1.8f * (float)System.Math.Sin(angle)) > 1.65f);
             }
             var previous = start;
-            for (int i = 1; i <= 540; i++)
+            for (int i = 1; i <= 625; i++)
             {
                 var point = PaseoTrainPath.Point(i * 0.1f);
                 Assert.AreEqual(0, PaseoTrainPath.Clearance(point.east, point.north), 0.0001f);
                 float x = point.east - previous.east;
                 float z = point.north - previous.north;
                 Assert.AreEqual(0.01f, x * x + z * z, 0.00001f);
-                if (i < 90) Assert.IsTrue(x < 0 && z > 0);
-                if (i > 260) Assert.IsTrue(x < 0 && z < 0);
+                if (i < 180) Assert.IsTrue(x < 0 && z > 0);
+                if (i > 350) Assert.IsTrue(x < 0 && z < 0);
                 previous = point;
             }
         }

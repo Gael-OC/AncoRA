@@ -184,12 +184,14 @@ namespace AncorRA.Editor
         public static void Android()
         {
             Prepare();
+            PaseoIcon.Apply();
             var apk = Environment.GetEnvironmentVariable("ANCORA_OFFLINE_APK");
             if (string.IsNullOrEmpty(apk)) throw new InvalidOperationException("Falta ANCORA_OFFLINE_APK.");
-            PlayerSettings.productName = "AncoRA Campus Offline";
+            PlayerSettings.productName = "AncoRA Campus Offline DEV";
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "cl.ancora.campusoffline");
-            PlayerSettings.bundleVersion = "0.6.3";
-            PlayerSettings.Android.bundleVersionCode = 10;
+            PlayerSettings.bundleVersion = "0.6.6";
+            PlayerSettings.Android.bundleVersionCode = 13;
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
@@ -209,9 +211,18 @@ namespace AncorRA.Editor
         }
     }
     // Keep the development player offline even if Unity or another Android library adds INTERNET.
-    public sealed class CampusOfflineManifest : IPostGenerateGradleAndroidProject
+    public sealed class CampusOfflineManifest : IPreprocessBuildWithReport, IPostGenerateGradleAndroidProject
     {
         public int callbackOrder => 1000;
+
+        internal static void RequireDev(BuildTarget target, BuildOptions options)
+        {
+            if (target != BuildTarget.Android || (options & BuildOptions.Development) == 0)
+                throw new BuildFailedException("Campus Offline se compila como Android DEV.");
+        }
+
+        public void OnPreprocessBuild(BuildReport report) =>
+            RequireDev(report.summary.platform, report.summary.options);
 
         public void OnPostGenerateGradleAndroidProject(string unityLibrary)
         {

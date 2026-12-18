@@ -1,44 +1,59 @@
 using System;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace AncorRA.AR
 {
     /// <summary>
-    /// The overlay on the camera: status pill on top with the search activity under it, the card at the bottom (a hint,
-    /// or the building that was recognised) a help button that brings the welcome back, the switch of the animated park (team
-    /// profile only) and the era selector under the card, with the year shown large for a moment after each change.
+    /// The overlay on the camera (design «Fondeo», Docs/DISENO-INTERFAZ.md): a shade on top so white text reads on the sky,
+    /// the help button and under it the year on show with the «Recreación ilustrativa» chip; the
+    /// corner frame whose colour says where the search is; the status pill with the search activity (team tools); the
+    /// Fondeo control on the right edge (the brass anchor in a column of water: drag it down to go back in time); and
+    /// one dark bar at the bottom with the card (a hint, or the building that was recognised and its «Historia ›»).
     /// </summary>
     public sealed class PaseoCameraView
     {
-        public const string EnteringClass = "paseo-card--entering";
+        public const string EnteringClass = "paseo-panel--entering";
         public const string PopClass = "paseo-activity--pop";
+        public const string TeamClass = "paseo-camera--team";
+        public const string HintPanelClass = "paseo-panel--hint";
+        public const string ConfirmingPanelClass = "paseo-panel--confirming";
+        public const string LocatedPanelClass = "paseo-panel--located";
+        public const string PendingMarkClass = "paseo-mark--pending";
+        public const string ParkOffClass = "paseo-park--off";
+        public const string YearPopClass = "paseo-heading__year--pop";
+        public const string HeadingShownClass = "paseo-heading--shown";
+        public const string IllustrativeNote = "Recreación ilustrativa";
+        public const string InfoText = "Historia ›";
+
+        const int FinderCorners = 4;
 
         readonly VisualElement pill;
         readonly Label status;
         readonly VisualElement activity;
         readonly Label activityText;
         readonly Label recording;
+        readonly VisualElement finder;
+        readonly VisualElement panel;
         readonly VisualElement card;
         readonly Label title;
         readonly VisualElement mark;
         readonly Button info;
+        readonly VisualElement eraChip;
+        readonly VisualElement heading;
         readonly bool teamTools;
         PaseoStatusLevel statusLevel;
         readonly Label subtitle;
         readonly Button stopCapture;
         bool capturing;
+        bool erasAvailable = true;
+        PaseoEpoch epoch = PaseoEpochs.Default;
         PaseoActivityLine shownActivity;
 
-        public const string ParkOffClass = "paseo-park--off";
-        public const string PendingMarkClass = "paseo-mark--pending";
-
         readonly Button park;
-        public const string EpochOnClass = "paseo-epoch--on";
-        public const string EpochFlashShownClass = "paseo-epoch-flash--shown";
-        readonly Button[] epochButtons = new Button[PaseoEpochs.Count];
         readonly VisualElement epochFlash;
         readonly Label epochFlashYear;
-        IVisualElementScheduledItem epochFlashHide;
+        IVisualElementScheduledItem yearPopEnd;
 
         public event Action HelpRequested;
         public event Action ParkToggled;
@@ -49,6 +64,15 @@ namespace AncorRA.AR
         public VisualElement Root { get; }
         public PaseoCard Card { get; private set; } = PaseoCard.None;
 
+        /// <summary>The era on show (the anchor rests on its mark).</summary>
+        public PaseoEpoch Epoch => epoch;
+
+        /// <summary>The Fondeo control: the anchor in the water on the right edge.</summary>
+        public PaseoAnchorGauge Gauge { get; }
+
+        /// <summary>The state the corner frame shows now (hidden while no card is on screen).</summary>
+        public PaseoFinderState Finder { get; private set; } = PaseoFinderState.Hidden;
+
         public PaseoCameraView() : this(PaseoDebug.Enabled) { }
 
         public PaseoCameraView(bool teamTools)
@@ -56,6 +80,43 @@ namespace AncorRA.AR
             this.teamTools = teamTools;
             Root = new VisualElement { name = "camara", pickingMode = PickingMode.Ignore };
             Root.AddToClassList("paseo-camera");
+            Root.EnableInClassList(TeamClass, teamTools);
+
+            // A shade under the top of the screen: white text stays readable on a bright sky.
+            var shade = new PaseoScrim(new Color(0.016f, 0.08f, 0.13f, 0.6f), new Color(0.016f, 0.08f, 0.13f, 0.22f), new Color(0.016f, 0.08f, 0.13f, 0f))
+                { name = "sombra" };
+            shade.AddToClassList("paseo-camera__shade");
+            Root.Add(shade);
+
+            // Four corners over the camera that never intercept a touch; the colour comes from the state class.
+            finder = new VisualElement { name = "visor", pickingMode = PickingMode.Ignore };
+            finder.AddToClassList("paseo-finder");
+            string[] corners = { "tl", "tr", "br", "bl" };
+            for (int i = 0; i < FinderCorners; i++)
+            {
+                var corner = new VisualElement { name = $"visor-{corners[i]}", pickingMode = PickingMode.Ignore };
+                corner.AddToClassList("paseo-finder__corner");
+                corner.AddToClassList($"paseo-finder__corner--{corners[i]}");
+                finder.Add(corner);
+            }
+            PaseoUiKit.SetHidden(finder, true);
+            Root.Add(finder);
+
+            // Top left, under the help button: the year on show and, for a past era, the chip (the name is in the bar).
+            heading = new VisualElement { name = "encabezado", pickingMode = PickingMode.Ignore };
+            heading.AddToClassList("paseo-heading");
+            epochFlash = new VisualElement { name = "epoca-anuncio", pickingMode = PickingMode.Ignore };
+            epochFlash.AddToClassList("paseo-heading__yearbox");
+            epochFlashYear = PaseoUiKit.Text(PaseoEpochs.Label(epoch), "paseo-heading__year", strong: true);
+            epochFlashYear.name = "epoca-anio";
+            epochFlash.Add(epochFlashYear);
+            heading.Add(epochFlash);
+            eraChip = PaseoUiKit.Text(IllustrativeNote, "paseo-era-chip", strong: true);
+            eraChip.name = "epoca-aviso";
+            eraChip.pickingMode = PickingMode.Ignore;
+            PaseoUiKit.SetHidden(eraChip, true);
+            heading.Add(eraChip);
+            Root.Add(heading);
 
             var top = new VisualElement { pickingMode = PickingMode.Ignore };
             top.AddToClassList("paseo-top");
@@ -87,9 +148,18 @@ namespace AncorRA.AR
             }
             Root.Add(top);
 
-            var help = new Button(PressHelp) { name = "ayuda", text = "?" };
+            // «?» in a circle plus the word: a bare question mark is easy to miss.
+            var help = new Button(PressHelp) { name = "ayuda" };
             help.AddToClassList("paseo-help");
-            help.AddToClassList(PaseoUiKit.StrongClass);
+            var helpCircle = new VisualElement { pickingMode = PickingMode.Ignore };
+            helpCircle.AddToClassList("paseo-help__circle");
+            var helpMark = PaseoUiKit.Text("?", "paseo-help__mark", strong: true);
+            helpMark.pickingMode = PickingMode.Ignore;
+            helpCircle.Add(helpMark);
+            help.Add(helpCircle);
+            var helpText = PaseoUiKit.Text("Ayuda", "paseo-help__text", strong: true);
+            helpText.pickingMode = PickingMode.Ignore;
+            help.Add(helpText);
             Root.Add(help);
 
             // The park stays as configured (on by default); only the team can switch it.
@@ -101,6 +171,14 @@ namespace AncorRA.AR
                 Root.Add(park);
             }
 
+            // The era control on the right edge, under the bar so the bar's buttons stay on top.
+            Gauge = new PaseoAnchorGauge();
+            Gauge.EpochRequested += era => EpochRequested?.Invoke(era);
+            Gauge.YearChanged += ShowYear;
+            Gauge.MarkPassed += PaseoHaptics.Tick;
+            Gauge.Anchored += PaseoHaptics.Settle;
+            Root.Add(Gauge.Root);
+
             var bottom = new VisualElement { pickingMode = PickingMode.Ignore };
             bottom.AddToClassList("paseo-bottom");
             if (teamTools)
@@ -110,51 +188,36 @@ namespace AncorRA.AR
                 bottom.Add(stopCapture);
                 PaseoUiKit.SetHidden(stopCapture, true);
             }
+
+            // One dark bar: the hint, or the building and its «Historia ›».
+            panel = new VisualElement { name = "panel" };
+            panel.AddToClassList("paseo-panel");
             card = new VisualElement { name = "tarjeta" };
             card.AddToClassList("paseo-card");
             var row = new VisualElement();
             row.AddToClassList("paseo-card__row");
-            title = PaseoUiKit.Text("", "paseo-card__title", strong: true);
-            title.name = "tarjeta-titulo";
-            // Square status mark left of the title: green = located, amber = confirming.
+            // Round status mark left of the title: yellow = located, white and pulsing = confirming.
             mark = new VisualElement { name = "tarjeta-marca" };
             mark.AddToClassList("paseo-mark");
             row.Add(mark);
+            title = PaseoUiKit.Text("", "paseo-card__title", strong: true);
+            title.name = "tarjeta-titulo";
             row.Add(title);
+            info = new Button(PressInfo) { name = "conocer", text = InfoText };
+            info.AddToClassList("paseo-card__info");
+            info.AddToClassList(PaseoUiKit.StrongClass);
+            row.Add(info);
+            PaseoUiKit.SetHidden(info, true);
             card.Add(row);
             subtitle = PaseoUiKit.Text("", "paseo-card__subtitle");
             subtitle.name = "tarjeta-texto";
             card.Add(subtitle);
-            info = new Button(PressInfo) { name = "conocer", text = "Conocer el edificio ›" };
-            info.AddToClassList("paseo-button");
-            info.AddToClassList("paseo-button--outline");
-            info.AddToClassList(PaseoUiKit.StrongClass);
-            card.Add(info);
-            PaseoUiKit.SetHidden(info, true);
-            bottom.Add(card);
-            var epochs = new VisualElement { name = "epocas" };
-            epochs.AddToClassList("paseo-epochs");
-            foreach (var epoch in PaseoEpochs.All)
-            {
-                var button = new Button(() => EpochRequested?.Invoke(epoch)) { name = $"epoca-{PaseoEpochs.Key(epoch)}", text = PaseoEpochs.Label(epoch) };
-                button.AddToClassList("paseo-epoch");
-                button.AddToClassList(PaseoUiKit.StrongClass);
-                epochButtons[(int)epoch] = button;
-                epochs.Add(button);
-            }
-            bottom.Add(epochs);
-            Root.Add(bottom);
+            panel.Add(card);
 
-            // The year, large in the middle of the screen, for a moment after each change. These are illustrative models.
-            epochFlash = new VisualElement { name = "epoca-anuncio", pickingMode = PickingMode.Ignore };
-            epochFlash.AddToClassList("paseo-epoch-flash");
-            epochFlashYear = PaseoUiKit.Text("", "paseo-epoch-flash__year", strong: true);
-            epochFlash.Add(epochFlashYear);
-            var note = PaseoUiKit.Text("Recreación ilustrativa", "paseo-epoch-flash__note");
-            note.name = "epoca-nota";
-            epochFlash.Add(note);
-            Root.Add(epochFlash);
-            PaseoUiKit.SetHidden(card, true);
+            PaseoUiKit.SetHidden(panel, true);
+            bottom.Add(panel);
+            Root.Add(bottom);
+            Refresh();
         }
 
         public void PressHelp() => HelpRequested?.Invoke();
@@ -166,23 +229,39 @@ namespace AncorRA.AR
         /// <summary>Reflects whether the animated park is on: the button greys out when it is off. No-op without team tools.</summary>
         public void SetPark(bool on) => park?.EnableInClassList(ParkOffClass, !on);
 
-        /// <summary>Marks the era on show in the selector.</summary>
-        public void SetEpoch(PaseoEpoch epoch)
+        /// <summary>
+        /// The era on show: the anchor goes to its mark, the year on top says it and, for a past era, the «Recreación
+        /// ilustrativa» chip stays on the screen until it is «Hoy» again.
+        /// </summary>
+        public void SetEpoch(PaseoEpoch value)
         {
-            foreach (var value in PaseoEpochs.All)
-                epochButtons[(int)value].EnableInClassList(EpochOnClass, value == epoch);
+            epoch = value;
+            Gauge.SetEpoch(value);
+            if (!Gauge.Dragging)
+                epochFlashYear.text = PaseoEpochs.Label(value);
+            PaseoUiKit.SetHidden(eraChip, value == PaseoEpoch.Actualidad);
         }
 
-        /// <summary>Shows the year large for a moment; «Actualidad» says so without the illustrative note.</summary>
-        public void FlashEpoch(PaseoEpoch epoch)
+        /// <summary>The recorder shows the camera as it is: it has no years to offer.</summary>
+        public void SetErasAvailable(bool available)
         {
-            epochFlashYear.text = PaseoEpochs.Label(epoch);
-            PaseoUiKit.SetHidden(epochFlash.Q("epoca-nota"), epoch == PaseoEpoch.Actualidad);
-            epochFlash.AddToClassList(EpochFlashShownClass);
-            epochFlashHide?.Pause();
-            epochFlashHide = epochFlash.schedule.Execute(() => epochFlash.RemoveFromClassList(EpochFlashShownClass));
-            epochFlashHide.ExecuteLater((long)(PaseoEpochs.TotalSeconds * 1000f));
+            erasAvailable = available;
+            Refresh();
         }
+
+        /// <summary>The year on top pops once (the chip, not a footnote, says the models are illustrative).</summary>
+        public void FlashEpoch(PaseoEpoch value)
+        {
+            epochFlashYear.text = PaseoEpochs.Label(value);
+            epochFlashYear.AddToClassList(YearPopClass);
+            yearPopEnd?.Pause();
+            yearPopEnd = epochFlashYear.schedule.Execute(() => epochFlashYear.RemoveFromClassList(YearPopClass));
+            yearPopEnd.ExecuteLater(180);
+        }
+
+        // The counter while the anchor moves; «Hoy» for today.
+        void ShowYear(int year) =>
+            epochFlashYear.text = year == PaseoFondeo.TodayYear ? PaseoEpochs.Label(PaseoEpoch.Actualidad) : year.ToString();
 
         public void SetStatus(string text, PaseoStatusLevel level)
         {
@@ -193,10 +272,10 @@ namespace AncorRA.AR
             pill.EnableInClassList("paseo-pill--error", level == PaseoStatusLevel.Error);
         }
 
-        // One message at a time for the visitor: the pill gives way to the card, except for an error (never hidden).
+        // One message at a time for the visitor: the pill gives way to the panel, except for an error (never hidden).
         // The team always sees it.
         void UpdatePill() =>
-            PaseoUiKit.SetHidden(pill, !teamTools && !PaseoUiKit.IsHidden(card) && statusLevel != PaseoStatusLevel.Error);
+            PaseoUiKit.SetHidden(pill, !teamTools && !PaseoUiKit.IsHidden(panel) && statusLevel != PaseoStatusLevel.Error);
 
         /// <summary>What the search is doing (PaseoActivity). A new match or discard pops so the eye catches it.</summary>
         public void SetActivity(PaseoActivityLine line)
@@ -234,8 +313,7 @@ namespace AncorRA.AR
             PaseoUiKit.SetHidden(stopCapture, !busy);
             stopCapture.SetEnabled(recording);
             stopCapture.text = recording ? "Detener captura y guardar" : "Preparando o guardando…";
-            PaseoUiKit.SetHidden(card, busy || Card.Kind == PaseoCardKind.None);
-            UpdatePill();
+            Refresh();
         }
 
         public void SetCard(PaseoCard next)
@@ -243,9 +321,14 @@ namespace AncorRA.AR
             if (next.Equals(Card))
                 return;
             bool newContent = next.Kind != Card.Kind || next.Title != Card.Title;
+            // A building that was located and is gone: the anchor drags on the bottom (and a refusal under the finger).
+            if (Card.Located && !next.Located)
+            {
+                Gauge.Drag();
+                PaseoHaptics.Lost();
+            }
             Card = next;
-            PaseoUiKit.SetHidden(card, capturing || next.Kind == PaseoCardKind.None);
-            UpdatePill();
+            Refresh();
             if (next.Kind == PaseoCardKind.None)
                 return;
             title.text = next.Title;
@@ -253,12 +336,34 @@ namespace AncorRA.AR
             PaseoUiKit.SetHidden(subtitle, string.IsNullOrEmpty(next.Subtitle));
             PaseoUiKit.SetHidden(mark, next.Kind != PaseoCardKind.Building);
             mark.EnableInClassList(PendingMarkClass, !next.Confirmed);
-            PaseoUiKit.SetHidden(info, next.Kind != PaseoCardKind.Building || !next.HasInfo);
+            panel.EnableInClassList(HintPanelClass, next.Kind == PaseoCardKind.Hint);
+            panel.EnableInClassList(ConfirmingPanelClass, next.Kind == PaseoCardKind.Building && !next.Confirmed);
+            panel.EnableInClassList(LocatedPanelClass, next.Located);
             if (!newContent)
                 return;
             // Start below and transparent; the USS transition brings it up once the class goes on the next frames.
-            card.AddToClassList(EnteringClass);
-            card.schedule.Execute(() => card.RemoveFromClassList(EnteringClass)).ExecuteLater(30);
+            panel.AddToClassList(EnteringClass);
+            panel.schedule.Execute(() => panel.RemoveFromClassList(EnteringClass)).ExecuteLater(30);
+        }
+
+        // Visibility that depends on the card, the capture state and whether the years are on offer.
+        void Refresh()
+        {
+            bool shown = !capturing && Card.Kind != PaseoCardKind.None;
+            PaseoUiKit.SetHidden(panel, !shown);
+            // The info button and travelling in time belong to a confirmed building only.
+            PaseoUiKit.SetHidden(info, !(shown && Card.Located && Card.HasInfo));
+            bool travel = shown && Card.Located && erasAvailable;
+            Gauge.SetInteractive(travel);
+            PaseoUiKit.SetHidden(Gauge.Root, !erasAvailable || capturing);
+            heading.EnableInClassList(HeadingShownClass, travel);
+            PaseoUiKit.SetHidden(heading, !travel);
+            Finder = shown ? PaseoFinder.For(Card) : PaseoFinderState.Hidden;
+            PaseoUiKit.SetHidden(finder, Finder == PaseoFinderState.Hidden);
+            finder.EnableInClassList(PaseoFinder.SearchingClass, Finder == PaseoFinderState.Searching);
+            finder.EnableInClassList(PaseoFinder.ConfirmingClass, Finder == PaseoFinderState.Confirming);
+            finder.EnableInClassList(PaseoFinder.LocatedClass, Finder == PaseoFinderState.Located);
+            UpdatePill();
         }
     }
 }

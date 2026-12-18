@@ -23,6 +23,42 @@ Idioma: textos en pantalla y logs en español; comentarios del código en inglé
 **Historia completa** (versiones 1.1–1.3.6, pruebas de terreno, pilotos, decisiones): `Docs/HISTORIA.md`. Leerla solo si
 la tarea lo necesita. Tags: `archivo/cartel-pace` (app del cartel), `archivo/pilotos-immersal` (pilotos Immersal y Geospatial).
 
+## Interfaz «Fondeo» (18-dic-2026, rama `mejoras-campus-offline`, **APK compilado; falta verlo en el teléfono con la escala corregida**)
+
+- Las épocas se eligen bajando un ancla de bronce en una columna de agua al borde derecho (`PaseoAnchorGauge`, `PaseoWater`,
+  `PaseoSeaDraw`, `PaseoHangingAnchor`, `PaseoFondeo`, `PaseoHaptics`). Bienvenida nueva: bahía de noche, ancla grande que se mece,
+  logo UCN. Paleta azul bahía + amarillo señal. **Especificación: `Docs/DISENO-INTERFAZ.md`, sección «Fondeo».**
+- 18-dic, segunda vuelta: la península de Coquimbo de la bienvenida pasó a ser una carta náutica simple (`Tools/CartaCoquimbo.py`,
+  desde `Tools/Marca/coquimbo-curvas.webp`: costa, dos cumbres, líneas de profundidad; colores pensados para la mezcla lineal del
+  proyecto, donde un blanco tenue sale gris). El ancla de inicio oscila como péndulo, sube y baja con el oleaje, tiene un halo
+  cálido y cae al tocar «Comenzar» (vuelve si se niega la cámara). El ancla del agua es más grande (56 px) y tiene halo; al
+  arrastrar se ilumina el año donde caerá; al ubicar un edificio hace dos bajadas cortas para invitar a moverla.
+- EditMode: 655 pruebas, 654 aprobadas, 1 ignorada que ya lo estaba. Vista previa: 14 pantallas × 2 en `Logs/ui-preview/`;
+  si existen `Logs/ui-preview/fondo-vertical.jpg` y `fondo-horizontal.jpg` (fotos del campus, no van a Git), se usan de fondo.
+- **Pendiente en el teléfono:** arrastre y vibración, rendimiento del agua animada, horizontal, Campus Offline con el ancla.
+
+## Interfaz v3 y ícono (17-dic-2026, rama `codex/rediseno-interfaz`, **sin compilar ni ver en el teléfono**)
+
+- Rediseño de las pantallas del público (bienvenida con curvas de nivel y logo UCN, panel inferior compacto con años, visor de
+  esquinas por estado, hoja de ayuda, ficha, versión horizontal). **Especificación: `Docs/DISENO-INTERFAZ.md`, sección «Rediseño v3».**
+  Código: `PaseoCameraView`, `PaseoWelcomeView`, `PaseoHelpView`, `PaseoBuildingInfoView`, `PaseoFinder`, `PaseoOrientation`,
+  `PaseoGlyph`, `Paseo.uss`. EditMode: 629 pruebas, 628 aprobadas, 0 fallan, 1 ignorada que ya lo estaba.
+- Marca en `Assets/AncoRA/Paseo/_Ui/Marca/` (ver su `LEEME.md`): SVG fuente + PNG que usa la app. **Pendiente:** confirmar con la
+  UCN el uso del logo recoloreado.
+- Ícono de Android: `PaseoIcon.Apply` (lo llama `BuildAndroidTo`; PNG de `Tools/GenerarIcono.js`). Ya asignado en `ProjectSettings`.
+- `PaseoPanel.asset`: referencia 390×390 con **`Expand`** (también en `PaseoSetup.LoadOrCreatePanelSettings`; una prueba lo fija).
+  Con la anterior (390×844, ancho) el panel horizontal quedaba inutilizable. `Shrink` (el de la v3) escala por el lado **mayor**:
+  en el teléfono del usuario (18-dic) un 1080×2400 quedaba de 176 puntos de ancho y toda la interfaz 2,2× más grande. La vista
+  previa ahora dibuja a 1080×2400 con la escala real del panel y anota en el log los puntos que resultan.
+- **Ver la interfaz sin teléfono:** menú `AncoRA/Paseo/Vista previa de la interfaz (PNG)` (`AncorRA.Editor.PaseoUiPreview.RenderAll`)
+  escribe 24 PNG (12 pantallas × vertical/horizontal) en `Logs/ui-preview/`. Funciona en batch **sin `-nographics`**:
+  `Start-Process 'C:\Program Files\Unity\Hub\Editor\6000.6.0f1\Editor\Unity.exe' -ArgumentList '-batchmode','-projectPath',<repo>,'-executeMethod','AncorRA.Editor.PaseoUiPreview.RenderAll','-quit' -Wait`.
+- **Pendiente / por ver en el teléfono:** (1) el chip «Recreación ilustrativa» sale desde el inicio porque la época por defecto es 1950;
+  (2) en horizontal el panel tapa las esquinas de abajo del visor; (3) un nombre largo («Ciencias Básicas») se parte en dos líneas junto
+  a «Conocer ›»; (4) botones «Ver 1950/1980/2000» en la ficha (necesitan épocas listas por edificio); (5) pantalla propia de «sin
+  cámara» con «Abrir ajustes» (hoy solo cambia a rojo la nota de la bienvenida); (6) Campus Offline comparte vistas y USS, sin probar
+  en su escena; (7) cambio de época y permisos con el panel nuevo.
+
 ## Estado (2026-11-25, versión 1.6.2, código Android 32, rama `nicowo`)
 
 - **Meta: demo en el campus el 7-dic.** Calendario y lista de la visita 1: `Docs/PLAN-2026-11-25.md` (recorta

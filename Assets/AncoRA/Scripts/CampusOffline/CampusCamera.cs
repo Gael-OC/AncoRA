@@ -13,6 +13,7 @@ namespace AncorRA.AR
         readonly float[] nativePose = new float[7];
         public RectInt ImageBounds { get; private set; }
         public bool HasAlternateFraming { get; private set; }
+        public bool HasZoomFraming { get; private set; }
 
 #if UNITY_ANDROID && !UNITY_EDITOR
         // See the versioned structs in the ARCore XR plugin's UnityXRNativePtrs.h.
@@ -30,7 +31,7 @@ namespace AncorRA.AR
 #endif
 
         public bool TryRead(ARCameraManager manager, ARSession session, Camera camera, Transform origin,
-            long stamp, byte[] gray, float[] K, out Pose world, out IntPtr identity, bool crop = false)
+            long stamp, byte[] gray, float[] K, out Pose world, out IntPtr identity, bool crop = false, bool zoom = false)
         {
             identity = IntPtr.Zero;
             world = default;
@@ -78,11 +79,16 @@ namespace AncorRA.AR
                 bool swapped = (quarter & 1) != 0;
                 int inputWidth = swapped ? image.height : image.width;
                 int inputHeight = swapped ? image.width : image.height;
-                var bounds = CampusOpticalFrame.FrameBounds(inputWidth, inputHeight, Width, Height, crop);
+                var full = CampusOpticalFrame.FrameBounds(inputWidth, inputHeight, Width, Height, false);
+                var cropped = CampusOpticalFrame.FrameBounds(inputWidth, inputHeight, Width, Height, true);
+                var zoomed = CampusOpticalFrame.FrameBounds(inputWidth, inputHeight, Width, Height, false,
+                    CampusOpticalFrame.RecoveryZoom);
+                var bounds = zoom ? zoomed : crop ? cropped : full;
                 int left = Mathf.Max(0, bounds.xMin), top = Mathf.Max(0, bounds.yMin);
                 int right = Mathf.Min(Width, bounds.xMax), bottom = Mathf.Min(Height, bounds.yMax);
                 ImageBounds = new RectInt(left, top, right - left, bottom - top);
-                HasAlternateFraming = inputWidth * Height != inputHeight * Width;
+                HasAlternateFraming = full != cropped;
+                HasZoomFraming = zoomed != cropped && zoomed != full;
                 float sx = (float)bounds.width / inputWidth, sy = (float)bounds.height / inputHeight;
                 var principal = CampusOpticalFrame.FromRaw(intrinsics.principalPoint, image.width, image.height, quarter);
                 K[0] = (swapped ? intrinsics.focalLength.y : intrinsics.focalLength.x) * sx;
