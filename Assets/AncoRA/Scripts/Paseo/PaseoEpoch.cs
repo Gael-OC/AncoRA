@@ -72,8 +72,8 @@ namespace AncorRA.AR
     public static class PaseoEpochs
     {
         public const int Count = 4;
-        /// <summary>First run opens on the oldest era: showing the building as it was is the point of the app.</summary>
-        public const PaseoEpoch Default = PaseoEpoch.Y1950;
+        /// <summary>The app opens on today, with the anchor at the surface; the visitor lowers it to go back (18-dic-2026).</summary>
+        public const PaseoEpoch Default = PaseoEpoch.Actualidad;
 
         // The leaving model comes down, a short pause with the real building, then the new one goes up.
         public const float OutSeconds = 0.6f;

@@ -17,7 +17,8 @@ namespace AncorRA.AR
     {
         public const string HintTitle = "Apunta a un edificio";
         public const string HintSubtitle = "Mueve el teléfono despacio.";
-        public const string BuildingSubtitle = "Toca un año para ver cómo era.";
+        // A building seen on its first localization only: asks for a moment of stillness until a second one agrees.
+        public const string ConfirmingSubtitle = "Reconociendo el edificio. Mantén quieto el teléfono un momento.";
         public const string LookUpTitle = "Levanta el teléfono";
         public const string LookUpSubtitle = "Apunta a la fachada del edificio, a la altura del pecho.";
 
@@ -40,11 +41,17 @@ namespace AncorRA.AR
 
         public static PaseoCard None => default;
 
+        /// <summary>A building recognised and confirmed: the years and the info button are offered.</summary>
+        public bool Located => Kind == PaseoCardKind.Building && Confirmed;
+
         public static PaseoCard Hint(string title, string subtitle) => new(PaseoCardKind.Hint, title, subtitle, false);
 
-        /// <summary>The recognised building: its name and the fixed invitation to the era selector (the description lives in the info sheet).</summary>
+        /// <summary>
+        /// The recognised building. Unconfirmed it asks to hold still; confirmed it has no text (the years sit below the
+        /// card and the description lives in the info sheet).
+        /// </summary>
         public static PaseoCard Building(string name, bool hasInfo = false, bool confirmed = true) =>
-            new(PaseoCardKind.Building, name, BuildingSubtitle, confirmed, hasInfo);
+            new(PaseoCardKind.Building, name, confirmed ? "" : ConfirmingSubtitle, confirmed, hasInfo);
 
         /// <summary>The Campus Offline card shows its description inline.</summary>
         public static PaseoCard Building(string name, string description) =>

@@ -239,7 +239,7 @@ namespace AncorRA.Tests
             var buildings = PaseoSimulationGeometry.LoadBuildings(PaseoSimulationGeometry.DataRoot);
             Assert.GreaterOrEqual(buildings.Count, 4);
             var teologia = buildings.Single(b => b.Id == "Teologia");
-            Assert.IsTrue(teologia.FrontDeclared, "Teología declares «parque.frente»");
+            Assert.IsTrue(teologia.FrontDeclared, "Teología declares «frente»");
             float ground = PaseoSimulationGeometry.GroundY(buildings);
             foreach (var building in buildings)
             {

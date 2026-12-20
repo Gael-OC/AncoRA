@@ -80,7 +80,7 @@ namespace AncorRA.Tests
             Material[] materials = null;
             try
             {
-                var shader = Shader.Find(PaseoParkBuilder.ShaderName);
+                var shader = Shader.Find("AncoRA/Paseo/Bloques");
                 materials = PaseoEpochModelImporter.CreateMaterials(shader, epoch);
                 Assert.AreEqual(6, materials.Length);
                 Assert.AreEqual(expectedTextures, materials.Count(m => m.GetTexture("_BaseMap") != null));
@@ -128,6 +128,7 @@ namespace AncorRA.Tests
         {
             foreach (var epoch in PaseoEpochs.All)
                 Assert.AreEqual(epoch, PaseoEpochs.Parse(PaseoEpochs.Key(epoch)));
+            Assert.AreEqual(PaseoEpoch.Actualidad, PaseoEpochs.Default, "the app opens on today");
             Assert.AreEqual(PaseoEpochs.Default, PaseoEpochs.Parse("1920"));
             Assert.AreEqual(PaseoEpochs.Default, PaseoEpochs.Parse(null));
         }

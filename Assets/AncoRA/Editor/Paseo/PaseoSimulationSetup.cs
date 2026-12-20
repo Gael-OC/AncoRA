@@ -193,9 +193,9 @@ namespace AncorRA.Editor
 
         static Material LoadOrCreateMaterial(string path, Color color)
         {
-            // The park's shader has its own fixed light: URP Lit came out black, because the simulated environment is drawn
+            // The models' shader has its own fixed light: URP Lit came out black, because the simulated environment is drawn
             // in a scene of its own where URP finds no main light.
-            var shader = Shader.Find(PaseoParkBuilder.ShaderName) ?? Shader.Find("Universal Render Pipeline/Unlit");
+            var shader = Shader.Find(PaseoBuildingModelBuilder.ShaderName) ?? Shader.Find("Universal Render Pipeline/Unlit");
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (material == null)
             {

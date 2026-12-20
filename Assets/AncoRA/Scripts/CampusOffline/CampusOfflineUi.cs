@@ -11,6 +11,7 @@ namespace AncorRA.AR
         [SerializeField] Font regularFont, strongFont;
         PaseoCameraView cameraView;
         PaseoWelcomeView welcome;
+        PaseoHelpView helpView;
         PaseoBuildingInfoView infoView;
         PaseoLabelsView labels;
         PaseoLabelItem[] items;
@@ -22,7 +23,6 @@ namespace AncorRA.AR
 #endif
         PaseoMapContent visibleBuilding;
         Button replay, live, fixture, calibrate, record, stopRecording, shareRecording;
-        bool park = true;
         float nextPanelUpdate;
 
         public void Configure(CampusOfflineTour controller, StyleSheet sheet, Font regular, Font strong)
@@ -39,26 +39,23 @@ namespace AncorRA.AR
             if (styleSheet != null) root.styleSheets.Add(styleSheet);
             root.AddToClassList("paseo-root");
             root.pickingMode = PickingMode.Ignore;
+            // The shared views follow the landscape rules of Paseo.uss through a class on the root.
+            root.RegisterCallback<GeometryChangedEvent>(UpdateOrientation);
             labels = new PaseoLabelsView();
             items = new PaseoLabelItem[tour.Buildings.Length];
             root.Add(labels.Root);
+            // The camera overlay covers the whole screen and keeps its own content to the safe area.
+            cameraView = new PaseoCameraView();
+            root.Add(cameraView.Root);
             safe = new VisualElement { pickingMode = PickingMode.Ignore };
             safe.AddToClassList("paseo-safe");
             root.Add(safe);
-            cameraView = new PaseoCameraView();
-            safe.Add(cameraView.Root);
             infoView = new PaseoBuildingInfoView();
             infoView.CloseRequested += infoView.Hide;
             cameraView.InfoRequested += OpenInfo;
             safe.Add(infoView.Root);
-            cameraView.HelpRequested += () => { if (!calibration.Active) welcome.Show(); };
-            cameraView.ParkToggled += () =>
-            {
-                park = !park;
-                cameraView.SetPark(park);
-                tour.TogglePark();
-            };
-            cameraView.SetEpoch(PaseoEpochs.Parse(PlayerPrefs.GetString("AncoRA.Campus.Epoca")));
+            cameraView.HelpRequested += () => { if (!calibration.Active) helpView.Show(); };
+            cameraView.SetEpoch(PaseoEpochs.Default);
             cameraView.EpochRequested += era =>
             {
                 tour.SetEpoch(era);
@@ -70,9 +67,7 @@ namespace AncorRA.AR
                 if (!calibration.Active) developerPanel.ToggleInClassList(PaseoUiKit.HiddenClass);
             }) { text = "Prueba" };
             dev.AddToClassList("paseo-park");
-            dev.style.left = 4;
-            dev.style.right = StyleKeyword.Auto;
-            dev.style.top = 4;
+            dev.AddToClassList("campus-dev-shortcut");
             safe.Add(dev);
             stopRecording = new Button(() =>
             {
@@ -80,15 +75,13 @@ namespace AncorRA.AR
                 PaseoUiKit.SetHidden(developerPanel, false);
             }) { text = "Detener grabación" };
             stopRecording.AddToClassList("paseo-park");
-            stopRecording.style.top = 4;
+            stopRecording.AddToClassList("campus-dev-shortcut");
+            stopRecording.AddToClassList("campus-dev-shortcut--recording");
             PaseoUiKit.SetHidden(stopRecording, true);
             safe.Add(stopRecording);
-            developerPanel = new VisualElement { name = "localizacion-offline" };
+            developerPanel = new ScrollView { name = "localizacion-offline" };
             developerPanel.AddToClassList("paseo-section");
-            developerPanel.style.position = Position.Absolute;
-            developerPanel.style.top = 86;
-            developerPanel.style.left = 8;
-            developerPanel.style.right = 8;
+            developerPanel.AddToClassList("campus-dev-panel");
             developerPanel.Add(PaseoUiKit.Text("Localización del campus", "paseo-section__title", true));
             diagnostic = PaseoUiKit.Text("", "paseo-sheet__hint");
             developerPanel.Add(diagnostic);
@@ -127,6 +120,8 @@ namespace AncorRA.AR
             calibration = new CampusCalibrationPanel(tour, cameraView);
             safe.Add(calibration.Root);
 
+            helpView = new PaseoHelpView();
+            root.Add(helpView.Root);
             welcome = new PaseoWelcomeView();
             welcome.ShowMessage("La cámara localiza las fachadas sin conexión. La ubicación es opcional.");
             welcome.Started += () =>
@@ -135,13 +130,16 @@ namespace AncorRA.AR
                 welcome.Hide();
             };
             if (tour.HasReplay)
-                welcome.Root.Add(Control("Ver una pose reproducida", () => { welcome.Hide(); tour.ReplayNext(); }));
-            safe.Add(welcome.Root);
+                welcome.Root.Q("bienvenida-principal").Add(Control("Ver una pose reproducida", () => { welcome.Hide(); tour.ReplayNext(); }));
+            root.Add(welcome.Root);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             train = new PaseoTrainEvent(tour.Buildings, root);
 #endif
             PaseoUiKit.ApplyFonts(root, regularFont, strongFont);
         }
+
+        static void UpdateOrientation(GeometryChangedEvent change) =>
+            PaseoOrientation.Apply((VisualElement)change.currentTarget, change.newRect.width, change.newRect.height);
 
         static Button Control(string text, System.Action action)
         {
@@ -153,7 +151,7 @@ namespace AncorRA.AR
         void OpenInfo()
         {
             var building = visibleBuilding;
-            if (building == null || !building.HasInfo || welcome.Visible || calibration.Active ||
+            if (building == null || !building.HasInfo || welcome.Visible || helpView.IsOpen || calibration.Active ||
                 !PaseoUiKit.IsHidden(developerPanel))
                 return;
             infoView.Show(building.BuildingName, building.BuiltYear, building.Description, building.Photo);
@@ -171,6 +169,9 @@ namespace AncorRA.AR
             safe.style.top = nw.y;
             safe.style.right = root.layout.width - se.x;
             safe.style.bottom = root.layout.height - se.y;
+            welcome.SetSafeInsets(nw.x, nw.y, root.layout.width - se.x, root.layout.height - se.y);
+            cameraView.SetSafeInsets(nw.x, nw.y, root.layout.width - se.x, root.layout.height - se.y);
+            helpView.SetSafeInsets(nw.x, nw.y, root.layout.width - se.x, root.layout.height - se.y);
 
             var visible = default(PaseoMapContent);
             Vector2 focus = new(.5f, .5f);
@@ -193,7 +194,7 @@ namespace AncorRA.AR
                 items[i] = new PaseoLabelItem(b.BuildingName, point);
             }
             calibration.Tick();
-            bool unobstructed = !welcome.Visible && !calibration.Active && PaseoUiKit.IsHidden(developerPanel);
+            bool unobstructed = !welcome.Visible && !helpView.IsOpen && !calibration.Active && PaseoUiKit.IsHidden(developerPanel);
             if (infoView.IsOpen && (visible != visibleBuilding || !unobstructed))
                 infoView.Hide();
             visibleBuilding = visible;
@@ -203,8 +204,18 @@ namespace AncorRA.AR
             labels.Set(items);
             cameraView.SetCard(calibration.Active ? PaseoCard.None : visible != null ? PaseoCard.Building(visible.BuildingName, hasInfo: visible.HasInfo) :
                 tour.Aligned ? PaseoCard.None : PaseoCard.Hint(PaseoCard.HintTitle, PaseoCard.HintSubtitle));
-            cameraView.SetStatus(tour.State, tour.State.Contains("Pose confirmada") ? PaseoStatusLevel.Ok :
-                tour.State.Contains("Seguimiento perdido") ? PaseoStatusLevel.Error : PaseoStatusLevel.Waiting);
+            string state = tour.State;
+            bool error = state.Contains("Seguimiento perdido") || state.Contains("No se pudo");
+            string message = tour.InReplay ? state : state switch
+            {
+                "Pose confirmada" => "Ubicación encontrada",
+                "Seguimiento perdido" => "Mueve el teléfono despacio",
+                "Coincidencia insuficiente" => "Apunta a una fachada completa",
+                "No se pudo iniciar el recorrido" or "No se pudo localizar. Intenta otra vez" => state,
+                _ => "Buscando la fachada",
+            };
+            cameraView.SetStatus(message, error ? PaseoStatusLevel.Error :
+                tour.Aligned ? PaseoStatusLevel.Ok : PaseoStatusLevel.Waiting);
             if (Time.unscaledTime >= nextPanelUpdate)
             {
                 nextPanelUpdate = Time.unscaledTime + .25f;
@@ -237,6 +248,7 @@ namespace AncorRA.AR
 #endif
             calibration?.Close();
             var document = GetComponent<UIDocument>();
+            document.rootVisualElement?.UnregisterCallback<GeometryChangedEvent>(UpdateOrientation);
             document.rootVisualElement?.Clear();
         }
     }
