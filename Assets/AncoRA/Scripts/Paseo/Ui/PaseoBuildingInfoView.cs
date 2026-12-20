@@ -5,7 +5,7 @@ using UnityEngine.UIElements;
 namespace AncorRA.AR
 {
     /// <summary>
-    /// The building info sheet: a bottom sheet over the camera with an optional photo, the name, the year it was built and
+    /// The building info sheet: a floating sheet over the camera with an optional photo, the name, the year it was built and
     /// the description (edificio.json «descripcion», «construido», «foto»). Opened by the card button; closed by its own
     /// button. Built in code so EditMode tests can read it without a panel.
     /// </summary>
@@ -31,17 +31,20 @@ namespace AncorRA.AR
             Root.AddToClassList("paseo-info");
             Root.AddToClassList(ClosedClass);
 
-            var grabber = new VisualElement();
-            grabber.AddToClassList("paseo-sheet__grabber");
-            Root.Add(grabber);
-
-            scroll = new ScrollView { name = "ficha-scroll" };
-            scroll.AddToClassList("paseo-info__scroll");
-            Root.Add(scroll);
+            // Portrait: photo over the text. Landscape: photo on the left, text on the right (USS).
+            var body = new VisualElement { name = "ficha-cuerpo" };
+            body.AddToClassList("paseo-info__body");
+            Root.Add(body);
 
             photo = new VisualElement { name = "ficha-foto" };
             photo.AddToClassList("paseo-info__photo");
-            scroll.Add(photo);
+            body.Add(photo);
+
+            scroll = new ScrollView { name = "ficha-scroll" };
+            scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            scroll.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+            scroll.AddToClassList("paseo-info__scroll");
+            body.Add(scroll);
 
             var row = new VisualElement();
             row.AddToClassList("paseo-info__row");

@@ -1,6 +1,8 @@
 # AncoRA Campus Offline
 
-La prueba Android usa AR Foundation y ARCore para sostener `AnclaCampus` en la sesión. Una pose geométricamente válida coloca las cuatro cajas del paseo. Los modelos históricos existentes de Teología, Ciencias Básicas y X1 se instancian cuando su edificio se acerca o entra en vista. EIC conserva su caja. La bienvenida, las tarjetas, el parque y el selector de épocas reutilizan componentes del paseo.
+Para trabajar con los mapas propios, usa el proyecto aislado y el APK DEV de Campus Offline. El [informe del 17 de diciembre](CampusOffline-Localizacion-2026-12-17.md) contiene las pruebas de localización, seguimiento y alineación de la versión 0.6.4.
+
+La prueba Android usa el marco de seguimiento de AR Foundation y ARCore. Tras confirmar la ubicación, la raíz común `AnclaCampus` coloca las cuatro cajas del paseo y la visibilidad se decide por edificio. Los modelos históricos existentes de Teología, Ciencias Básicas y X1 se instancian cuando su edificio se acerca o entra en vista. EIC conserva su caja. La bienvenida, las tarjetas, el parque y el selector de épocas reutilizan componentes del paseo.
 
 **Prueba** abre el panel con fachada candidata, inliers, confianza, motivo de descarte, memoria de Unity, FPS y tiempos. **Volver a localizar** inicia un intento nuevo y vuelve a medir la primera pose. **Reproducir siguiente pose** recorre poses calculadas previamente y un rechazo de control. La reproducción usa una cámara virtual en el punto estimado y se identifica en pantalla. **Procesar foto de prueba**, disponible al copiar una consulta por ADB, ejecuta el mismo XFeat y PnP del APK con luminancia grabada y se identifica como reproducción.
 
@@ -97,11 +99,13 @@ Desde la versión 0.5.1, las cajas offline respetan el búfer de profundidad y l
 
 La versión 0.6.1 usa bordes amarillos finos sin relleno para las cajas de diagnóstico. EIC se dibuja como dos alas y se muestra en vivo mientras EIC sea la última fachada confirmada y la cámara esté a 22 m o menos del contorno de un ala. X1 ajusta el límite delantero y la base, Teología el ancho y el plano de fachada y Ciencias Básicas el giro y la profundidad. Los ajustes salen de la nube métrica SIFT y se contrastaron con proyecciones en fotos registradas. La colocación física se comprueba en terreno.
 
-La versión 0.6.2 de prueba añade el [tren de 1950](Tren1950.md) sobre el anclaje de Campus Offline. Tras localizar el campus en vivo, selecciona 1950 y apunta al círculo desde la zona de observación durante cinco segundos. Durante la reproducción de poses, la calibración y la pausa de la cámara, el tren queda desactivado.
+La versión 0.6.5 DEV incorpora el [tren de 1950 actualizado](Tren1950.md), con vía en subida, sonido por vagón y fachadas de época. Tras localizar el campus en vivo, selecciona 1950 y apunta durante dos segundos al círculo entre Ciencias Básicas y Teología desde la zona de observación. Durante la reproducción de poses, la calibración y la pausa de la cámara, el tren queda desactivado.
+
+La versión 0.6.6 DEV incorpora el [rediseño de interfaz](DISENO-INTERFAZ.md) con bienvenida UCN, ayuda dedicada, visor por estado, tarjeta compacta e ícono adaptativo. El APK admite uso vertical y horizontal. El panel de Prueba conserva los controles de localización y grabación y puede desplazarse en pantallas bajas.
 
 La versión 0.6.3 incorpora la [ficha del edificio](DISENO-INTERFAZ.md#ficha-del-edificio) del Paseo. El botón «Conocer el edificio» aparece si el `edificio.json` tiene una descripción. La foto y el año se muestran cuando están disponibles.
 
-La corrección compara cuánto movería las esquinas de otras cajas que quedan en el encuadre. Un desplazamiento mayor de 0,75 m en esas cajas pide otra observación de la misma fachada. Si cambia la fachada y la propuesta mueve más de 1 m el punto de la cámara, gira más de 6° o mueve más de 1,6 m otra caja en el encuadre, la app mantiene el anclaje. **Volver a localizar** permite iniciar un anclaje directo. El ZIP del recorrido guarda el mayor desplazamiento estimado y la geometría de las dos secciones de EIC.
+Desde la versión 0.6.4, la corrección comprueba las esquinas de todas las cajas visibles, incluida la de la fachada localizada. Si alguna esquina se desplazaría más de 1,6 m, mantiene el anclaje. Una corrección débil o con desplazamiento visible superior a 0,75 m pide otra observación concordante de la misma fachada. Al cambiar de fachada también se conserva el anclaje si la propuesta mueve más de 1 m el punto de la cámara o gira más de 6°. **Volver a localizar** permite reiniciar el anclaje. El ZIP registra el desplazamiento máximo de las cajas visibles en `max_desplazamiento_cajas_visibles_m`.
 
 ## Grabar un recorrido para revisar las cajas
 

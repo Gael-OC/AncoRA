@@ -82,6 +82,8 @@ namespace AncorRA.AR
         public event Action<float> OcclusionRangeRequested;
         public event Action<string> EditBuildingRequested;
         public event Action DiagnosticBoxesRequested;
+        /// <summary>Visitor view (false) or team view (true) on the camera.</summary>
+        public event Action<bool> TeamViewRequested;
         // Every button pressed, for the debug log.
         public event Action<PaseoSheetAction> Pressed;
 
@@ -185,6 +187,44 @@ namespace AncorRA.AR
             Resolution.Notice += ShowToast;
             scroll.Insert(0, Resolution.Root);
             return Resolution;
+        }
+
+        VisualElement viewPicks;
+
+        /// <summary>
+        /// «Vista»: what the camera shows. Visitante is the client's screen (one message, no search details); Equipo adds the
+        /// status pill and the search activity. Goes first in the sheet.
+        /// </summary>
+        public void AttachViewMode(bool team)
+        {
+            if (viewPicks != null)
+                return;
+            var section = new VisualElement { name = "equipo-vista" };
+            section.AddToClassList("paseo-section");
+            section.Add(PaseoUiKit.Text("Vista de la cámara", "paseo-section__title"));
+            viewPicks = new VisualElement();
+            viewPicks.AddToClassList("paseo-picks");
+            foreach (bool value in new[] { false, true })
+            {
+                bool chosen = value;
+                var button = new Button(() => TeamViewRequested?.Invoke(chosen))
+                    { text = value ? "Equipo" : "Visitante", name = value ? "vista-equipo" : "vista-visitante" };
+                button.AddToClassList("paseo-pick");
+                button.AddToClassList(PaseoUiKit.StrongClass);
+                viewPicks.Add(button);
+            }
+            section.Add(viewPicks);
+            section.Add(PaseoUiKit.Text("Visitante muestra lo mismo que verá el cliente. Cinco toques en la esquina abren esta hoja.", "paseo-sheet__hint"));
+            scroll.Insert(0, section);
+            SetTeamView(team);
+        }
+
+        public void SetTeamView(bool team)
+        {
+            if (viewPicks == null)
+                return;
+            viewPicks.Q<Button>("vista-equipo").EnableInClassList(PaseoRecordPanel.OnClass, team);
+            viewPicks.Q<Button>("vista-visitante").EnableInClassList(PaseoRecordPanel.OnClass, !team);
         }
 
         public void AttachDemoMaps(IReadOnlyList<int> mapIds, int selected)

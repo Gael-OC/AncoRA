@@ -1,0 +1,43 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+using UnityEngine;
+
+namespace AncorRA.AR
+{
+    internal static class PaseoPeriodRenderer
+    {
+        public enum Surface { Metal, Plaster, Street }
+
+        public static Material Finish(Vector3 metres, Surface surface)
+        {
+            var material = new Material(Resources.Load<Shader>("PaseoSteamMetal"));
+            material.SetVector("_Meters", new Vector4(metres.x, metres.y, metres.z, (float)surface));
+            return material;
+        }
+
+        public static Mesh Upload(PaseoPeriodMesh source, string name, Vector3 metres)
+        {
+            var vertices = new Vector3[source.Positions.Count];
+            var normals = new Vector3[vertices.Length];
+            var colors = new Color32[vertices.Length];
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                var p = source.Positions[i];
+                var n = source.Normals[i];
+                int c = source.Colors[i];
+                vertices[i] = new Vector3(p.X / metres.x, p.Y / metres.y, p.Z / metres.z);
+                normals[i] = new Vector3(n.X * metres.x, n.Y * metres.y, n.Z * metres.z).normalized;
+                byte glass = (c & PaseoPeriodMesh.GlassFlag) == 0 ? (byte)0 : (byte)255;
+                colors[i] = new Color32((byte)(c >> 16), (byte)(c >> 8), (byte)c, glass);
+            }
+            var mesh = new Mesh { name = name };
+            if (vertices.Length > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.vertices = vertices;
+            mesh.normals = normals;
+            mesh.colors32 = colors;
+            mesh.SetTriangles(source.Indices, 0);
+            mesh.UploadMeshData(true);
+            return mesh;
+        }
+    }
+}
+#endif

@@ -26,7 +26,17 @@ namespace AncorRA.AR
         double cameraTimestamp;
         bool hasDisplay;
 
-        public PaseoOcclusionMode Mode { get; private set; }
+        PaseoOcclusionMode preferred;
+        bool suspended;
+        public PaseoOcclusionMode Mode => suspended ? PaseoOcclusionMode.Off : preferred;
+
+        // Temporarily disable both depth paths without overwriting the visitor's settings.
+        internal void SuspendForStreet(bool value)
+        {
+            if (suspended == value) return;
+            suspended = value;
+            if (isActiveAndEnabled && manager != null) ApplyMode();
+        }
         public float RangeMeters { get; private set; } = 5f;
         public string Status { get; private set; } = "Sin oclusión";
 
@@ -38,7 +48,7 @@ namespace AncorRA.AR
             manager = GetComponent<AROcclusionManager>();
             cameraManager.frameReceived += CameraFrame;
             int saved = PlayerPrefs.GetInt(Key, (int)defaultMode);
-            Mode = saved >= 0 && saved <= 2 ? (PaseoOcclusionMode)saved : defaultMode;
+            preferred = saved >= 0 && saved <= 2 ? (PaseoOcclusionMode)saved : defaultMode;
             float range = PlayerPrefs.GetFloat(Key + ".Distancia", 5f);
             RangeMeters = range == 3f || range == 5f || range == 8f ? range : 5f;
             ApplyMode();
@@ -48,7 +58,7 @@ namespace AncorRA.AR
         {
             if (mode < PaseoOcclusionMode.Off || mode > PaseoOcclusionMode.Normal)
                 return;
-            Mode = mode;
+            preferred = mode;
             PlayerPrefs.SetInt(Key, (int)mode);
             PlayerPrefs.Save();
             ApplyMode();

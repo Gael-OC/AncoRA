@@ -103,10 +103,12 @@ namespace AncorRA.AR
 
     public static class CampusOpticalFrame
     {
-        public static RectInt FrameBounds(int width, int height, int outputWidth, int outputHeight, bool crop)
+        public const float RecoveryZoom = 4f / 3f;
+
+        public static RectInt FrameBounds(int width, int height, int outputWidth, int outputHeight, bool crop, float zoom = 1f)
         {
             float sx = (float)outputWidth / width, sy = (float)outputHeight / height;
-            float scale = crop ? Mathf.Max(sx, sy) : Mathf.Min(sx, sy);
+            float scale = (crop ? Mathf.Max(sx, sy) : Mathf.Min(sx, sy)) * zoom;
             int usedWidth = Mathf.RoundToInt(width * scale);
             int usedHeight = Mathf.RoundToInt(height * scale);
             return new RectInt((outputWidth - usedWidth) / 2, (outputHeight - usedHeight) / 2, usedWidth, usedHeight);
@@ -137,6 +139,7 @@ namespace AncorRA.AR
     public sealed class CampusCorrection
     {
         public bool HasPose { get; private set; }
+        public bool AwaitingConfirmation => pendingTime != float.NegativeInfinity;
         public Pose Target { get; private set; }
         Pose pending;
         float pendingTime = float.NegativeInfinity;
@@ -146,15 +149,17 @@ namespace AncorRA.AR
         public void Reset()
         {
             HasPose = false;
-            pendingTime = float.NegativeInfinity;
+            ClearPending();
             targetSector = null;
         }
 
+        public void ClearPending() => pendingTime = float.NegativeInfinity;
+
         public bool TryAccept(Pose pose, Vector3 opticalPosition, float now, out string reason,
-            bool weakAcquisition = false, string sector = null, float visibleDisplacement = 0f)
+            bool weakObservation = false, string sector = null, float visibleDisplacement = 0f)
         {
             reason = "";
-            if (!HasPose && weakAcquisition && !AgreesWithPending(pose, opticalPosition, now, 5f, sector))
+            if (!HasPose && weakObservation && !AgreesWithPending(pose, opticalPosition, now, 5f, sector))
             {
                 reason = "La primera pose necesita otra observación concordante.";
                 return false;
@@ -164,20 +169,20 @@ namespace AncorRA.AR
                 // Compare the displacement where the user stands, regardless of distance from the map origin.
                 float meters = Displacement(Target, pose, opticalPosition);
                 float angle = Quaternion.Angle(Target.rotation, pose.rotation);
-                if (meters > 5f || angle > 25f)
+                if (meters > 5f || angle > 25f || visibleDisplacement > 1.6f)
                 {
                     reason = "Corrección fuera de rango. Usa Volver a localizar.";
-                    pendingTime = float.NegativeInfinity;
+                    ClearPending();
                     return false;
                 }
                 bool changesSector = !string.IsNullOrEmpty(targetSector) && sector != targetSector;
-                if (changesSector && (meters > 1f || angle > 6f || visibleDisplacement > 1.6f))
+                if (changesSector && (meters > 1f || angle > 6f))
                 {
                     reason = "El cambio de fachada desplazaría el campus. Apunta a esa fachada y usa Volver a localizar.";
-                    pendingTime = float.NegativeInfinity;
+                    ClearPending();
                     return false;
                 }
-                if ((meters > .40f || angle > 4f || visibleDisplacement > .75f) &&
+                if ((weakObservation || meters > .40f || angle > 4f || visibleDisplacement > .75f) &&
                     !AgreesWithPending(pose, opticalPosition, now, 12f, sector))
                 {
                     reason = "La corrección necesita otra pose concordante.";
@@ -187,7 +192,7 @@ namespace AncorRA.AR
             HasPose = true;
             Target = pose;
             targetSector = sector;
-            pendingTime = float.NegativeInfinity;
+            ClearPending();
             return true;
         }
 

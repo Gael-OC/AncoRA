@@ -27,11 +27,10 @@ namespace AncorRA.AR
         [SerializeField] bool hasGps;
         [SerializeField] double latitude;
         [SerializeField] double longitude;
-        // The animated park over and around the box (null when edificio.json has no «parque»).
-        [SerializeField] PaseoPark park;
         // Normalized mesh baked in the Editor; scales with the measured box and shares its pose.
         [SerializeField] Transform buildingModel;
         [SerializeField] string modelStyle;
+        [SerializeField] float modelMargin = 0.4f;
         // Era models (index = PaseoEpoch). 2000 is the demo model above and «Actualidad» has none; an era without its own
         // model falls back to the demo model.
         [SerializeField] Transform[] epochModels = new Transform[PaseoEpochs.Count];
@@ -43,8 +42,6 @@ namespace AncorRA.AR
 
         // The building is on screen (the tour located it).
         bool shown;
-        // The park switch of the camera view: the park shows only while the box does and the switch is on.
-        bool parkEnabled = true;
         bool showDiagnosticBox;
 
         // The era on show and, while it changes, the one leaving (PaseoEpochs.Evaluate drives both cuts).
@@ -76,7 +73,6 @@ namespace AncorRA.AR
         public bool BoxHidden => boxHidden;
         public bool Searchable => searchable;
         public EdificioFacadeFrame Box => box;
-        public PaseoPark Park => park;
         public Transform BuildingModel => buildingModel;
         public string ModelStyle => modelStyle;
         public PaseoEpoch Epoch => epoch;
@@ -109,19 +105,19 @@ namespace AncorRA.AR
         public float LocalYaw => transform.localEulerAngles.y;
         public Vector3 SizeMeters => new(box.WidthMeters, box.HeightMeters, box.DepthMeters);
 
-        /// <summary>
-        /// How far a building model reaches past each side of its box. The model has to hide the real building: a localization
-        /// a few decimetres off would otherwise let the real facade peek out at the edges. Metres, not a share of the box,
-        /// because the error is in metres. Only sideways: the floor stays on the ground and the roof at the box top, where the
-        /// park of some buildings stands (PaseoParkLayout); the error of a localization is mostly horizontal.
-        /// </summary>
-        public const float ModelMarginSideMeters = 0.4f;
+        /// <summary>Model coverage beyond each side and the top of the measured box, in metres.</summary>
+        public float ModelMargin => modelMargin;
+        public static Vector3 ModelScale(Vector3 size, float margin = 0.4f) =>
+            new(size.x + 2f * margin, size.y + margin, size.z + 2f * margin);
+        public static Vector3 ModelPosition(float margin) => new(0f, margin * 0.5f, 0f);
 
-        /// <summary>The scale of a model (a unit box centred on the origin, floor at y = -0.5) for a box of <paramref name="size"/>.</summary>
-        public static Vector3 ModelScale(Vector3 size) =>
-            new(size.x + 2f * ModelMarginSideMeters, size.y, size.z + 2f * ModelMarginSideMeters);
+        void FitModel(Transform model, Vector3 size)
+        {
+            model.localScale = ModelScale(size, modelMargin);
+            model.localPosition = ModelPosition(modelMargin);
+        }
 
-        static void FitModel(Transform model, Vector3 size) => model.localScale = ModelScale(size);
+        public void SetModelMargin(float margin) => modelMargin = margin;
 
         /// <summary>Editor setup (PaseoSetup.Prepare).</summary>
         public void Configure(int[] maps, int referenceMap, string building, string displayName, string buildingDescription,
@@ -155,9 +151,6 @@ namespace AncorRA.AR
 
         /// <summary>Editor setup (PaseoSetup.Prepare).</summary>
         public void SetSearchable(bool value) => searchable = value;
-
-        /// <summary>Editor setup (PaseoSetup.Prepare): the park built under the box, or none.</summary>
-        public void SetPark(PaseoPark builtPark) => park = builtPark;
 
         /// <summary>Editor setup: replaces the diagnostic frame with an opaque model.</summary>
         public void SetBuildingModel(Transform model, string style)
@@ -244,6 +237,36 @@ namespace AncorRA.AR
             renderer.SetPropertyBlock(revealBlock);
         }
 
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+        Mesh periodMesh;
+        Material periodFinish;
+
+        // Campus Offline can attach the model after the era was selected. Resolve it on first display.
+        void PrepareStreetFront(Transform model)
+        {
+            if (!Application.isPlaying || !PaseoDebug.Enabled || model != OwnEpochModel(PaseoEpoch.Y1950)
+                || !model.TryGetComponent<MeshFilter>(out var filter) || !model.TryGetComponent<MeshRenderer>(out var renderer))
+                return;
+            if (periodMesh == null)
+            {
+                Vector3 size = model.localScale;
+                var source = PaseoPeriodBuilding.Create(buildingId, size.x, size.y, size.z);
+                if (source == null) return;
+                periodMesh = PaseoPeriodRenderer.Upload(source, $"Fachada 1950 {buildingId}", size);
+                periodFinish = PaseoPeriodRenderer.Finish(size, PaseoPeriodRenderer.Surface.Plaster);
+            }
+            if (filter.sharedMesh == periodMesh) return;
+            filter.sharedMesh = periodMesh;
+            renderer.sharedMaterials = new[] { periodFinish };
+        }
+
+        void OnDestroy()
+        {
+            if (periodMesh != null) Destroy(periodMesh);
+            if (periodFinish != null) Destroy(periodFinish);
+        }
+#endif
+
         void ApplyModels()
         {
             var current = ModelFor(epoch);
@@ -251,6 +274,9 @@ namespace AncorRA.AR
             foreach (var model in AllModels())
             {
                 bool on = shown && !boxHidden && (model == current || model == outgoing);
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+                if (on) PrepareStreetFront(model);
+#endif
                 model.gameObject.SetActive(on);
                 if (!changing)
                     SetReveal(model, 1f);
@@ -281,8 +307,6 @@ namespace AncorRA.AR
             box.SetSolid(solid);
             foreach (var model in AllModels())
                 FitModel(model, size);
-            if (park != null)
-                park.Relayout(size);
         }
 
         public void SetVisible(bool visible)
@@ -290,19 +314,6 @@ namespace AncorRA.AR
             shown = visible;
             box.SetVisible(visible && !boxHidden && (!HasModels || showDiagnosticBox));
             ApplyModels();
-            ApplyPark();
-        }
-
-        public void SetParkEnabled(bool enabled)
-        {
-            parkEnabled = enabled;
-            ApplyPark();
-        }
-
-        void ApplyPark()
-        {
-            if (park != null)
-                park.gameObject.SetActive(shown && parkEnabled && !boxHidden);
         }
     }
 }
