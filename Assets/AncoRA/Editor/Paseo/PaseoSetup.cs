@@ -57,6 +57,7 @@ namespace AncorRA.Editor
         const string BoxShaderName = "AncoRA/Paseo/Caja";
         // The building models: flat colour with a fixed light, tested against the depth buffer.
         const string BlocksShaderPath = "Assets/AncoRA/Paseo/_Materiales/PaseoBloques.shader";
+        const string PbrBuildingShaderPath = "Assets/AncoRA/Paseo/_Materiales/PaseoEdificioPBR.shader";
         // The SDK tries back to back only for its startup burst (15 s or 10 successes in all), then every 2 s: at the
         // second building, with a map that fails most tries, the two agreeing localizations the filter needs took long.
         // Starting value of the session interval; PaseoTour then follows PaseoPace (fast while searching, slow on a settled building).
@@ -482,8 +483,15 @@ namespace AncorRA.Editor
                 content.SetBuildingModel(PaseoBuildingModelBuilder.Build(boxObject.transform, buildingId, building.modelo,
                     size, paths.DataRoot + "/_Modelos", modelMaterials), building.modelo);
                 foreach (var epoch in EpochsWithOwnModel)
+                {
+                    var materials = PaseoEpochModelImporter.HasCustomModel(buildingId, epoch)
+                        ? PaseoBuildingModelBuilder.CreateEpochMaterials(
+                            $"{paths.MaterialsFolder}/Edificios/{buildingId}/{PaseoEpochs.Key(epoch)}",
+                            LoadShader(PbrBuildingShaderPath), epoch, buildingId)
+                        : epochMaterials[(int)epoch];
                     content.SetEpochModel(epoch, PaseoBuildingModelBuilder.BuildEpoch(boxObject.transform, buildingId, epoch,
-                        size, paths.DataRoot + "/_Modelos", epochMaterials[(int)epoch]));
+                        size, paths.DataRoot + "/_Modelos", materials));
+                }
             }
             if (campus)
             {
@@ -636,7 +644,8 @@ namespace AncorRA.Editor
                     ownFilter == null || ownFilter.sharedMesh == null || !AssetDatabase.Contains(ownFilter.sharedMesh) ||
                     ownFilter.sharedMesh == filter.sharedMesh ||
                     ownRenderer == null || ownRenderer.sharedMaterials.Length != ownFilter.sharedMesh.subMeshCount ||
-                    ownRenderer.sharedMaterials.Any(m => m == null || m.shader == null || m.shader.name != PaseoBuildingModelBuilder.ShaderName))
+                    ownRenderer.sharedMaterials.Any(m => m == null || m.shader == null ||
+                        (m.shader.name != PaseoBuildingModelBuilder.ShaderName && m.shader.name != PaseoBuildingModelBuilder.PbrShaderName)))
                     errors.Add($"{label}: falta el modelo de {PaseoEpochs.Label(epoch)} o no coincide con la caja. Correr Prepare.");
             }
         }

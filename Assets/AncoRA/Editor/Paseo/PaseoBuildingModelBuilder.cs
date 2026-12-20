@@ -14,6 +14,8 @@ namespace AncorRA.Editor
     {
         /// <summary>Flat colour with a fixed light, tested against the depth buffer (PaseoBloques.shader).</summary>
         public const string ShaderName = "AncoRA/Paseo/Bloques";
+        /// <summary>Single-variant lightweight PBR shader for authored historic buildings (PaseoEdificioPBR.shader).</summary>
+        public const string PbrShaderName = "AncoRA/Paseo/EdificioPBR";
         const int Wall = 0, Trim = 1, Glass = 2, Roof = 3, Accent = 4;
 
         public static Material[] CreateMaterials(string folder, Shader shader) => CreateMaterials(folder, shader,
@@ -24,11 +26,11 @@ namespace AncorRA.Editor
                 new Color(0.12f, 0.30f, 0.35f), new Color(0.65f, 0.25f, 0.13f), new Color(0.20f, 0.49f, 0.47f)
             });
 
-        /// <summary>Original colours/textures from the supplied model of 1950 or 1980.</summary>
-        public static Material[] CreateEpochMaterials(string folder, Shader shader, PaseoEpoch epoch)
+        /// <summary>Original colours/textures from the supplied model of 1950 or 1980, or a per-building authored model.</summary>
+        public static Material[] CreateEpochMaterials(string folder, Shader shader, PaseoEpoch epoch, string buildingId = null)
         {
             Directory.CreateDirectory(folder);
-            var materials = PaseoEpochModelImporter.CreateMaterials(shader, epoch);
+            var materials = PaseoEpochModelImporter.CreateMaterials(shader, epoch, buildingId);
             foreach (var material in materials)
                 AssetDatabase.CreateAsset(material, $"{folder}/{material.name}.mat");
             return materials;
@@ -62,7 +64,7 @@ namespace AncorRA.Editor
         public static Transform BuildEpoch(Transform parent, string id, PaseoEpoch epoch, Vector3 size, string folder, Material[] materials)
         {
             Directory.CreateDirectory(folder);
-            var mesh = CreateEpochMesh(epoch);
+            var mesh = CreateEpochMesh(epoch, PaseoEpochModelImporter.HasCustomModel(id, epoch) ? id : null);
             mesh.name = $"Edificio {PaseoEpochs.Key(epoch)} {id}";
             AssetDatabase.CreateAsset(mesh, $"{folder}/{id}-{PaseoEpochs.Key(epoch)}.asset");
             return Place(parent, $"Edificio {PaseoEpochs.Key(epoch)} {id}", mesh, size, materials);
@@ -153,7 +155,7 @@ namespace AncorRA.Editor
 
         // Imported geometry is normalized to a unit box centred at the origin. Each building's measured size is
         // applied by Place/SetSize, keeping every era in the same reference frame.
-        internal static Mesh CreateEpochMesh(PaseoEpoch epoch) => PaseoEpochModelImporter.CreateMesh(epoch);
+        internal static Mesh CreateEpochMesh(PaseoEpoch epoch, string buildingId = null) => PaseoEpochModelImporter.CreateMesh(epoch, buildingId);
 
         sealed class Geometry
         {
