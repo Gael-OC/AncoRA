@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Reflection;
 using AncorRA.AR;
 using NUnit.Framework;
 using UnityEditor;
@@ -113,6 +114,47 @@ namespace AncorRA.Editor
         }
 
         [Test]
+        public void NativeSessionReplacementInvalidatesTheOldSearch()
+        {
+            var owner = new GameObject("Campus de prueba");
+            var content = new GameObject("Caja de prueba");
+            try
+            {
+                var tour = owner.AddComponent<CampusOfflineTour>();
+                var camera = owner.AddComponent<Camera>();
+                var box = content.AddComponent<EdificioFacadeFrame>();
+                var building = content.AddComponent<PaseoMapContent>();
+                building.Configure(Array.Empty<int>(), 0, "Teologia", "Teología", "", box);
+                building.SetPose(Vector3.zero, 0f, true);
+                building.SetVisible(true);
+                tour.Configure(owner.transform, owner.transform, camera, null,
+                    new[] { building }, null, null, null);
+                var observe = typeof(CampusOfflineTour).GetMethod("ObserveNativeSession",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                bool Observe(IntPtr handle) => (bool)observe.Invoke(tour, new object[] { handle });
+
+                var first = new IntPtr(1);
+                var second = new IntPtr(2);
+                Assert.That(Observe(IntPtr.Zero), Is.False);
+                Assert.That(Observe(first), Is.True);
+                Assert.That(Observe(first), Is.True);
+                Assert.That(building.IsDrawn, Is.True);
+                Assert.That(Observe(second), Is.False);
+                Assert.That(building.IsDrawn, Is.False);
+                Assert.That(Observe(second), Is.True);
+                building.SetVisible(true);
+                Assert.That(Observe(IntPtr.Zero), Is.False);
+                Assert.That(building.IsDrawn, Is.False);
+                Assert.That(Observe(second), Is.True);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(content);
+                UnityEngine.Object.DestroyImmediate(owner);
+            }
+        }
+
+        [Test]
         public void AWeakCorrectionNeedsFreshAgreementAfterAnInterruptedSequence()
         {
             var filter = new CampusCorrection();
@@ -145,6 +187,32 @@ namespace AncorRA.Editor
                 Assert.That(frame.HorizontalDistanceSquared(new Vector3(10f, 0f, 8f)), Is.EqualTo(9f).Within(.0001));
                 Assert.That(mesh.GetIndexCount(0), Is.EqualTo(24 * 36));
                 Assert.That(mesh.GetIndexCount(1), Is.Zero);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(box); }
+        }
+
+        [Test]
+        public void SectionCanFollowTheBaseAtBothEndsWithoutMovingItsRoof()
+        {
+            var box = new GameObject("Caja X1");
+            try
+            {
+                var frame = box.AddComponent<EdificioFacadeFrame>();
+                frame.SetSize(20f, 4f, 8f);
+                frame.SetSections(new[]
+                {
+                    new EdificioFacadeFrame.Section
+                    {
+                        sizeFraction = Vector3.one, baseOffsetFraction = new Vector2(0f, -.125f),
+                    },
+                });
+                frame.SetDepthWireframe(true);
+                var vertices = box.GetComponent<MeshFilter>().sharedMesh.vertices;
+                Assert.That(vertices, Does.Contain(new Vector3(-10f, -2f, 4f)));
+                Assert.That(vertices, Does.Contain(new Vector3(10f, -2.5f, 4f)));
+                Assert.That(vertices, Does.Contain(new Vector3(-10f, 2f, 4f)));
+                Assert.That(vertices, Does.Contain(new Vector3(10f, 2f, 4f)));
+                Assert.That(frame.HorizontalDistanceSquared(new Vector3(11f, 0f, 4f)), Is.EqualTo(1f));
             }
             finally { UnityEngine.Object.DestroyImmediate(box); }
         }

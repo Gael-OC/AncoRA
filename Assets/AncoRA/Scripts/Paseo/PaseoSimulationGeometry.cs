@@ -14,7 +14,7 @@ namespace AncorRA.AR
         public readonly Vector3 Center;
         public readonly float Yaw;
         public readonly Vector3 Size;
-        /// <summary>edificio.json «parque.frente» (+z, -z, +x, -x, in the box frame), or null when the building has no park.</summary>
+        /// <summary>edificio.json «frente» (+z, -z, +x, -x, in the box frame), or null when the building declares none.</summary>
         public readonly string Front;
 
         public PaseoSimInput(string id, string name, Vector3 center, float yaw, Vector3 size, string front)
@@ -40,7 +40,7 @@ namespace AncorRA.AR
         public readonly Vector3 Front;
         /// <summary>Half the box depth measured along <see cref="Front"/>: the distance from the centre to that face.</summary>
         public readonly float FrontHalfDepth;
-        /// <summary>The front came from edificio.json «parque.frente», not from the fallback rule.</summary>
+        /// <summary>The front came from edificio.json «frente», not from the fallback rule.</summary>
         public readonly bool FrontDeclared;
 
         public PaseoSimBuilding(string id, string name, Vector3 center, float yaw, Vector3 size, Vector3 front, float frontHalfDepth, bool frontDeclared)
@@ -64,9 +64,9 @@ namespace AncorRA.AR
     /// of the scene, which in campus mode is the campus frame (x east, y up, z north): the XR Space of the tour sits at the
     /// origin, so the box of a building is at its edificio.json «campus» pose.
     /// <para>
-    /// Which face is the front: «parque.frente» when the building has a park (the face the park stands on); otherwise the
+    /// Which face is the front: edificio.json «frente» when the building declares it; otherwise the
     /// long face of the box (the faces whose extent is the larger of width and depth) that looks away from the other
-    /// buildings, on the guess that the sidewalks are outside the cluster. It is a guess, like «parque.frente».
+    /// buildings, on the guess that the sidewalks are outside the cluster. It is a guess, like «frente».
     /// </para>
     /// </summary>
     public static class PaseoSimulationGeometry
@@ -248,13 +248,15 @@ namespace AncorRA.AR
                     continue;
                 var p = config.campus.posicion;
                 inputs.Add(new PaseoSimInput(id, config.nombre, new Vector3(p[0], p[1], p[2]), config.campus.giro,
-                    new Vector3(config.tamano[0], config.tamano[1], config.tamano[2]), PaseoConfig.HasPark(config) ? config.parque.frente : null));
+                    new Vector3(config.tamano[0], config.tamano[1], config.tamano[2]), Front(config)));
                 configs[id] = config;
             }
             return inputs;
         }
 
-        /// <summary>The «parque.frente» of a building folder, or null when it has no park (read by the Play-mode simulation).</summary>
+        static string Front(PaseoBuildingConfig config) => string.IsNullOrWhiteSpace(config.frente) ? null : config.frente;
+
+        /// <summary>The «frente» of a building folder, or null when it declares none (read by the Play-mode simulation).</summary>
         public static string ReadFront(string dataRoot, string buildingId)
         {
             string file = Path.Combine(dataRoot, buildingId, PaseoConfig.FileName);
@@ -262,8 +264,7 @@ namespace AncorRA.AR
                 return null;
             try
             {
-                var config = PaseoConfig.Parse(File.ReadAllText(file));
-                return PaseoConfig.HasPark(config) ? config.parque.frente : null;
+                return Front(PaseoConfig.Parse(File.ReadAllText(file)));
             }
             catch (System.FormatException)
             {

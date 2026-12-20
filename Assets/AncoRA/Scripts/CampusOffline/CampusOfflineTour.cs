@@ -66,7 +66,6 @@ namespace AncorRA.AR
         ResourceRequest[] modelRequests;
         bool[] modelsLoaded;
         bool begun, replayMode, wasTracking, trackingInterrupted, paused, fixtureAttempt;
-        bool park = true;
         IntPtr nativeSession;
         int generation, capturedGeneration;
         long capturedStamp;
@@ -171,7 +170,7 @@ namespace AncorRA.AR
                 if (building.BuildingId == "EIC") eic = building;
             }
             Show(false);
-            SetEpoch(PaseoEpochs.Parse(PlayerPrefs.GetString("AncoRA.Campus.Epoca")), false);
+            SetEpoch(PaseoEpochs.Default, false);
             cameraManager.frameReceived += OnFrame;
             ARSession.stateChanged += OnTrackingStateChanged;
         }
@@ -243,13 +242,9 @@ namespace AncorRA.AR
             if (epochFilter != null) epochFilter.SetEpoch(value, animated);
         }
 
-        public void TogglePark()
-        {
-            park = !park;
-            foreach (var b in buildings) b.SetParkEnabled(park);
-        }
+        public void ResetSearch() => ResetSearch("reinicio_busqueda");
 
-        public void ResetSearch()
+        void ResetSearch(string boundary)
         {
             generation++;
             correction.Reset();
@@ -267,7 +262,17 @@ namespace AncorRA.AR
             reason = "";
             last = null;
             lastAnchorSector = "";
-            RecordBoundary("reinicio_busqueda");
+            RecordBoundary(boundary);
+        }
+
+        internal bool ObserveNativeSession(IntPtr current)
+        {
+            if (current == nativeSession) return current != IntPtr.Zero;
+            bool hadSession = nativeSession != IntPtr.Zero;
+            nativeSession = current;
+            if (!hadSession) return true;
+            ResetSearch("sesion_nativa_cambio");
+            return false;
         }
 
         public void SetCalibrationMode(bool active)
@@ -383,13 +388,7 @@ namespace AncorRA.AR
                 reason = "Esperando imagen e intrínsecos sincronizados con ARCore.";
                 return;
             }
-            if (nativeSession != IntPtr.Zero && nativeSession != sessionId)
-            {
-                nativeSession = sessionId;
-                ResetSearch();
-                return;
-            }
-            nativeSession = sessionId;
+            if (!ObserveNativeSession(sessionId)) return;
             capturedStamp = frame.timestampNs.Value;
             opticalPose = physical;
             capturedGeneration = generation;
@@ -509,6 +508,10 @@ namespace AncorRA.AR
             if (begun && !replayMode)
             {
                 bool tracking = !paused && ARSession.state == ARSessionState.SessionTracking;
+#if UNITY_ANDROID && !UNITY_EDITOR
+                // SessionTracking can survive a native session transition. Check before consuming any worker result.
+                if (tracking) ObserveNativeSession(CampusCamera.NativeSession(session));
+#endif
                 if (wasTracking && (!tracking || trackingInterrupted))
                 {
                     generation++;

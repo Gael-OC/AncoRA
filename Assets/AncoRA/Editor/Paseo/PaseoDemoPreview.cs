@@ -23,7 +23,7 @@ namespace AncorRA.Editor
                 .Where(c => c.BuildingModel != null).OrderBy(c => c.BuildingId).ToArray();
             var preview = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
             UnityEngine.SceneManagement.SceneManager.SetActiveScene(preview);
-            var groundMaterial = new Material(Shader.Find(PaseoParkBuilder.ShaderName)) { renderQueue = (int)RenderQueue.Geometry };
+            var groundMaterial = new Material(Shader.Find(PaseoBuildingModelBuilder.ShaderName)) { renderQueue = (int)RenderQueue.Geometry };
             groundMaterial.SetColor("_BaseColor", new Color(0.75f, 0.80f, 0.73f));
             try
             {
@@ -63,8 +63,6 @@ namespace AncorRA.Editor
                         child.gameObject.layer = 31;
                     clone.gameObject.SetActive(true);
                     clone.SetVisible(true);
-                    if (clone.Park != null)
-                        clone.Park.SendMessage("Update");
                 }
                 camera.orthographicSize = 35f;
                 camera.transform.position = new Vector3(65f, 57f, 65f);

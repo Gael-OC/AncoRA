@@ -33,12 +33,8 @@ namespace AncorRA.AR
         const float GpsAccuracyWantedMeters = 5f;
         const float GpsUpdateMeters = 0f;
         const float GpsRetrySeconds = 30f;
-        // 1 = on (default), 0 = off. A new key, so the saved prefix keeps its meaning.
-        const string ParkKey = PaseoBoxStore.DefaultPrefix + "Parque";
         const string DemoMapKey = PaseoBoxStore.DefaultPrefix + "MapaDemo";
         const string DiagnosticBoxesKey = PaseoBoxStore.DefaultPrefix + "CajasDemo";
-        // The era of the era selector (PaseoEpochs.Key); missing = PaseoEpochs.Default.
-        const string EpochKey = PaseoBoxStore.DefaultPrefix + "Epoca";
         string editBuildingId;
         public bool DiagnosticBoxes { get; private set; }
         public string EditBuildingId => editBuildingId;
@@ -150,8 +146,6 @@ namespace AncorRA.AR
         // The phone test (PaseoPhoneTest) and the image size it or the team chose (PaseoResolution); the test stops when the tour ends.
         readonly CancellationTokenSource lifetime = new();
 
-        /// <summary>The animated park over each box is on (kept on the phone; on by default).</summary>
-        public bool ParkEnabled { get; private set; } = true;
         /// <summary>The era on show (kept on the phone). Every building and the camera filter follow it.</summary>
         public PaseoEpoch Epoch { get; private set; } = PaseoEpochs.Default;
         public PaseoEpochFilter EpochFilter => epochFilter;
@@ -359,8 +353,8 @@ namespace AncorRA.AR
             session = sdk != null ? sdk.Session as ImmersalSession : null;
             XRMapVisualization.pointCloudVisible = false;
             store = new PaseoBoxStore();
-            ParkEnabled = PlayerPrefs.GetInt(ParkKey, 1) != 0;
-            Epoch = PaseoEpochs.Parse(PlayerPrefs.GetString(EpochKey, PaseoEpochs.Key(PaseoEpochs.Default)));
+            // Every opening starts today: the last era chosen is not kept.
+            Epoch = PaseoEpochs.Default;
             if (epochFilter != null)
                 epochFilter.SetEpoch(Epoch, animate: false);
             DiagnosticBoxes = PlayerPrefs.GetInt(DiagnosticBoxesKey, 0) != 0;
@@ -400,7 +394,6 @@ namespace AncorRA.AR
                     mapLoad.Add(mapId);
                 }
                 ApplyStored(runtime);
-                content.SetParkEnabled(ParkEnabled);
                 content.SetEpoch(Epoch, animate: false);
                 content.SetDiagnosticBox(DiagnosticBoxes);
                 content.SetVisible(false);
@@ -1138,25 +1131,12 @@ namespace AncorRA.AR
             edited.InitialPlacementPending = false;
         }
 
-        /// <summary>Turns the animated park on or off for every building and keeps the choice on the phone.</summary>
-        public void SetParkEnabled(bool enabled)
-        {
-            ParkEnabled = enabled;
-            PlayerPrefs.SetInt(ParkKey, enabled ? 1 : 0);
-            PlayerPrefs.Save();
-            foreach (var content in contents)
-                content.SetParkEnabled(enabled);
-            Debug.Log($"{Tag} PARQUE {(enabled ? "encendido" : "apagado")}");
-        }
-
-        /// <summary>Shows another era on every building, with the model change and the camera filter animated; kept on the phone.</summary>
+        /// <summary>Shows another era on every building, with the model change and the camera filter animated (not kept: the app opens on today).</summary>
         public void SetEpoch(PaseoEpoch epoch)
         {
             if (epoch == Epoch)
                 return;
             Epoch = epoch;
-            PlayerPrefs.SetString(EpochKey, PaseoEpochs.Key(epoch));
-            PlayerPrefs.Save();
             foreach (var content in contents)
                 content.SetEpoch(epoch, animate: true);
             if (epochFilter != null)

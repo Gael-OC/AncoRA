@@ -19,11 +19,11 @@ SOURCE = os.path.join(ROOT, 'Tools', 'Marca', 'coquimbo-curvas.webp')
 MARCA = os.path.join(ROOT, 'Assets', 'AncoRA', 'Paseo', '_Ui', 'Marca')
 VECT = os.path.join(MARCA, 'Vectores')
 
-# Crops of the source (x, y, width, height) and the PNG size for each layout. Vertical: a band across the bottom of the
-# welcome (390 x 480 points, drawn at 2x) with the tip of the peninsula under the title. Horizontal: the left column
-# (440 x 390 points) behind the anchor.
+# Crops of the source (x, y, width, height) and the PNG size for each layout. Vertical: a band across the top of the
+# welcome behind the anchor (390 x 350 points, drawn at 2x), faded at the top and the bottom so it never reaches the
+# title. Horizontal: the left column (440 x 390 points) behind the anchor, faded towards the text.
 LAYOUTS = {
-    'vertical': ((780, 0, 901, 1109), (780, 960), 'top'),
+    'vertical': ((700, 0, 1250, 1109), (780, 700), 'both'),
     'horizontal': ((700, 0, 1250, 1109), (880, 780), 'right'),
 }
 
@@ -123,7 +123,11 @@ def svg(c, crop, size, fade):
     x, y, w, h = crop
     paths = lambda ds, attrs: ''.join('<path d="%s" %s/>' % (d, attrs) for d in ds)
     # The edge of the picture that falls inside the screen fades out, so the lines do not stop on a hard edge.
-    g = ('x1="0" y1="0" x2="0" y2="1"' if fade == 'top' else 'x1="1" y1="0" x2="0" y2="0"')
+    g = ('x1="0" y1="0" x2="0" y2="1"' if fade in ('top', 'both') else 'x1="1" y1="0" x2="0" y2="0"')
+    stops = ('<stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".22" stop-color="#fff" stop-opacity="1"/>'
+             '<stop offset=".62" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>'
+             if fade == 'both' else
+             '<stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".28" stop-color="#fff" stop-opacity="1"/>')
     # The app blends in linear colour: a pale colour at low opacity comes out much lighter and greyer than in the PNG. So the
     # land is a lighter blue (not white) and the lines stay faint.
     line = 'fill="none" stroke="#CFE2EF" stroke-width="%s" stroke-opacity="%s"'
@@ -135,10 +139,9 @@ def svg(c, crop, size, fade):
         + paths(c['hills'], line % (2.2, 0.12))
         + paths(c['coast'], line % (3.2, 0.32) + ' stroke-linejoin="round"'))
     return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="%d %d %d %d" width="%d" height="%d">'
-            '<defs><linearGradient id="f" gradientUnits="objectBoundingBox" %s>'
-            '<stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".28" stop-color="#fff" stop-opacity="1"/>'
+            '<defs><linearGradient id="f" gradientUnits="objectBoundingBox" %s>%s'
             '</linearGradient><mask id="m" maskContentUnits="userSpaceOnUse"><rect x="%d" y="%d" width="%d" height="%d" fill="url(#f)"/></mask></defs>'
-            '<g mask="url(#m)">%s</g></svg>') % (x, y, w, h, size[0], size[1], g, x, y, w, h, body)
+            '<g mask="url(#m)">%s</g></svg>') % (x, y, w, h, size[0], size[1], g, stops, x, y, w, h, body)
 
 
 def main():

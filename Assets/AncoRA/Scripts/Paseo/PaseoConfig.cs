@@ -32,8 +32,8 @@ namespace AncorRA.AR
         public PaseoGpsPoint gps;
         // Pose of the building box in the frame shared by the whole campus (campus mode); absent = per-building frame.
         public PaseoCampusPose campus;
-        // Animated park over and around the box; JsonUtility builds an empty one when absent (see PaseoConfig.HasPark).
-        public PaseoParkConfig parque;
+        // The face the sidewalk looks at (+z, -z, +x, -x, in the box frame); only the Editor's simulated view reads it.
+        public string frente;
         public List<PaseoMapConfig> mapas = new();
     }
 
@@ -56,42 +56,6 @@ namespace AncorRA.AR
         public float[] posicion;
         public float giro;
         public string nube;
-    }
-
-    /// <summary>Animated park of a building: «tema» picks the content, «escala» the size of the characters, «frente» the front edge.</summary>
-    [Serializable]
-    public sealed class PaseoParkConfig
-    {
-        public static readonly string[] Themes = { "ciencias", "pista", "saludo", "baile", "paseo", "pasillo" };
-        public static readonly string[] Fronts = { "+z", "-z", "+x", "-x" };
-
-        public string tema;
-        public float escala = 1.5f;
-        public string frente = "+z";
-
-        // Theme «pasillo»: a few people walking back and forth along a line that is not tied to the box, e.g. the corridor between
-        // two buildings. «desde» and «hasta» are (este, norte) in the campus frame and «suelo» the height of the ground there, like
-        // «campus.posicion» (x east, y up, z north); «personas» is how many walk.
-        public float[] desde;
-        public float[] hasta;
-        public float suelo;
-        public int personas = 3;
-
-        // The same line in the box frame (x, ground height, z), set by SetBoxLocalLine; not part of edificio.json.
-        [NonSerialized] public Vector3 localFrom;
-        [NonSerialized] public Vector3 localTo;
-
-        public bool HasLine => desde != null && desde.Length == 2 && hasta != null && hasta.Length == 2;
-
-        /// <summary>Puts the campus line in the frame of the box that holds the park (its pose in the campus frame).</summary>
-        public void SetBoxLocalLine(PaseoCampusPose pose)
-        {
-            var toBox = Quaternion.Inverse(Quaternion.Euler(0f, pose.giro, 0f));
-            Vector3 Local(float[] point) =>
-                toBox * new Vector3(point[0] - pose.posicion[0], suelo - pose.posicion[1], point[1] - pose.posicion[2]);
-            localFrom = Local(desde);
-            localTo = Local(hasta);
-        }
     }
 
     [Serializable]
@@ -176,18 +140,16 @@ namespace AncorRA.AR
                 json = EmptyBuilt.Replace(json, "");
             if (string.IsNullOrWhiteSpace(config.foto))
                 json = EmptyPhoto.Replace(json, "");
-            return HasPark(config) ? json : EmptyPark.Replace(json, "");
+            if (string.IsNullOrWhiteSpace(config.frente))
+                json = EmptyFront.Replace(json, "");
+            return json;
         }
 
         static readonly Regex EmptyBuilt = new(@"[ \t]*""construido"":\s*"""",\r?\n");
+        static readonly Regex EmptyFront = new(@"[ \t]*""frente"":\s*"""",\r?\n");
         static readonly Regex EmptyPhoto = new(@"[ \t]*""foto"":\s*"""",\r?\n");
 
         static readonly Regex EmptyCampus = new(@"[ \t]*""campus"":\s*\{[^{}]*\},\r?\n");
-        static readonly Regex EmptyPark = new(@"[ \t]*""parque"":\s*\{[^{}]*\},\r?\n");
-
-        /// <summary>JsonUtility builds an empty «parque» when the key is absent: a park needs a non-blank «tema».</summary>
-        public static bool HasPark(PaseoBuildingConfig config) =>
-            config.parque != null && !string.IsNullOrWhiteSpace(config.parque.tema);
 
         /// <summary>JsonUtility leaves an absent «gps» at 0, 0 (in the Atlantic): that means no centre.</summary>
         public static bool HasGps(PaseoBuildingConfig config) => config.gps != null && (config.gps.latitud != 0.0 || config.gps.longitud != 0.0);
@@ -244,28 +206,6 @@ namespace AncorRA.AR
                 result.Errors.Add($"{where}: «campus.posicion» debe tener tres números (este, altura, norte).");
             else if (campus && (campusPose.posicion.Any(v => !IsFinite(v)) || !IsFinite(campusPose.giro)))
                 result.Errors.Add($"{where}: «campus.posicion» debe tener tres números y «giro» un número.");
-
-            if (HasPark(config))
-            {
-                var park = config.parque;
-                if (Array.IndexOf(PaseoParkConfig.Themes, park.tema) < 0)
-                    result.Errors.Add($"{where}: «parque.tema» «{park.tema}» desconocido (válidos: {string.Join(", ", PaseoParkConfig.Themes)}).");
-                if (!IsFinite(park.escala) || park.escala < 0.5f || park.escala > 4f)
-                    result.Errors.Add($"{where}: «parque.escala» debe estar entre 0,5 y 4.");
-                if (Array.IndexOf(PaseoParkConfig.Fronts, park.frente) < 0)
-                    result.Errors.Add($"{where}: «parque.frente» debe ser +z, -z, +x o -x.");
-                if (park.tema == "pasillo")
-                {
-                    if (!park.HasLine || park.desde.Concat(park.hasta).Any(v => !IsFinite(v)) || !IsFinite(park.suelo))
-                        result.Errors.Add($"{where}: «parque» «pasillo» necesita «desde» y «hasta» con dos números (este, norte) y «suelo».");
-                    else if (Mathf.Abs(park.desde[0] - park.hasta[0]) + Mathf.Abs(park.desde[1] - park.hasta[1]) < 1f)
-                        result.Errors.Add($"{where}: «parque.desde» y «hasta» deben estar a más de 1 m.");
-                    if (!campus)
-                        result.Errors.Add($"{where}: «parque» «pasillo» se mide en el marco del campus: falta «campus».");
-                    if (park.personas < 1 || park.personas > 8)
-                        result.Errors.Add($"{where}: «parque.personas» debe estar entre 1 y 8.");
-                }
-            }
 
             var seen = new HashSet<int>();
             foreach (var map in config.mapas)

@@ -136,6 +136,8 @@ namespace AncorRA.Tests
         public void ADimGaugeIgnoresTapsAndKeepsItsEra()
         {
             var gauge = new PaseoAnchorGauge();
+            Assert.IsTrue(gauge.Interactive, "on by default: the eras can be chosen at any time");
+            gauge.SetInteractive(false);
             int asked = 0;
             gauge.EpochRequested += _ => asked++;
             gauge.PressMark(PaseoEpoch.Y1980);
@@ -145,6 +147,52 @@ namespace AncorRA.Tests
             Assert.AreEqual(PickingMode.Ignore, gauge.Root.Q<Label>("fondeo-1980").pickingMode);
             gauge.SetInteractive(true);
             Assert.AreEqual(PickingMode.Position, gauge.Root.Q<Label>("fondeo-1980").pickingMode);
+        }
+
+        [Test]
+        public void TheDrawerOpensFromItsTabAndPutsItselfAwayAfterAChoice()
+        {
+            var gauge = new PaseoAnchorGauge();
+            var tab = gauge.Root.Q("fondeo-pestana");
+            Assert.AreSame(gauge.Tab, tab);
+            Assert.IsFalse(gauge.IsOpen, "closed at first: only the tab is on screen");
+            Assert.IsTrue(PaseoUiKit.IsHidden(gauge.Root.Q("fondeo-fuera")), "nothing catches taps while closed");
+            Assert.AreEqual(PickingMode.Position, tab.pickingMode);
+            Assert.AreEqual("Hoy", gauge.Root.Q<Label>("fondeo-pestana-anio").text, "the tab says the era on show: today at first");
+
+            gauge.Open();
+            Assert.IsTrue(gauge.IsOpen);
+            Assert.IsTrue(gauge.Root.ClassListContains(PaseoAnchorGauge.OpenClass));
+            Assert.IsFalse(PaseoUiKit.IsHidden(gauge.Root.Q("fondeo-fuera")));
+            Assert.AreEqual(PickingMode.Ignore, tab.pickingMode);
+
+            gauge.PressMark(PaseoEpoch.Y1980);
+            for (int i = 0; i < 150 && gauge.IsOpen; i++)
+                gauge.Step(1f / 30f);
+            Assert.IsFalse(gauge.IsOpen, "closes once the anchor rests on the chosen era");
+            gauge.SetEpoch(PaseoEpoch.Y1980);
+            Assert.AreEqual("1980", gauge.Root.Q<Label>("fondeo-pestana-anio").text);
+
+            gauge.Open();
+            for (int i = 0; i < 30 * 8 && gauge.IsOpen; i++)
+                gauge.Step(1f / 30f);
+            Assert.IsFalse(gauge.IsOpen, "and when nobody touches it for a while");
+
+            gauge.SetInteractive(false);
+            gauge.Open();
+            Assert.IsFalse(gauge.IsOpen, "no drawer while the eras are off");
+        }
+
+        [Test]
+        public void TheTabNudgesOutWhenABuildingIsFound()
+        {
+            var gauge = new PaseoAnchorGauge();
+            gauge.Invite();
+            gauge.Step(0.9f);
+            Assert.IsTrue(gauge.Tab.ClassListContains(PaseoAnchorGauge.InviteClass));
+            for (int i = 0; i < 90; i++)
+                gauge.Step(1f / 30f);
+            Assert.IsFalse(gauge.Tab.ClassListContains(PaseoAnchorGauge.InviteClass), "only for a moment");
         }
 
         [Test]
@@ -184,6 +232,7 @@ namespace AncorRA.Tests
             view.PressStart();
             Assert.AreEqual(1, started);
             Assert.IsTrue(view.Falling);
+            Assert.LessOrEqual(PaseoWelcomeView.FallSeconds, 1f, "the permission dialogs wait for the fall, not much longer");
             view.ShowMessage("Responde los permisos de cámara y ubicación.");
             Assert.IsTrue(view.Falling, "a plain message while the permissions are asked keeps it falling");
             view.ShowError("Sin la cámara la app no puede funcionar.");
