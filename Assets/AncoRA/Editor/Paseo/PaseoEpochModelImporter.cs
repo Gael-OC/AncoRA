@@ -35,7 +35,7 @@ namespace AncorRA.Editor
 
         internal static bool HasCustomModel(string buildingId, PaseoEpoch epoch) =>
             !string.IsNullOrWhiteSpace(buildingId) &&
-            (epoch == PaseoEpoch.Y1950 || epoch == PaseoEpoch.Y1980) &&
+            (epoch == PaseoEpoch.Y1950 || epoch == PaseoEpoch.Y1980 || epoch == PaseoEpoch.Y2000) &&
             File.Exists(PathFor(epoch, buildingId));
 
         static string PathFor(PaseoEpoch epoch, string buildingId) =>
@@ -50,9 +50,10 @@ namespace AncorRA.Editor
 
         static ModelData Load(PaseoEpoch epoch, string buildingId = null)
         {
-            if (epoch != PaseoEpoch.Y1950 && epoch != PaseoEpoch.Y1980)
+            bool custom = HasCustomModel(buildingId, epoch);
+            if (!custom && epoch != PaseoEpoch.Y1950 && epoch != PaseoEpoch.Y1980)
                 throw new ArgumentException($"La época {epoch} no tiene modelo importado.");
-            string path = HasCustomModel(buildingId, epoch) ? PathFor(epoch, buildingId) : PathFor(epoch, null);
+            string path = custom ? PathFor(epoch, buildingId) : PathFor(epoch, null);
             var data = JsonUtility.FromJson<ModelData>(File.ReadAllText(path));
             if (data?.vertices == null || data.vertices.Length == 0 || data.vertices.Length % 3 != 0 ||
                 data.normals == null || data.normals.Length != data.vertices.Length ||
