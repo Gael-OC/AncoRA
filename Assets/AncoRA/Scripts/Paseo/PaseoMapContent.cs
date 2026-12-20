@@ -247,6 +247,9 @@ namespace AncorRA.AR
             if (!Application.isPlaying || !PaseoDebug.Enabled || model != OwnEpochModel(PaseoEpoch.Y1950)
                 || !model.TryGetComponent<MeshFilter>(out var filter) || !model.TryGetComponent<MeshRenderer>(out var renderer))
                 return;
+            // Never replace an authored PBR model (e.g. Barrio Ingles Blender export) with the legacy procedural fallback.
+            if (HasAuthoredPbr(renderer))
+                return;
             if (periodMesh == null)
             {
                 Vector3 size = model.localScale;
@@ -258,6 +261,16 @@ namespace AncorRA.AR
             if (filter.sharedMesh == periodMesh) return;
             filter.sharedMesh = periodMesh;
             renderer.sharedMaterials = new[] { periodFinish };
+        }
+
+        public static bool HasAuthoredPbr(MeshRenderer renderer)
+        {
+            var mats = renderer.sharedMaterials;
+            if (mats == null) return false;
+            for (int i = 0; i < mats.Length; i++)
+                if (mats[i] != null && mats[i].shader != null && mats[i].shader.name == "AncoRA/Paseo/EdificioPBR")
+                    return true;
+            return false;
         }
 
         void OnDestroy()

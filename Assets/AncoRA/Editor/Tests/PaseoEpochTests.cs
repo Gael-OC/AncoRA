@@ -199,6 +199,74 @@ namespace AncorRA.Tests
             finally { Object.DestroyImmediate(host); }
         }
 
+        [TestCase("Teologia")]
+        [TestCase("CienciasBasicas")]
+        [TestCase("X1")]
+        public void Custom1950HeritageModelFitsGroundBudgetAndPbrMaterials(string buildingId)
+        {
+            Assert.IsTrue(PaseoEpochModelImporter.HasCustomModel(buildingId, PaseoEpoch.Y1950));
+            var mesh = PaseoBuildingModelBuilder.CreateEpochMesh(PaseoEpoch.Y1950, buildingId);
+            Material[] materials = null;
+            try
+            {
+                var bounds = mesh.bounds;
+                Assert.AreEqual(-0.5f, bounds.min.y, 1e-4f, "same ground as every other era");
+                Assert.Greater(bounds.max.y, 0.5f, "roof rises above the measured top");
+                Assert.Less(mesh.triangles.Length / 3, 20000, "mobile geometry budget");
+                Assert.AreEqual(mesh.vertexCount, mesh.colors.Length, "baked vertex AO");
+                Assert.AreEqual(mesh.vertexCount, mesh.uv.Length);
+                Assert.IsTrue(mesh.normals.All(n => n.sqrMagnitude > 0.9f));
+                var vertices = mesh.vertices;
+                var normals = mesh.normals;
+                var triangles = mesh.triangles;
+                int bad = 0;
+                for (int i = 0; i < triangles.Length; i += 3)
+                {
+                    int a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
+                    var face = Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]);
+                    if (face.sqrMagnitude < 1e-12f) continue;
+                    if (Vector3.Dot(face.normalized, normals[a] + normals[b] + normals[c]) < -0.01f) bad++;
+                }
+                Assert.AreEqual(0, bad, "every triangle must face outward for Unity front-face culling");
+
+                var shader = Shader.Find(PaseoBuildingModelBuilder.PbrShaderName);
+                Assert.IsFalse(ShaderUtil.ShaderHasError(shader));
+                materials = PaseoEpochModelImporter.CreateMaterials(shader, PaseoEpoch.Y1950, buildingId);
+                Assert.AreEqual(mesh.subMeshCount, materials.Length);
+                Assert.IsTrue(materials.All(m => m.shader == shader && m.renderQueue == 2000 && m.HasProperty("_Reveal") && m.HasProperty("_IsGlass")));
+                Assert.IsTrue(materials.Any(m => m.GetFloat("_IsGlass") > 0.5f));
+                Assert.IsTrue(materials.Any(m => m.GetTexture("_BumpMap") != null));
+            }
+            finally
+            {
+                Object.DestroyImmediate(mesh);
+                if (materials != null)
+                    foreach (var m in materials) Object.DestroyImmediate(m);
+            }
+        }
+
+        [Test]
+        public void AuthoredPbrModelIsDetectedAsProtectedFromLegacyStreetFront()
+        {
+            var go = new GameObject("PBRTest");
+            var pbrMat = new Material(Shader.Find(PaseoBuildingModelBuilder.PbrShaderName));
+            var legacyMat = new Material(Shader.Find(PaseoBuildingModelBuilder.ShaderName));
+            try
+            {
+                var r = go.AddComponent<MeshRenderer>();
+                r.sharedMaterials = new[] { pbrMat };
+                Assert.IsTrue(PaseoMapContent.HasAuthoredPbr(r));
+                r.sharedMaterials = new[] { legacyMat };
+                Assert.IsFalse(PaseoMapContent.HasAuthoredPbr(r));
+            }
+            finally
+            {
+                Object.DestroyImmediate(pbrMat);
+                Object.DestroyImmediate(legacyMat);
+                Object.DestroyImmediate(go);
+            }
+        }
+
         [Test]
         public void HiddenBuildingChangesEraWithoutAnimation()
         {

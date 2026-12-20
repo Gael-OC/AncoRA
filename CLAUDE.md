@@ -13,10 +13,17 @@ provisional en el producto final.
 Público mayor: un mensaje a la vez, letra ≥ 19 px, botones de 56–64 px, nada técnico fuera de DEV; esquinas de 2–8 px,
 azul `#0062CC`; logo «5E» (ancla en visor de cámara) dibujado con `PaseoLogo` / `PaseoLogoShape`.
 
-App de realidad aumentada para UCN / PACE (solo Android). El usuario apunta el teléfono a un edificio del campus desde la
-vereda (15–50 m) y aparece encima una caja del tamaño real. Se ubica con **mapas Immersal** (SDK 2.4.0, en el teléfono), sin
-cartel ni calibración. A futuro la caja se reemplaza por el edificio como era antes; **eso está postergado** hasta que la
-ubicación sea rápida, centrada y funcione con todos los edificios a la vez.
+**Propósito y contexto de producto (20-dic-2026):** AncoRA busca ofrecerse a la **Municipalidad de Coquimbo** (y futuros
+proyectos patrimoniales) para mostrar en realidad aumentada cómo ha cambiado la ciudad a lo largo del tiempo, reconstruyendo
+edificios históricos in situ. El **campus UCN Coquimbo** es el **MVP** para validar la idea, la experiencia y la localización
+antes de llevarlo a sectores patrimoniales como calle Aldunate y el Barrio Inglés. Por eso los modelos 3D de épocas deben ser
+**originales, creíbles y realistas** (inspirados en la arquitectura de Coquimbo), sin depender de assets de terceros de
+licencia sin confirmar. Se están revisando para rehacerlos en Blender (ver [Docs/TrabajoModelosEpocas.md](Docs/TrabajoModelosEpocas.md));
+por ahora siguen activos los modelos anteriores.
+
+App de realidad aumentada (solo Android). El usuario apunta el teléfono a un edificio del campus desde la vereda (15–50 m)
+y baja el ancla para viajar entre épocas (`Hoy`, `2000`, `1980`, `1950`). En `PaseoIngenieria` se ubica con **mapas Immersal**
+(SDK 2.4.0, en el teléfono), sin cartel ni calibración; `Campus Offline` valida localización propia en una copia separada.
 
 Idioma: textos en pantalla y logs en español; comentarios del código en inglés.
 
