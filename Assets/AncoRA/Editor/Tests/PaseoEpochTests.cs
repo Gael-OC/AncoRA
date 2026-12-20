@@ -205,6 +205,9 @@ namespace AncorRA.Tests
         [TestCase("Teologia", PaseoEpoch.Y1980)]
         [TestCase("CienciasBasicas", PaseoEpoch.Y1980)]
         [TestCase("X1", PaseoEpoch.Y1980)]
+        [TestCase("Teologia", PaseoEpoch.Y2000)]
+        [TestCase("CienciasBasicas", PaseoEpoch.Y2000)]
+        [TestCase("X1", PaseoEpoch.Y2000)]
         public void CustomHeritageModelFitsGroundBudgetAndPbrMaterials(string buildingId, PaseoEpoch epoch)
         {
             Assert.IsTrue(PaseoEpochModelImporter.HasCustomModel(buildingId, epoch));

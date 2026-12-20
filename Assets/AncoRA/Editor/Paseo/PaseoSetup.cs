@@ -480,8 +480,19 @@ namespace AncorRA.Editor
             if (!string.IsNullOrWhiteSpace(building.modelo))
             {
                 var size = new Vector3(building.tamano[0], building.tamano[1], building.tamano[2]);
-                content.SetBuildingModel(PaseoBuildingModelBuilder.Build(boxObject.transform, buildingId, building.modelo,
-                    size, paths.DataRoot + "/_Modelos", modelMaterials), building.modelo);
+                if (PaseoEpochModelImporter.HasCustomModel(buildingId, PaseoEpoch.Y2000))
+                {
+                    var materials = PaseoBuildingModelBuilder.CreateEpochMaterials(
+                        $"{paths.MaterialsFolder}/Edificios/{buildingId}/{PaseoEpochs.Key(PaseoEpoch.Y2000)}",
+                        LoadShader(PbrBuildingShaderPath), PaseoEpoch.Y2000, buildingId);
+                    content.SetBuildingModel(PaseoBuildingModelBuilder.BuildEpoch(boxObject.transform, buildingId,
+                        PaseoEpoch.Y2000, size, paths.DataRoot + "/_Modelos", materials), building.modelo);
+                }
+                else
+                {
+                    content.SetBuildingModel(PaseoBuildingModelBuilder.Build(boxObject.transform, buildingId, building.modelo,
+                        size, paths.DataRoot + "/_Modelos", modelMaterials), building.modelo);
+                }
                 foreach (var epoch in EpochsWithOwnModel)
                 {
                     var materials = PaseoEpochModelImporter.HasCustomModel(buildingId, epoch)
@@ -631,7 +642,8 @@ namespace AncorRA.Editor
             var renderer = model.GetComponent<MeshRenderer>();
             if (filter == null || filter.sharedMesh == null || !AssetDatabase.Contains(filter.sharedMesh) ||
                 renderer == null || renderer.sharedMaterials.Length != filter.sharedMesh.subMeshCount ||
-                renderer.sharedMaterials.Any(m => m == null || m.shader == null || m.shader.name != PaseoBuildingModelBuilder.ShaderName ||
+                renderer.sharedMaterials.Any(m => m == null || m.shader == null ||
+                    (m.shader.name != PaseoBuildingModelBuilder.ShaderName && m.shader.name != PaseoBuildingModelBuilder.PbrShaderName) ||
                     m.renderQueue != (int)RenderQueue.Geometry))
                 errors.Add($"{label}: el modelo necesita su malla guardada y materiales opacos. Correr Prepare.");
             foreach (var epoch in EpochsWithOwnModel)
