@@ -1,94 +1,16 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
-using System.Collections.Generic;
 using V = System.Numerics.Vector3;
 
 namespace AncorRA.AR
 {
-    // Geometry in metres. +Z is the nose, Y=0 is the timber deck.
+    // Geometry in metres. +Z is the nose, Y=0 is the track datum.
     // Build each rigid assembly once; wheels and coaches share the resulting meshes.
-    internal sealed class PaseoSteamMesh
+    public sealed class PaseoSteamMesh : PaseoPeriodMesh
     {
         const int Coal = 0x201F1E, Iron = 0x383937, Rim = 0x736E60, Shell = 0x353C40;
-        const int Rust = 0x704633, Brass = 0xB48C50, Steel = 0x988F7E, Glass = 0x344550;
+        const int Rust = 0x704633, Brass = 0xB48C50, Steel = 0x988F7E, Glass = GlassFlag | 0x344550;
         const int Timber = 0x603427, Panel = 0x88472C, Cream = 0xC7AB77, Lamp = 0xFFEDAA;
-        const double Tau = 2 * Math.PI;
-
-        public readonly List<V> Positions = new();
-        public readonly List<V> Normals = new();
-        public readonly List<int> Colors = new();
-        public readonly List<int> Indices = new();
-
-        static V P(double x, double y, double z) => new V((float)x, (float)y, (float)z);
-        static readonly V X = V.UnitX, Y = V.UnitY, Z = V.UnitZ;
-
-        void Vertex(V p, V n, int color)
-        {
-            Positions.Add(p);
-            Normals.Add(n);
-            Colors.Add(color);
-        }
-
-        void Quad(int a, int b, int c, int d)
-        {
-            Indices.Add(a); Indices.Add(b); Indices.Add(c);
-            Indices.Add(c); Indices.Add(d); Indices.Add(a);
-        }
-
-        void Face(int color, V center, V u, V v)
-        {
-            var n = V.Normalize(V.Cross(u, v));
-            int i = Positions.Count;
-            Vertex(center - u - v, n, color);
-            Vertex(center + u - v, n, color);
-            Vertex(center + u + v, n, color);
-            Vertex(center - u + v, n, color);
-            Quad(i, i + 1, i + 2, i + 3);
-        }
-
-        void Box(int color, double x, double y, double z, double width, double height, double depth)
-        {
-            V p = P(x, y, z), a = X * (float)(width / 2), b = Y * (float)(height / 2), c = Z * (float)(depth / 2);
-            for (int k = -1; k <= 1; k += 2)
-            {
-                Face(color, p + k * a, k * b, c);
-                Face(color, p + k * b, k * c, a);
-                Face(color, p + k * c, k * a, b);
-            }
-        }
-
-        // Turn an axial profile on a lathe. Consecutive pairs are (offset, radius).
-        void Turn(int color, V p, V axis, int count, params double[] profile)
-        {
-            var o = Math.Abs(axis.Y) > 0.9 ? Z : Y;
-            V u = V.Normalize(V.Cross(o, axis)), v = V.Cross(axis, u);
-            for (int j = 0; j + 3 < profile.Length; j += 2)
-            {
-                float a = (float)profile[j], b = (float)profile[j + 2];
-                float r = (float)profile[j + 1], s = (float)profile[j + 3];
-                int start = Positions.Count;
-                for (int i = 0; i < count; i++)
-                {
-                    double angle = Tau * i / count;
-                    var dir = u * (float)Math.Cos(angle) + v * (float)Math.Sin(angle);
-                    var normal = V.Normalize((b - a) * dir + (r - s) * axis);
-                    Vertex(p + a * axis + r * dir, normal, color);
-                    Vertex(p + b * axis + s * dir, normal, color);
-                }
-                for (int i = 0; i < count; i++)
-                {
-                    int l = start + 2 * i, m = start + 2 * ((i + 1) % count);
-                    if (r > 0) { Indices.Add(l); Indices.Add(m); Indices.Add(m + 1); }
-                    if (s > 0) { Indices.Add(m + 1); Indices.Add(l + 1); Indices.Add(l); }
-                }
-            }
-        }
-
-        void Pipe(int color, V from, V to, double r, int count = 8)
-        {
-            V axis = to - from;
-            Turn(color, from, V.Normalize(axis), count, 0, 0, 0, r, axis.Length(), r, axis.Length(), 0);
-        }
 
         void Roof(double z, double length, double height)
         {
@@ -110,7 +32,7 @@ namespace AncorRA.AR
         {
             Box(Coal, 0, 1.235, z, 1.135, height + 0.06, width + 0.048);
             Box(Glass, 0, 1.235, z, 1.144, height, width);
-            Box(0x708089, 0, 1.235 + height * 0.33, z, 1.148, height * 0.32, width);
+            Box(GlassFlag | 0x708089, 0, 1.235 + height * 0.33, z, 1.148, height * 0.32, width);
             Box(Timber, 0, 1.235 + height * 0.16, z, 1.153, 0.02, width);
             Box(Rim, 0, 1.235 - height * 0.5, z, 1.17, 0.018, width + 0.06);
         }
@@ -143,6 +65,25 @@ namespace AncorRA.AR
             for (int k = -1; k <= 1; k += 2)
                 Box(Coal, -0.267, 1.066 + k * 0.13, 1.361, 0.24, 0.03, 0.038);
 
+            // Riveted hinge plates, hinge pin and grab rail around the smokebox door.
+            Pipe(Rim, P(-0.357, 0.874, 1.377), P(-0.357, 1.258, 1.377), 0.017);
+            for (int k = -1; k <= 1; k += 2)
+            {
+                double y = 1.066 + k * 0.13;
+                Pipe(Iron, P(-0.357, y - 0.034, 1.377), P(-0.357, y + 0.034, 1.377), 0.027);
+                for (int j = 0; j < 3; j++)
+                    Pipe(Steel, P(-0.302 + j * 0.061, y, 1.372), P(-0.302 + j * 0.061, y, 1.393), 0.009, 6);
+            }
+            V last = center + P(0.403, 0, 1.356);
+            for (int j = 1; j <= 24; j++)
+            {
+                double a = j * Math.PI / 24;
+                V next = center + P(0.403 * Math.Cos(a), 0.403 * Math.Sin(a), 1.356);
+                Pipe(Rim, last, next, 0.012);
+                if (j % 4 == 0) Pipe(Iron, next, next - 0.082f * Z, 0.015);
+                last = next;
+            }
+
             // Funnel, steam dome, sand dome and lamp.
             Turn(Coal, P(0, 0, 1.01), Y, 32, 1.42, 0.179, 1.49, 0.155, 1.52, 0.103,
                 1.77, 0.122, 1.85, 0.149, 1.89, 0.149, 1.89, 0.118, 1.76, 0.105);
@@ -154,12 +95,27 @@ namespace AncorRA.AR
             var lamp = P(0, 1.603, 0);
             Turn(Iron, lamp, Z, 32, 1.16, 0, 1.18, 0.12, 1.392, 0.128);
             Turn(Brass, lamp, Z, 32, 1.367, 0.135, 1.405, 0.135, 1.408, 0.113);
-            Turn(Lamp, lamp, Z, 32, 1.403, 0.115, 1.42, 0);
+            Turn(Coal, lamp, Z, 32, 1.407, 0.113, 1.412, 0.101);
+            Turn(Lamp, lamp, Z, 32, 1.412, 0.102, 1.432, 0.062, 1.437, 0);
+            for (int j = 0; j < 12; j++)
+            {
+                V bolt = lamp + P(0.121 * Math.Cos(j * Tau / 12), 0.121 * Math.Sin(j * Tau / 12), 1.406);
+                Pipe(Iron, bolt, bolt + 0.009f * Z, 0.006, 6);
+            }
+            // Bell on a cast yoke, whistle and steam feed.
+            Turn(Brass, P(0, 0, -0.06), Y, 20, 1.525, 0.102, 1.55, 0.075, 1.63, 0.061, 1.656, 0.018);
+            Pipe(Brass, P(0.12, 1.44, -0.68), P(0.12, 1.704, -0.68), 0.021);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                double x = side * 0.132;
+                Pipe(Iron, P(x, 1.428, -0.06), P(x, 1.679, -0.06), 0.013);
+                Pipe(Iron, P(x, 1.679, -0.06), P(0, 1.679, -0.06), 0.013);
+            }
         }
 
         void Locomotive()
         {
-            Box(Coal, 0, 0.572, -0.06, 0.58, 0.22, 3.07);
+            Box(Coal, 0, 0.572, -0.06, 0.41, 0.22, 3.07);
             Box(Iron, 0, 0.688, -0.07, 1.12, 0.054, 3.20);
             Box(Coal, 0, 0.637, -0.1, 1.096, 0.053, 3.19);
             Boiler();
@@ -172,6 +128,29 @@ namespace AncorRA.AR
             for (int k = -1; k <= 1; k += 2)
             {
                 double x = k * 0.464;
+                // External steam pipes, unions and handrails framing the smokebox.
+                Pipe(0x905D3E, P(x, 0.916, -0.74), P(x, 0.916, 0.94), 0.038, 12);
+                Pipe(Iron, P(x, 0.916, 0.94), P(x, 0.665, 1.24), 0.041);
+                for (int j = 0; j <= 4; j++)
+                {
+                    double z = -0.66 + j * 0.394;
+                    Pipe(Rim, P(x, 0.916, z), P(x, 0.916, z + 0.032), 0.049);
+                    Box(Iron, x, 0.805, z, 0.03, 0.185, 0.024);
+                }
+                Pipe(Rim, P(k * 0.53, 0.67, 1.48), P(k * 0.468, 1.178, 1.224), 0.014);
+                Pipe(Iron, P(k * 0.35, 1.2, 1.256), P(k * 0.45, 0.705, 1.46), 0.019);
+                Box(Rust, k * 0.447, 0.699, 1.49, 0.224, 0.064, 0.106);
+                // Cast buffers and a drooping brake hose, kept clear of the pilot.
+                Pipe(Coal, P(k * 0.386, 0.562, 1.60), P(k * 0.386, 0.562, 1.697), 0.049);
+                Turn(Iron, P(k * 0.386, 0.562, 0), Z, 20, 1.681, 0, 1.69, 0.087, 1.713, 0.087, 1.721, 0);
+                V end = P(k * 0.149, 0.55, 1.605);
+                for (int j = 1; j <= 8; j++)
+                {
+                    double t = j * Math.PI / 8;
+                    V next = P(k * (0.214 - 0.065 * Math.Cos(t)), 0.55 - 0.215 * Math.Sin(t), 1.605 + 0.088 * Math.Sin(t));
+                    Pipe(j == 4 ? Brass : Coal, end, next, 0.014, 6);
+                    end = next;
+                }
                 Box(Glass, k * 0.394, 1.414, -0.722, 0.24, 0.336, 0.028);
                 Box(Iron, k * 0.583, 1.235, -1.21, 0.021, 0.465, 0.026);
                 Box(Brass, k * 0.566, 0.838, -1.18, 0.022, 0.11, 0.274);
@@ -194,6 +173,9 @@ namespace AncorRA.AR
                 }
                 for (int i = 0; i < 26; i++)
                     Pipe(Rim, P(k * 0.553, 0.68, -1.59 + i * 0.121), P(k * 0.569, 0.68, -1.59 + i * 0.121), 0.009, 6);
+                for (int guide = -1; guide <= 1; guide += 2)
+                    Pipe(Rim, P(x, 0.454 + guide * 0.064, 0.492), P(x, 0.454 + guide * 0.064, 1.17), 0.013);
+                Box(Iron, x, 0.559, 0.506, 0.064, 0.14, 0.05);
                 Pipe(Iron, P(x, 0.454, 1.146), P(x, 0.454, 1.468), 0.137, 20);
                 Pipe(Rim, P(x, 0.454, 1.458), P(x, 0.454, 1.482), 0.115, 18);
                 Pipe(Steel, P(x, 0.454, 1.48), P(x, 0.454, 1.514), 0.036);
@@ -204,16 +186,16 @@ namespace AncorRA.AR
             for (int i = -9; i <= 9; i++)
             {
                 double nose = 1.794 - Math.Abs(i) * 0.023;
-                Pipe(Iron, P(i * 0.053, 0.474, 1.547), P(i * 0.058, 0.163, nose), 0.014, 6);
+                Pipe(Iron, P(i * 0.053, 0.474, 1.547), P(i * 0.058, 0.206, nose), 0.014, 6);
                 if (i % 2 == 0) Pipe(Rim, P(i * 0.068, 0.617, 1.60), P(i * 0.068, 0.617, 1.62), 0.016, 6);
             }
             for (int k = -1; k <= 1; k += 2)
-                Pipe(Coal, P(0, 0.167, 1.794), P(k * 0.533, 0.167, 1.583), 0.026);
+                Pipe(Coal, P(0, 0.21, 1.794), P(k * 0.533, 0.21, 1.583), 0.026);
         }
 
         void Coach()
         {
-            Box(Coal, 0, 0.473, 0, 0.68, 0.148, 2.41);
+            Box(Coal, 0, 0.473, 0, 0.41, 0.148, 2.41);
             Box(Timber, 0, 0.997, 0, 1.12, 0.97, 2.39);
             for (int j = -3; j <= 3; j++) Window(j * 0.311, 0.238, 0.387);
             for (int j = -18; j <= 18; j++)
@@ -236,6 +218,11 @@ namespace AncorRA.AR
                 for (int side = -1; side <= 1; side += 2)
                 {
                     double x = side * 0.362;
+                    Box(Brass, side * 0.568, 1.23, k * 1.135, 0.039, 0.54, 0.025);
+                    Box(Rim, side * 0.516, 0.376, k * 1.106, 0.167, 0.03, 0.205);
+                    Pipe(Iron, P(side * 0.529, 0.376, k * 1.106), P(side * 0.529, 0.548, k * 1.106), 0.014);
+                    for (int j = 0; j < 3; j++)
+                        Box(j == 2 ? Rim : Coal, side * 0.512, 0.468 - 0.027 * j, k * 0.805, 0.044, 0.021, 0.55 - j * 0.089);
                     Box(Glass, x, 1.232, k * 1.197, 0.187, 0.383, 0.016);
                     Pipe(Brass, P(x, 0.534, k * 1.246), P(x, 1.03, k * 1.246), 0.012);
                 }
@@ -267,9 +254,37 @@ namespace AncorRA.AR
             }
         }
 
-        public static PaseoSteamMesh Engine() { var m = new PaseoSteamMesh(); m.Locomotive(); return m; }
-        public static PaseoSteamMesh Carriage() { var m = new PaseoSteamMesh(); m.Coach(); return m; }
-        public static PaseoSteamMesh Axle(float radius) { var m = new PaseoSteamMesh(); m.Wheels(radius); return m; }
+        public const float AxleWidthScale = PaseoStreetTrack.RailOffset / 0.39f;
+
+        // The body origin sits on the running surface. Axles have their own pivot.
+        PaseoSteamMesh FullSize(bool axle)
+        {
+            const float scale = PaseoTrainPass.Scale;
+            for (int i = 0; i < Positions.Count; i++)
+            {
+                V p = Positions[i];
+                if (!axle) p.Y -= PaseoStreetTrack.RailHeight;
+                p *= scale;
+                if (axle) p.X *= AxleWidthScale / scale;
+                Positions[i] = p;
+                if (axle)
+                {
+                    V n = Normals[i];
+                    n.X *= scale / AxleWidthScale;
+                    Normals[i] = V.Normalize(n);
+                }
+            }
+            return this;
+        }
+
+        public static PaseoSteamMesh Engine() { var m = new PaseoSteamMesh(); m.Locomotive(); return m.FullSize(false); }
+        public static PaseoSteamMesh Carriage() { var m = new PaseoSteamMesh(); m.Coach(); return m.FullSize(false); }
+        public static PaseoSteamMesh Axle(float radius)
+        {
+            var m = new PaseoSteamMesh();
+            m.Wheels(radius / PaseoTrainPass.Scale);
+            return m.FullSize(true);
+        }
     }
 }
 #endif

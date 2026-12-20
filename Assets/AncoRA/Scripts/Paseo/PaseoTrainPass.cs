@@ -3,15 +3,58 @@ using System;
 
 namespace AncorRA.AR
 {
-    // Arc length in metres. First axis points from the X towards the bend,
+    // Plan stations in metres. First axis points from the lower court towards the bend,
     // second axis points along the promenade between X1 and Teologia.
     public static class PaseoTrainPath
     {
-        public const float Radius = 10.5f, Approach = 9.1f, Exit = 29f;
+        public const float Radius = 10.5f, Approach = 18.1f, Exit = 29f;
         public const float BendEnd = Approach + Radius * (float)Math.PI / 2;
         public const float Length = BendEnd + Exit;
-        public const float Deck = 1.10f;
-        const float East = 22.07666f, North = 5.57083f;
+        // Extend the tangent behind the longer train without moving the bend or promenade.
+        const float East = 22.07666f + 9 * C, North = 5.57083f - 9 * S;
+        public const float TargetEast = 16f, TargetNorth = 8.8f, TargetHeight = 1.56f;
+        public const float Lower = -0.44f, Upper = 1.01f;
+        const float RampStart = 11f, RampEnd = 29f, Ease = 3f;
+        const int Steps = 180;
+        const float Step = (RampEnd - RampStart) / Steps;
+        static readonly float[] ramp = BuildRamp();
+        public static readonly float RailLength = Length + (ramp[Steps] - RampEnd);
+
+        // Quadratic vertical transitions avoid pitch jumps at the foot and crest.
+        public static float Elevation(float station)
+        {
+            if (station <= RampStart) return Lower;
+            if (station >= RampEnd) return Upper;
+            float a = station - RampStart, b = RampEnd - station;
+            float span = RampEnd - RampStart - Ease;
+            float run = a < Ease ? a * a / (2 * Ease)
+                : b < Ease ? span - b * b / (2 * Ease) : a - Ease * 0.5f;
+            return Lower + (Upper - Lower) * run / span;
+        }
+
+        // Invert measured rail distance so wheel rotation, speed and sound include the climb.
+        static float[] BuildRamp()
+        {
+            var result = new float[Steps + 1];
+            result[0] = RampStart;
+            for (int i = 1; i <= Steps; i++)
+            {
+                float s = RampStart + i * Step;
+                float dy = Elevation(s) - Elevation(s - Step);
+                result[i] = result[i - 1] + (float)Math.Sqrt(Step * Step + dy * dy);
+            }
+            return result;
+        }
+
+        public static float Station(float distance)
+        {
+            if (distance <= RampStart) return distance;
+            if (distance >= ramp[Steps]) return RampEnd + (distance - ramp[Steps]);
+            int i = Array.BinarySearch(ramp, distance);
+            if (i >= 0) return RampStart + i * Step;
+            i = ~i;
+            return RampStart + Step * (i - 1 + (distance - ramp[i - 1]) / (ramp[i] - ramp[i - 1]));
+        }
         const float C = 0.83867057f, S = 0.54463904f;
 
         public static (float east, float north) Point(float distance)
@@ -38,13 +81,16 @@ namespace AncorRA.AR
 
     public sealed class PaseoTrainPass
     {
-        public const float Hold = 5f, Duration = 21f, Cooldown = 30f;
-        public const float TrackLength = PaseoTrainPath.Length, TrainLength = 9.10f;
-        public const float WheelRadius = 0.315f, CoachRadius = 0.20f;
+        public const float Hold = 2f, Duration = 21f, Cooldown = 30f;
+        public const float Scale = 1.95f;
+        public static readonly float TrackLength = PaseoTrainPath.RailLength;
+        public const float TrainLength = 9.48f * Scale;
+        public const float WheelRadius = 0.315f * Scale, CoachRadius = 0.20f * Scale;
         // Longitudinal offsets measured from the rear of the convoy, in travel order.
-        internal static readonly float[] Centres = { 1.24f, 4.03f, 7.27f };
-        internal static readonly float[] Axles = { 0.43f, 2.05f, 3.22f, 4.84f, 6.42f, 7.27f, 8.12f };
-        public const float Travel = TrackLength - TrainLength;
+        // Leave space between inner corners on the 10.5 m bend.
+        internal static readonly float[] Centres = { 1.24f * Scale, 4.21f * Scale, 7.65f * Scale };
+        internal static readonly float[] Axles = { 0.43f * Scale, 2.05f * Scale, 3.40f * Scale, 5.02f * Scale, 6.80f * Scale, 7.65f * Scale, 8.50f * Scale };
+        public static readonly float Travel = TrackLength - TrainLength;
         // Horizontal ellipse fitted to the yellow area. The AR camera is above the ground.
         public const float ViewEast = 4.9f, ViewNorth = 15.1f;
         public static bool InZone(float east, float north)

@@ -23,7 +23,7 @@ namespace AncorRA.Editor
                 .Where(c => c.BuildingModel != null).OrderBy(c => c.BuildingId).ToArray();
             var preview = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
             UnityEngine.SceneManagement.SceneManager.SetActiveScene(preview);
-            var groundMaterial = new Material(Shader.Find(PaseoParkBuilder.ShaderName)) { renderQueue = (int)RenderQueue.Geometry };
+            var groundMaterial = new Material(Shader.Find(PaseoBuildingModelBuilder.ShaderName)) { renderQueue = (int)RenderQueue.Geometry };
             groundMaterial.SetColor("_BaseColor", new Color(0.75f, 0.80f, 0.73f));
             try
             {
@@ -47,7 +47,7 @@ namespace AncorRA.Editor
                     var c = contents[i];
                     camera.orthographicSize = c.SizeMeters.x * 0.45f;
                     camera.transform.position = new Vector3(25f, 19f, 32f);
-                    camera.transform.LookAt(new Vector3(0f, c.SizeMeters.y / 2f, 0f));
+                    camera.transform.LookAt(new Vector3(0f, (c.SizeMeters.y + c.ModelMargin) / 2f, 0f));
                     RenderModel(camera, c, c.BuildingModel, $"{folder}/{c.BuildingId}.png", 1f);
                     // One view per era, and the 1950 model half built, as the era change shows it.
                     foreach (var epoch in new[] { PaseoEpoch.Y1950, PaseoEpoch.Y1980 })
@@ -63,8 +63,6 @@ namespace AncorRA.Editor
                         child.gameObject.layer = 31;
                     clone.gameObject.SetActive(true);
                     clone.SetVisible(true);
-                    if (clone.Park != null)
-                        clone.Park.SendMessage("Update");
                 }
                 camera.orthographicSize = 35f;
                 camera.transform.position = new Vector3(65f, 57f, 65f);
@@ -85,9 +83,9 @@ namespace AncorRA.Editor
             var clone = Object.Instantiate(model.gameObject);
             clone.SetActive(true);
             clone.layer = 31;
-            clone.transform.position = new Vector3(0f, c.SizeMeters.y / 2f, 0f);
+            clone.transform.position = new Vector3(0f, (c.SizeMeters.y + c.ModelMargin) / 2f, 0f);
             clone.transform.rotation = Quaternion.identity;
-            clone.transform.localScale = PaseoMapContent.ModelScale(c.SizeMeters);
+            clone.transform.localScale = PaseoMapContent.ModelScale(c.SizeMeters, c.ModelMargin);
             if (reveal < 1f)
             {
                 var block = new MaterialPropertyBlock();

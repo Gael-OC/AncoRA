@@ -54,12 +54,16 @@ class XFeat:
         if self.input.shape != [1, 1, HEIGHT, WIDTH]:
             raise ValueError("Exportar XFeat a 640×480 con exportar_onnx.py")
 
-    def __call__(self, image):
+    def __call__(self, image, bounds=None):
         gray = cv2.resize(image, (WIDTH, HEIGHT), interpolation=cv2.INTER_AREA)
         f, points, rel = self.session.run(["descriptores", "puntos", "fiabilidad"],
                                           {self.input.name: gray[None, None].astype("f4") / 255})
         p = points[0, 0]
         y, x = np.where((p >= .05) & (p == cv2.dilate(p, np.ones((5, 5), "u1"))))
+        if bounds is not None:
+            left, top, right, bottom = camera_pixels(bounds)
+            inside = (x >= left) & (x < right) & (y >= top) & (y < bottom)
+            y, x = y[inside], x[inside]
         fx, fy = (x + .5) / 8 - .5, (y + .5) / 8 - .5
         rx, ry = np.clip(np.floor(fx + .5).astype(int), 0, WIDTH//8-1), np.clip(np.floor(fy + .5).astype(int), 0, HEIGHT//8-1)
         order = np.argsort(-(p[y, x] * rel[0, 0, ry, rx]), kind="stable")[:TOP_K]
@@ -73,6 +77,14 @@ class XFeat:
         top = (1-dx)*d[:, y0, x0].T + dx*d[:, y0, x1].T
         bottom = (1-dx)*d[:, y1, x0].T + dx*d[:, y1, x1].T
         return np.column_stack([x[order], y[order]]).astype("f4"), unit((top*(1-dy) + bottom*dy).astype("f4"))
+
+
+def camera_pixels(bounds):
+    # Discard padding and keep the 5x5 maximum test away from its artificial edges.
+    x, y, width, height = bounds
+    return (x + (2 if x > 0 else 0), y + (2 if y > 0 else 0),
+            x + width - (2 if x + width < WIDTH else 0),
+            y + height - (2 if y + height < HEIGHT else 0))
 
 
 def vlad(desc, centers):
@@ -260,25 +272,27 @@ def clock():
     return time.perf_counter() * 1000
 
 
-def query_frame(image, K, crop=False, tone="original"):
+def query_frame(image, K, crop=False, tone="original", *, include_bounds=False, zoom=1.):
     h, w = image.shape
-    scale = (max if crop else min)(WIDTH / w, HEIGHT / h)
+    scale = zoom * (max if crop else min)(WIDTH / w, HEIGHT / h)
     sw, sh = round(w * scale), round(h * scale)
     x, y = int((WIDTH - sw) / 2), int((HEIGHT - sh) / 2)
     resized = cv2.resize(image, (sw, sh), interpolation=cv2.INTER_AREA)
-    if crop:
-        resized = resized[-y:HEIGHT-y, -x:WIDTH-x].copy()
+    left, top = max(0, x), max(0, y)
+    right, bottom = min(WIDTH, x + sw), min(HEIGHT, y + sh)
+    resized = resized[top-y:bottom-y, left-x:right-x]
     if tone == "altas-luces":
         lut = np.rint(255 * (np.arange(256) / 255.) ** 1.35).astype("u1")
         resized = cv2.LUT(resized, lut)
     elif tone == "contraste":
         resized = cv2.createCLAHE(2., (8, 8)).apply(resized)
-    if not crop:
-        resized = cv2.copyMakeBorder(resized, y, HEIGHT-sh-y, x, WIDTH-sw-x, cv2.BORDER_CONSTANT, value=114)
+    resized = cv2.copyMakeBorder(resized, top, HEIGHT-bottom, left, WIDTH-right, cv2.BORDER_CONSTANT, value=114)
     K = K.copy()
     K[0] *= sw / w
     K[1] *= sh / h
     K[:2, 2] += [.5 * (sw / w - 1) + x, .5 * (sh / h - 1) + y]
+    if include_bounds:
+        return resized, K, (left, top, right-left, bottom-top)
     return resized, K
 
 
@@ -334,9 +348,9 @@ class Localizer:
             raise ValueError(f"Paquete incompleto: {filename}")
         return raw["xyz"], unit(raw["desc"].astype("f4"))
 
-    def solve(self, image, K, D=None, gps=None, heading=None, recover=False):
+    def solve(self, image, K, D=None, gps=None, heading=None, recover=False, bounds=None):
         start = clock()
-        xy, desc = self.extract(image)
+        xy, desc = self.extract(image, bounds) if bounds is not None else self.extract(image)
         h, w = image.shape
         K = K.copy()
         K[0] *= WIDTH / w
@@ -438,9 +452,11 @@ def query(args):
         im = gray(path)
         K = np.array(q["K"], dtype=float)
         D = np.asarray(q.get("distortion", []), dtype=float)
+        bounds = None
         if args.framing != "deformar":
-            im, K = query_frame(im, K, crop=args.framing == "recorte", tone=args.tone)
-        result = localizer.solve(im, K, D, gps=q.get("gps_enu"), heading=q.get("heading_enu"), recover=args.recover)
+            im, K, bounds = query_frame(im, K, crop=args.framing == "recorte", tone=args.tone, include_bounds=True)
+        result = localizer.solve(im, K, D, gps=q.get("gps_enu"), heading=q.get("heading_enu"),
+                                 recover=args.recover, bounds=bounds)
         result.update(path=q["path"], expected=q.get("expected", ""), origin=q.get("origin", "captura"),
                       permitted=q.get("permitted", []), intrinsics_source=q.get("intrinsics_source", "calibración facilitada"),
                       source="reproducida", end_to_end_ms=clock()-start)

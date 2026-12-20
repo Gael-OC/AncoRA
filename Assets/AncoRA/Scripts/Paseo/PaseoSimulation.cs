@@ -86,7 +86,7 @@ namespace AncorRA.AR
                       $"sin modificador {PaseoSimulationGeometry.DefaultDistanceMeters:F0} m; R = ubicación exacta; E = error de " +
                       $"{PaseoSimulationGeometry.ErrorMeters:F1} m y {PaseoSimulationGeometry.ErrorDegrees:F0}°.");
             foreach (var b in buildings)
-                Debug.Log($"{Tag} SIMULACION frente de {b.Name}: ({b.Front.x:F2}, {b.Front.z:F2}) {(b.FrontDeclared ? "de parque.frente" : "supuesto: cara larga hacia afuera")}.");
+                Debug.Log($"{Tag} SIMULACION frente de {b.Name}: ({b.Front.x:F2}, {b.Front.z:F2}) {(b.FrontDeclared ? "de frente en edificio.json" : "supuesto: cara larga hacia afuera")}.");
         }
 
         void Update()
