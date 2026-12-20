@@ -55,7 +55,7 @@ namespace AncorRA.Editor
         // The yellow boxes: flat colour that ignores the depth buffer.
         const string BoxShaderPath = "Assets/AncoRA/Paseo/_Materiales/PaseoCaja.shader";
         const string BoxShaderName = "AncoRA/Paseo/Caja";
-        // The block characters and props of the park: flat colour with a fixed light, tested against the depth buffer.
+        // The building models: flat colour with a fixed light, tested against the depth buffer.
         const string BlocksShaderPath = "Assets/AncoRA/Paseo/_Materiales/PaseoBloques.shader";
         // The SDK tries back to back only for its startup burst (15 s or 10 successes in all), then every 2 s: at the
         // second building, with a map that fails most tries, the two agreeing localizations the filter needs took long.
@@ -232,7 +232,6 @@ namespace AncorRA.Editor
             var border = CreateMaterial(paths.MaterialsFolder + "/PaseoCajaBorde.mat", new Color(1f, 0.9f, 0.1f, 1f), transparent: false);
             var fill = CreateMaterial(paths.MaterialsFolder + "/PaseoCajaRelleno.mat", new Color(1f, 0.45f, 0.05f, 0.28f), transparent: true);
             var solid = CreateMaterial(paths.MaterialsFolder + "/PaseoCajaSolida.mat", new Color(0.62f, 0.25f, 0.03f, 1f), transparent: false);
-            var blocks = PaseoParkBuilder.CreateMaterials(paths.MaterialsFolder + "/Bloques", LoadShader(BlocksShaderPath));
             var modelMaterials = tour.Values.Any(b => !string.IsNullOrWhiteSpace(b.modelo))
                 ? PaseoBuildingModelBuilder.CreateMaterials(paths.MaterialsFolder + "/Edificios", LoadShader(BlocksShaderPath)) : null;
             // Every building with a demo model gets the supplied MAX (1950) and OBJ (1980); 2000 keeps its demo.
@@ -271,7 +270,7 @@ namespace AncorRA.Editor
                             localization, relations[i]);
                         mapCount++;
                     }
-                    contents.Add(CreateContent(spaceObject.transform, pair.Key, pair.Value, border, fill, solid, blocks, paths, modelMaterials, epochMaterials, campus: true));
+                    contents.Add(CreateContent(spaceObject.transform, pair.Key, pair.Value, border, fill, solid, paths, modelMaterials, epochMaterials, campus: true));
                 }
                 spaceCount = 1;
             }
@@ -296,7 +295,7 @@ namespace AncorRA.Editor
                             localization, relations[i]);
                         mapCount++;
                     }
-                    contents.Add(CreateContent(spaceObject.transform, pair.Key, pair.Value, border, fill, solid, blocks, paths, modelMaterials, epochMaterials, campus: false));
+                    contents.Add(CreateContent(spaceObject.transform, pair.Key, pair.Value, border, fill, solid, paths, modelMaterials, epochMaterials, campus: false));
                     spaceCount++;
                 }
             }
@@ -413,10 +412,12 @@ namespace AncorRA.Editor
                 AssetDatabase.CreateAsset(settings, UiPanelSettings);
             }
             settings.themeStyleSheet = Load<ThemeStyleSheet>(UiTheme);
-            // A 390 × 844 reference: font sizes and margins read the same on any phone.
+            // 390 points on the short side, so type and margins read the same on any phone in either orientation:
+            // 390 × ~844 in portrait and ~844 × 390 in landscape. Expand scales by the smaller of width/390 and height/390;
+            // Shrink takes the larger one and made a 1080 × 2400 phone 176 points wide (everything 2.2× too big).
             settings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-            settings.referenceResolution = new Vector2Int(390, 844);
-            settings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+            settings.referenceResolution = new Vector2Int(390, 390);
+            settings.screenMatchMode = PanelScreenMatchMode.Expand;
             settings.match = 0f;
             EditorUtility.SetDirty(settings);
             return settings;
@@ -457,7 +458,7 @@ namespace AncorRA.Editor
             string.IsNullOrWhiteSpace(building.foto) ? null : AssetDatabase.LoadAssetAtPath<Texture2D>($"{paths.DataRoot}/{buildingId}/{building.foto}");
 
         static PaseoMapContent CreateContent(Transform space, string buildingId, PaseoBuildingConfig building,
-            Material border, Material fill, Material solid, PaseoBlockMaterials blocks, PaseoPaths paths, Material[] modelMaterials, Material[][] epochMaterials, bool campus)
+            Material border, Material fill, Material solid, PaseoPaths paths, Material[] modelMaterials, Material[][] epochMaterials, bool campus)
         {
             // Campus mode puts the boxes of all the buildings under one space.
             var boxObject = new GameObject(campus ? $"Caja {buildingId}" : "Caja");
@@ -469,6 +470,7 @@ namespace AncorRA.Editor
             // No reference map in campus mode (0): the box pose is in the campus frame, not in the frame of any map.
             content.Configure(building.mapas.Select(m => m.id).ToArray(), campus ? 0 : PaseoBuildingFrame.ReferenceMapId(building), buildingId,
                 building.nombre, building.descripcion, box);
+            content.SetModelMargin(building.margenModelo);
             content.SetInfo(building.construido, LoadPhoto(paths, buildingId, building));
             content.SetBoxHidden(building.oculta);
             content.SetSearchable(building.buscar);
@@ -482,14 +484,6 @@ namespace AncorRA.Editor
                 foreach (var epoch in EpochsWithOwnModel)
                     content.SetEpochModel(epoch, PaseoBuildingModelBuilder.BuildEpoch(boxObject.transform, buildingId, epoch,
                         size, paths.DataRoot + "/_Modelos", epochMaterials[(int)epoch]));
-            }
-            // The animated park is a child of the box, so it follows the box pose and size (PaseoPark.Relayout).
-            if (PaseoConfig.HasPark(building))
-            {
-                if (building.parque.tema == "pasillo")
-                    building.parque.SetBoxLocalLine(building.campus);
-                content.SetPark(PaseoParkBuilder.Build(boxObject.transform, buildingId, building.parque,
-                    new Vector3(building.tamano[0], building.tamano[1], building.tamano[2]), blocks));
             }
             if (campus)
             {
@@ -537,6 +531,12 @@ namespace AncorRA.Editor
             PlayerSettings.allowUnsafeCode = true;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            // Portrait and landscape both work (Paseo.uss has the landscape rules); upside-down portrait does not.
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.allowedAutorotateToPortrait = true;
+            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+            PlayerSettings.allowedAutorotateToLandscapeRight = true;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3 });
             // Depth remains optional: phones without it keep the unoccluded demo.
@@ -582,6 +582,9 @@ namespace AncorRA.Editor
                 PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android) != ScriptingImplementation.IL2CPP ||
                 PlayerSettings.Android.targetArchitectures != AndroidArchitecture.ARM64)
                 errors.Add("Android debe usar IL2CPP, ARM64 y código unsafe.");
+            if (PlayerSettings.defaultInterfaceOrientation != UIOrientation.AutoRotation ||
+                !PlayerSettings.allowedAutorotateToLandscapeLeft || !PlayerSettings.allowedAutorotateToLandscapeRight)
+                errors.Add("La app debe girar sola entre vertical y horizontal; correr Prepare.");
             if (PlayerSettings.GetStackTraceLogType(LogType.Log) != StackTraceLogType.None ||
                 PlayerSettings.GetStackTraceLogType(LogType.Warning) != StackTraceLogType.None)
                 errors.Add("Los logs normales y los avisos deben ir sin traza (una línea cada uno en logcat); correr Prepare.");
@@ -598,51 +601,11 @@ namespace AncorRA.Editor
                 errors.Add("XR: Android debe tener solo ARCoreLoader (sin OpenXR).");
         }
 
-        // The park is present only when edificio.json asks for it, matches its plan, and uses only the block shader and built-in meshes.
-        static void ValidatePark(string label, PaseoMapContent content, PaseoBuildingConfig config, List<string> errors)
-        {
-            var park = content.Park;
-            if (!PaseoConfig.HasPark(config))
-            {
-                if (park != null)
-                    errors.Add($"{label}: la caja tiene un parque pero edificio.json no tiene «parque». Correr Prepare.");
-                return;
-            }
-            if (park == null)
-            {
-                errors.Add($"{label}: falta el parque de la caja. Correr Prepare.");
-                return;
-            }
-            if (park.transform.parent != content.transform || park.BuildingId != content.BuildingId || park.Theme != config.parque.tema ||
-                !Mathf.Approximately(park.Scale, config.parque.escala) || park.Front != config.parque.frente)
-                errors.Add($"{label}: el parque no coincide con el «parque» de edificio.json (tema, escala o frente). Correr Prepare.");
-            PaseoParkPlan plan;
-            try
-            {
-                plan = PaseoParkLayout.Build(config.parque, new Vector3(config.tamano[0], config.tamano[1], config.tamano[2]), content.BuildingId);
-            }
-            catch (ArgumentException e)
-            {
-                errors.Add($"{label}: el parque no tiene plan: {e.Message} Correr Prepare.");
-                return;
-            }
-            if (park.ActorCount != plan.Actors.Count || park.PropCount != plan.Props.Count)
-                errors.Add($"{label}: el parque tiene {park.ActorCount} personajes y {park.PropCount} adornos, el plan pide {plan.Actors.Count} y {plan.Props.Count}. Correr Prepare.");
-            foreach (var renderer in park.GetComponentsInChildren<Renderer>(true))
-            {
-                var filter = renderer.GetComponent<MeshFilter>();
-                if (renderer.sharedMaterials.Length == 0 || renderer.sharedMaterials.Any(m => m == null || m.shader == null || m.shader.name != PaseoParkBuilder.ShaderName))
-                    errors.Add($"{label}: «{renderer.name}» del parque necesita materiales con el shader {PaseoParkBuilder.ShaderName}. Correr Prepare.");
-                if (filter == null || filter.sharedMesh == null || AssetDatabase.GetAssetPath(filter.sharedMesh) != PaseoParkBuilder.BuiltinMeshAssetPath)
-                    errors.Add($"{label}: «{renderer.name}» del parque debe usar una malla integrada de Unity, no una generada. Correr Prepare.");
-            }
-            if (park.GetComponentsInChildren<Collider>(true).Length != 0)
-                errors.Add($"{label}: el parque no debe tener colisionadores. Correr Prepare.");
-        }
-
         static void ValidateModel(string label, PaseoMapContent content, PaseoBuildingConfig config, List<string> errors)
         {
             var model = content.BuildingModel;
+            if (Mathf.Abs(content.ModelMargin - config.margenModelo) > 1e-4f)
+                errors.Add($"{label}: el margen del modelo no coincide con edificio.json. Correr Prepare.");
             if (string.IsNullOrWhiteSpace(config.modelo))
             {
                 if (model != null || EpochsWithOwnModel.Any(e => content.OwnEpochModel(e) != null))
@@ -650,7 +613,7 @@ namespace AncorRA.Editor
                 return;
             }
             if (model == null || content.ModelStyle != config.modelo || model.parent != content.transform ||
-                Vector3.Distance(model.localScale, PaseoMapContent.ModelScale(content.SizeMeters)) > 1e-3f || model.localPosition.sqrMagnitude > 1e-6f ||
+                Vector3.Distance(model.localScale, PaseoMapContent.ModelScale(content.SizeMeters, content.ModelMargin)) > 1e-3f || Vector3.Distance(model.localPosition, PaseoMapContent.ModelPosition(content.ModelMargin)) > 1e-3f ||
                 Quaternion.Angle(model.localRotation, Quaternion.identity) > 0.01f)
             {
                 errors.Add($"{label}: falta el modelo «{config.modelo}» o no coincide con la caja. Correr Prepare.");
@@ -660,7 +623,7 @@ namespace AncorRA.Editor
             var renderer = model.GetComponent<MeshRenderer>();
             if (filter == null || filter.sharedMesh == null || !AssetDatabase.Contains(filter.sharedMesh) ||
                 renderer == null || renderer.sharedMaterials.Length != filter.sharedMesh.subMeshCount ||
-                renderer.sharedMaterials.Any(m => m == null || m.shader == null || m.shader.name != PaseoParkBuilder.ShaderName ||
+                renderer.sharedMaterials.Any(m => m == null || m.shader == null || m.shader.name != PaseoBuildingModelBuilder.ShaderName ||
                     m.renderQueue != (int)RenderQueue.Geometry))
                 errors.Add($"{label}: el modelo necesita su malla guardada y materiales opacos. Correr Prepare.");
             foreach (var epoch in EpochsWithOwnModel)
@@ -668,12 +631,12 @@ namespace AncorRA.Editor
                 var own = content.OwnEpochModel(epoch);
                 var ownFilter = own != null ? own.GetComponent<MeshFilter>() : null;
                 var ownRenderer = own != null ? own.GetComponent<MeshRenderer>() : null;
-                if (own == null || own.parent != content.transform || Vector3.Distance(own.localScale, PaseoMapContent.ModelScale(content.SizeMeters)) > 1e-3f ||
-                    own.localPosition.sqrMagnitude > 1e-6f || Quaternion.Angle(own.localRotation, Quaternion.identity) > 0.01f ||
+                if (own == null || own.parent != content.transform || Vector3.Distance(own.localScale, PaseoMapContent.ModelScale(content.SizeMeters, content.ModelMargin)) > 1e-3f ||
+                    Vector3.Distance(own.localPosition, PaseoMapContent.ModelPosition(content.ModelMargin)) > 1e-3f || Quaternion.Angle(own.localRotation, Quaternion.identity) > 0.01f ||
                     ownFilter == null || ownFilter.sharedMesh == null || !AssetDatabase.Contains(ownFilter.sharedMesh) ||
                     ownFilter.sharedMesh == filter.sharedMesh ||
                     ownRenderer == null || ownRenderer.sharedMaterials.Length != ownFilter.sharedMesh.subMeshCount ||
-                    ownRenderer.sharedMaterials.Any(m => m == null || m.shader == null || m.shader.name != PaseoParkBuilder.ShaderName))
+                    ownRenderer.sharedMaterials.Any(m => m == null || m.shader == null || m.shader.name != PaseoBuildingModelBuilder.ShaderName))
                     errors.Add($"{label}: falta el modelo de {PaseoEpochs.Label(epoch)} o no coincide con la caja. Correr Prepare.");
             }
         }
@@ -814,7 +777,6 @@ namespace AncorRA.Editor
                 if (box == null || !box.IsBox || !box.HasSolidMaterial || renderer == null || renderer.sharedMaterials.Length != 2 ||
                     renderer.sharedMaterials.Any(m => m == null || m.shader == null || m.shader.name != BoxShaderName))
                     errors.Add($"{label}: la caja necesita sus tres materiales con el shader {BoxShaderName} (sin prueba de profundidad).");
-                ValidatePark(label, content, config, errors);
                 ValidateModel(label, content, config, errors);
                 if (!boxPlaced)
                     warnings.Add($"{label}: caja sin colocar; aparecerá delante de la cámara hasta ajustarla en terreno.");
@@ -945,6 +907,7 @@ namespace AncorRA.Editor
             try
             {
                 EnsureAndroidSettings();
+                AncorRA.Editor.PaseoIcon.Apply();
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, ApplicationId);
                 PlayerSettings.productName = recorder ? "AncoRA Capturas" : ProductName;
                 if (recorder) { PlayerSettings.bundleVersion = "1.5.4"; PlayerSettings.Android.bundleVersionCode = Math.Max(29, originalCode); }

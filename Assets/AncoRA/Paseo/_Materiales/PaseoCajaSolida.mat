@@ -28,6 +28,8 @@ Material:
     - _Cull: 0
     - _DstBlend: 0
     - _SrcBlend: 1
+    - _UseRealDepth: 0
+    - _ZTest: 8
     - _ZWrite: 1
     m_Colors:
     - _BaseColor: {r: 0.62, g: 0.25, b: 0.03, a: 1}

@@ -10,7 +10,7 @@ namespace AncorRA.AR
     // Shared XR Space, Unity axes (east, up, north). See Docs/Tren1950.md.
     internal sealed class PaseoTrainEvent
     {
-        internal static readonly Vector3 Target = new(19.3f, 1.63f, 10.3f);
+        internal static readonly Vector3 Target = new(PaseoTrainPath.TargetEast, PaseoTrainPath.TargetHeight, PaseoTrainPath.TargetNorth);
         internal static readonly Vector3 View = new(PaseoTrainPass.ViewEast, 2.6f, PaseoTrainPass.ViewNorth);
         readonly PaseoTrainPass pass = new();
         readonly VisualElement ring = new() { name = "tren-1950", pickingMode = PickingMode.Ignore };
@@ -18,6 +18,8 @@ namespace AncorRA.AR
         readonly Transform campus;
         readonly Func<PaseoMapContent, bool> isConfirmed;
         PaseoTrainModel model;
+        PaseoOcclusion occlusion;
+        Camera activeCamera;
 
         public PaseoTrainEvent(IReadOnlyList<PaseoMapContent> contents, VisualElement parent,
             Func<PaseoMapContent, bool> isConfirmed = null)
@@ -42,6 +44,13 @@ namespace AncorRA.AR
 
         public void Tick(Camera camera, PaseoEpoch epoch, bool unobstructed)
         {
+            if (camera != activeCamera)
+            {
+                if (occlusion != null) occlusion.SuspendForStreet(false);
+                activeCamera = camera;
+                occlusion = camera != null ? camera.GetComponent<PaseoOcclusion>() : null;
+            }
+            if (occlusion != null) occlusion.SuspendForStreet(epoch == PaseoEpoch.Y1950);
             bool tracking = ARSession.state == ARSessionState.SessionTracking;
             if (campus == null || science == null || theology == null || camera == null ||
                 !unobstructed || !tracking || !Application.isFocused || epoch != PaseoEpoch.Y1950 ||
@@ -53,7 +62,7 @@ namespace AncorRA.AR
             }
             var viewer = campus.InverseTransformPoint(camera.transform.position);
             bool inZone = PaseoTrainPass.InZone(viewer.x, viewer.z);
-            if (PaseoTrainPath.Clearance(viewer.x, viewer.z) < 1.5f) { Reset(); return; }
+            if (PaseoTrainPath.Clearance(viewer.x, viewer.z) < 1.65f) { Reset(); return; }
 
             var point = camera.WorldToViewportPoint(campus.TransformPoint(Target));
             bool visible = point.z > camera.nearClipPlane && point.x > 0 && point.x < 1 && point.y > 0 && point.y < 1;
@@ -110,6 +119,7 @@ namespace AncorRA.AR
 
         public void Dispose()
         {
+            if (occlusion != null) occlusion.SuspendForStreet(false);
             ring.RemoveFromHierarchy();
             model?.Dispose();
             model = null;

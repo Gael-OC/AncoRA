@@ -279,7 +279,7 @@ public final class MobileLocalizer implements AutoCloseable {
         for (int i = offset; i < offset+n; i++) a[i] *= s;
     }
 
-    private Features extract(byte[] image) throws Exception {
+    private Features extract(byte[] image, int x, int y, int width, int height) throws Exception {
         if (image.length != W * H) throw new IllegalArgumentException("Tamaño de imagen");
         input.clear();
         for (byte p : image) input.put((p & 255) / 255f);
@@ -294,12 +294,15 @@ public final class MobileLocalizer implements AutoCloseable {
         Comparator<Integer> order = Comparator.comparingDouble((Integer i) -> -scores[i]).thenComparingInt(i -> i);
         PriorityQueue<Integer> top = new PriorityQueue<>(TOP, order.reversed());
         int stride = W / 8, rows = H / 8;
-        for (int y = 0; y < H; y++) {
-            for (int x = 0; x < W; x++) {
-                int p = y * W + x;
+        // Keep the 5x5 maximum test away from artificial padding boundaries.
+        int leftEdge = x + (x > 0 ? 2 : 0), rightEdge = x + width - (x + width < W ? 2 : 0);
+        int topEdge = y + (y > 0 ? 2 : 0), bottomEdge = y + height - (y + height < H ? 2 : 0);
+        for (int row = topEdge; row < bottomEdge; row++) {
+            for (int col = leftEdge; col < rightEdge; col++) {
+                int p = row * W + col;
                 float score = probabilities[p];
-                if (score < .05f || !localMaximum(x, y, score)) continue;
-                scores[p] = score * reliability[(y / 8) * stride + x / 8];
+                if (score < .05f || !localMaximum(col, row, score)) continue;
+                scores[p] = score * reliability[(row / 8) * stride + col / 8];
                 if (top.size() == TOP && order.compare(top.peek(), p) > 0) top.poll();
                 if (top.size() < TOP) top.add(p);
             }
@@ -310,10 +313,10 @@ public final class MobileLocalizer implements AutoCloseable {
         f.xy = new Point[pixels.length];
         f.desc = new float[pixels.length * DIM];
         for (int i = 0; i < pixels.length; i++) {
-            int x = pixels[i] % W, y = pixels[i] / W;
-            f.xy[i] = new Point(x, y);
-            double sx = Math.max(0, Math.min(stride-1, (x+.5)/8-.5));
-            double sy = Math.max(0, Math.min(rows-1, (y+.5)/8-.5));
+            int col = pixels[i] % W, row = pixels[i] / W;
+            f.xy[i] = new Point(col, row);
+            double sx = Math.max(0, Math.min(stride-1, (col+.5)/8-.5));
+            double sy = Math.max(0, Math.min(rows-1, (row+.5)/8-.5));
             int left = (int) sx, upper = (int) sy;
             int right = Math.min(left + 1, stride-1), lower = Math.min(upper + 1, rows-1);
             double dx = sx-left, dy = sy-upper;
@@ -544,7 +547,7 @@ public final class MobileLocalizer implements AutoCloseable {
             double start = ms();
             initialize();
             double initialized = ms();
-            Features features = extract(prepareImage(image, profile, x, y, width, height));
+            Features features = extract(prepareImage(image, profile, x, y, width, height), x, y, width, height);
             double inferred = ms();
             List<Sector> ranked = rank(features.desc, hints);
             double retrieved = ms();
@@ -619,7 +622,7 @@ public final class MobileLocalizer implements AutoCloseable {
             return obj.put("accepted", true).put("reason", "").put("T_camera_map_row_major", new JSONArray(best.matrix)).toString();
         } catch (Exception | LinkageError failure) {
             android.util.Log.e("AncoRA Offline", "Localización", failure);
-            return "{\"accepted\":false,\"reason\":\"Error del motor de localización: revisar Logcat\"}";
+            return "{\"accepted\":false,\"engine_error\":true,\"reason\":\"Error del motor de localización: revisar Logcat\"}";
         }
     }
 

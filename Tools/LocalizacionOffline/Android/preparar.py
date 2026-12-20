@@ -12,11 +12,13 @@ ROOT = HERE.parents[2]
 ASSET = ROOT / "Assets"
 PASEO = Path("AncoRA/Scripts/Paseo")
 COMMON = (
-    "PaseoActivityLine", "PaseoBlockMotion", "PaseoBoxStore", "PaseoCard", "PaseoConfig", "PaseoDebug",
-    "PaseoEpoch", "PaseoEpochFilter", "PaseoMapContent", "PaseoOcclusion", "PaseoPark",
-    "PaseoParkLayout", "PaseoParkLine", "PaseoParkPath", "PaseoParkSchedule",
+    "PaseoActivityLine", "PaseoBoxStore", "PaseoCard", "PaseoConfig", "PaseoDebug",
+    "PaseoEpoch", "PaseoEpochFilter", "PaseoFondeo", "PaseoHaptics", "PaseoMapContent", "PaseoOcclusion",
+    "PaseoPeriodMesh", "PaseoPeriodBuilding", "PaseoPeriodRenderer", "PaseoStreetTrack",
     "PaseoStableHash", "PaseoStatusText", "PaseoSteamMesh", "PaseoTrainEvent", "PaseoTrainModel",
-    "PaseoTrainPass", "PaseoTrainSound", "Ui/PaseoBuildingInfoView", "Ui/PaseoCameraView", "Ui/PaseoLabelsView",
+    "PaseoTrainPass", "PaseoTrainSound", "Ui/PaseoAnchorGauge", "Ui/PaseoBuildingInfoView", "Ui/PaseoCameraView",
+    "Ui/PaseoLabelsView", "Ui/PaseoHangingAnchor", "Ui/PaseoScrim", "Ui/PaseoSeaDraw", "Ui/PaseoWater",
+    "Ui/PaseoFinder", "Ui/PaseoGlyph", "Ui/PaseoHelpView", "Ui/PaseoOrientation",
     "Ui/PaseoLogo", "Ui/PaseoLogoShape", "Ui/PaseoUiKit", "Ui/PaseoWelcomeView",
 )
 TRAIN_SHADERS = ("PaseoSteamMetal.shader", "PaseoTrainSmoke.shader")
@@ -149,9 +151,13 @@ def stage(args):
     editor = assets / "Editor"
     editor.mkdir()
     shutil.copy2(HERE / "CampusOfflineBuild.cs", editor)
+    for name in ("PaseoIcon.cs", "PaseoMarcaImport.cs"):
+        shutil.copy2(ASSET / "AncoRA/Editor/Paseo" / name, editor)
     tests = HERE / "CampusOfflineTests.cs"
     if tests.exists():
         shutil.copy2(tests, editor)
+    for name in ("PaseoTrainPassTests.cs", "PaseoCardTests.cs"):
+        shutil.copy2(ASSET / "AncoRA/Editor/Tests" / name, editor)
     plugins = assets / "Plugins/Android"
     plugins.mkdir(parents=True)
     for name in ("MobileLocalizer.java", "CampusCalibrationFileProvider.java"):

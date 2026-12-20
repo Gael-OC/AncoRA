@@ -2,68 +2,140 @@
 .is-hidden { display: none; }
 .paseo-safe { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
 
-/* Welcome: full screen, light, iOS-like onboarding. */
-.paseo-welcome { position: absolute; left: 0; top: 0; right: 0; bottom: 0; padding: 64px 28px 36px 28px; background-color: rgb(249, 249, 251); }
+/*
+ * Design «Fondeo» (Docs/DISENO-INTERFAZ.md): navy of the bay #0B3C5D, signal yellow #F2B705, lime white #F5F2EA, brass
+ * anchor. Moderate radii: buttons 10, bottom bar 12, sheets 16, chips 6. Text 19 px or more for the visitor; buttons 56 px.
+ * The Fondeo control is a drawer on the right edge: a 62 px tab, and once out 140 px (the years and the water). The camera
+ * overlay covers the whole screen; its content keeps to the safe area (.paseo-camera__content). No shadows (UI Toolkit draws
+ * none): the anchor's shadow is baked in its picture. Landscape rules hang from .paseo--landscape on the root.
+ */
+
+/* Welcome: the bay at night, the anchor hanging large, one sentence, the start button and the UCN logo. */
+.paseo-welcome { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgb(11, 60, 93); }
+.paseo-welcome__sea { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+/* The Coquimbo peninsula as a simple chart (Tools/CartaCoquimbo.py): coast, two hilltops and depth lines. Portrait: a band
+ * behind the anchor that fades out above the title, so no text or logo ever sits on it. */
+.paseo-welcome__topo { position: absolute; left: 0; right: 0; top: 24px; height: 350px; background-image: url("Marca/carta-coquimbo-vertical.png"); -unity-background-scale-mode: scale-and-crop; }
+.paseo-anchor__image { background-image: url("Marca/ancla-bronce.png"); -unity-background-scale-mode: stretch-to-fill; }
+.paseo-anchor__link { background-image: url("Marca/eslabon.png"); -unity-background-scale-mode: stretch-to-fill; }
+.paseo-welcome__content { flex-grow: 1; padding: 20px 24px 18px 24px; }
+.paseo-welcome__head { flex-shrink: 0; }
+.paseo-welcome__brand { flex-direction: row; align-items: center; }
 .paseo-logo { width: 72px; height: 72px; margin-top: 24px; margin-bottom: 4px; flex-shrink: 0; }
-.paseo-welcome__title { font-size: 44px; color: rgb(17, 17, 17); letter-spacing: -1px; margin: 0; padding: 0; }
-.paseo-welcome__subtitle { font-size: 20px; color: rgb(74, 74, 82); margin-top: 4px; margin-bottom: 40px; white-space: normal; }
-.paseo-step { flex-direction: row; align-items: center; margin-bottom: 28px; }
-.paseo-step__badge { width: 40px; height: 40px; border-radius: 4px; flex-shrink: 0; margin-right: 16px; background-color: rgb(0, 98, 204); color: rgb(255, 255, 255); font-size: 20px; -unity-text-align: middle-center; }
-.paseo-step__text { font-size: 21px; color: rgb(17, 17, 17); white-space: normal; flex-shrink: 1; }
+.paseo-welcome__brand .paseo-logo { width: 28px; height: 28px; margin: 0 8px 0 0; }
+.paseo-welcome__kicker { margin: 0; padding: 0; font-size: 15px; letter-spacing: 2px; color: rgba(245, 242, 234, 0.75); }
+.paseo-welcome__main { flex-grow: 1; flex-shrink: 1; margin-top: 290px; }
+.paseo-welcome__title { margin: 0; padding: 0; font-size: 34px; color: rgb(245, 242, 234); white-space: normal; -unity-paragraph-spacing: 0; }
+.paseo-welcome__subtitle { font-size: 19px; color: rgba(245, 242, 234, 0.8); margin: 12px 0 0 0; padding: 0; white-space: normal; }
 .paseo-welcome__spacer { flex-grow: 1; }
-.paseo-welcome__note { font-size: 17px; color: rgb(74, 74, 82); -unity-text-align: middle-center; white-space: normal; margin-bottom: 12px; }
+.paseo-welcome__note { font-size: 19px; color: rgba(245, 242, 234, 0.7); -unity-text-align: middle-center; white-space: normal; margin: 10px 0 10px 0; padding: 0; }
+.paseo-welcome__note--error { color: rgb(255, 138, 128); }
+.paseo-welcome__footer { flex-direction: row; align-items: center; justify-content: center; margin-top: 18px; }
+.paseo-welcome__ucn { width: 46px; height: 46px; flex-shrink: 0; margin-right: 12px; background-image: url("Marca/ucn-blanco.png"); -unity-background-scale-mode: scale-to-fit; }
+.paseo-welcome__university { flex-shrink: 1; }
+.paseo-welcome__university-name { font-size: 19px; color: rgb(245, 242, 234); white-space: normal; margin: 0; padding: 0; }
+.paseo-welcome__university-city { font-size: 17px; color: rgba(245, 242, 234, 0.65); margin: 0; padding: 0; }
 
 /* Buttons (the default theme styles buttons too: hover and active are restated). */
-.paseo-button { height: 64px; margin: 6px 0 0 0; border-width: 0; border-radius: 4px; font-size: 21px; background-color: rgb(229, 229, 234); color: rgb(0, 98, 204); }
+.paseo-button { height: 56px; margin: 6px 0 0 0; border-width: 0; border-radius: 10px; font-size: 19px; background-color: rgb(229, 229, 234); color: rgb(11, 60, 93); }
 .paseo-button:hover { background-color: rgb(229, 229, 234); }
 .paseo-button:active { background-color: rgb(209, 209, 214); }
-.paseo-button--primary, .paseo-button--primary:hover { background-color: rgb(0, 98, 204); color: rgb(255, 255, 255); }
-.paseo-button--primary:active { background-color: rgb(0, 76, 158); }
-/* Secondary action inside the card: outlined, transparent. */
-.paseo-button--outline, .paseo-button--outline:hover { height: 56px; margin-top: 12px; border-width: 1.5px; border-color: rgb(0, 98, 204); background-color: rgba(0, 0, 0, 0); color: rgb(0, 98, 204); font-size: 19px; }
-.paseo-button--outline:active { background-color: rgba(0, 98, 204, 0.12); }
+.paseo-button--primary, .paseo-button--primary:hover { background-color: rgb(242, 183, 5); color: rgb(11, 42, 64); }
+.paseo-button--primary:active { background-color: rgb(214, 160, 0); }
+/* Secondary action: outlined, transparent. */
+.paseo-button--outline, .paseo-button--outline:hover { border-width: 1.5px; border-color: rgba(11, 60, 93, 0.45); background-color: rgba(0, 0, 0, 0); color: rgb(11, 60, 93); }
+.paseo-button--outline:active { background-color: rgba(11, 60, 93, 0.1); }
 /* The team sheet keeps its compact buttons. */
-.paseo-sheet .paseo-button { height: 48px; font-size: 16px; }
+.paseo-sheet .paseo-button { height: 48px; border-radius: 4px; font-size: 16px; }
 
 /* Camera overlay */
 .paseo-camera { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
-.paseo-top { position: absolute; left: 0; right: 0; top: 6px; align-items: center; }
-.paseo-pill { flex-direction: row; align-items: center; max-width: 76%; padding: 8px 14px; border-radius: 4px; border-width: 1px; border-color: rgba(0, 0, 0, 0.08); background-color: rgba(250, 250, 252, 0.97); }
-.paseo-pill__dot { width: 8px; height: 8px; border-radius: 0; flex-shrink: 0; margin-right: 8px; background-color: rgb(199, 119, 0); }
-.paseo-pill--ok .paseo-pill__dot { background-color: rgb(30, 127, 60); }
-.paseo-pill--error .paseo-pill__dot { background-color: rgb(255, 59, 48); }
-.paseo-pill__text { font-size: 17px; color: rgb(29, 29, 31); white-space: normal; flex-shrink: 1; }
-.paseo-help { position: absolute; right: 4px; top: 4px; width: 56px; height: 56px; margin: 0; padding: 0; border-width: 1px; border-color: rgba(0, 0, 0, 0.08); border-radius: 4px; background-color: rgba(250, 250, 252, 0.97); color: rgb(0, 98, 204); font-size: 24px; -unity-text-align: middle-center; }
-.paseo-help:hover { background-color: rgba(250, 250, 252, 0.97); }
-.paseo-help:active { background-color: rgb(229, 229, 234); }
-/* Under the help button, so neither covers the status pill */
-.paseo-park { position: absolute; right: 4px; top: 66px; height: 30px; margin: 0; padding: 0 12px; border-width: 1px; border-color: rgba(0, 0, 0, 0.08); border-radius: 4px; background-color: rgba(250, 250, 252, 0.97); color: rgb(0, 98, 204); font-size: 14px; -unity-text-align: middle-center; }
-.paseo-park:hover { background-color: rgba(250, 250, 252, 0.97); }
-.paseo-park:active { background-color: rgb(229, 229, 234); }
-.paseo-park--off { color: rgb(110, 110, 115); background-color: rgba(250, 250, 252, 0.7); }
-.paseo-bottom { position: absolute; left: 4px; right: 4px; bottom: 4px; }
-.paseo-card { padding: 20px; border-radius: 6px; border-width: 1px; border-color: rgba(0, 0, 0, 0.08); background-color: rgba(250, 250, 252, 0.97); transition-property: translate, opacity; transition-duration: 0.28s, 0.28s; transition-timing-function: ease-out-cubic, ease-out-cubic; }
-.paseo-card--entering { translate: 0 28px; opacity: 0; }
-.paseo-card__row { flex-direction: row; align-items: center; }
-.paseo-card__title { font-size: 26px; color: rgb(29, 29, 31); white-space: normal; flex-shrink: 1; }
-.paseo-card__subtitle { font-size: 19px; color: rgb(63, 63, 70); white-space: normal; margin-top: 4px; }
-.paseo-chip { font-size: 12px; padding: 3px 10px; margin-left: 8px; border-radius: 2px; background-color: rgb(225, 245, 230); color: rgb(30, 110, 50); }
-.paseo-chip--pending { background-color: rgb(255, 240, 214); color: rgb(160, 95, 0); }
-/* Square status mark left of the card title: green = located, amber = confirming. */
-.paseo-mark { width: 12px; height: 12px; flex-shrink: 0; margin-right: 10px; background-color: rgb(30, 127, 60); }
-.paseo-mark--pending { background-color: rgb(199, 119, 0); }
+.paseo-camera__shade { position: absolute; left: 0; top: 0; right: 0; height: 230px; }
+.paseo-camera__content { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
 
-/* Era selector under the card: four segments in one pill; the era on show is filled. */
-.paseo-epochs { flex-direction: row; margin-top: 8px; padding: 4px; border-radius: 4px; background-color: rgba(20, 20, 22, 0.8); }
-.paseo-epoch { flex-grow: 1; flex-basis: 0; height: 60px; margin: 0; padding: 0 2px; border-width: 0; border-radius: 2px; background-color: rgba(0, 0, 0, 0); color: rgb(255, 255, 255); font-size: 20px; -unity-text-align: middle-center; transition-property: background-color, color; transition-duration: 0.2s, 0.2s; }
-.paseo-epoch:hover { background-color: rgba(0, 0, 0, 0); }
-.paseo-epoch:active { background-color: rgba(255, 255, 255, 0.2); }
-.paseo-epoch--on, .paseo-epoch--on:hover { background-color: rgb(255, 255, 255); color: rgb(29, 29, 31); }
-/* The year, large, for a moment after each change. */
-.paseo-epoch-flash { position: absolute; left: 0; right: 0; top: 34%; align-items: center; opacity: 0; scale: 0.92 0.92; transition-property: opacity, scale; transition-duration: 0.35s, 0.6s; transition-timing-function: ease-out-cubic, ease-out-cubic; }
-.paseo-epoch-flash--shown { opacity: 1; scale: 1 1; }
-.paseo-epoch-flash__year { font-size: 72px; color: rgb(255, 255, 255); text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
-.paseo-epoch-flash__note { font-size: 14px; color: rgb(255, 255, 255); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); margin-top: -4px; }
+/* Viewfinder: the corners of the logo. White while searching, half white while confirming, yellow once located. */
+.paseo-finder { position: absolute; left: 20px; right: 84px; top: 22%; bottom: 36%; }
+.paseo-finder__corner { position: absolute; width: 36px; height: 36px; border-color: rgb(255, 255, 255); transition-property: border-color; transition-duration: 0.25s; }
+.paseo-finder__corner--tl { left: 0; top: 0; border-top-width: 4px; border-left-width: 4px; border-top-left-radius: 4px; }
+.paseo-finder__corner--tr { right: 0; top: 0; border-top-width: 4px; border-right-width: 4px; border-top-right-radius: 4px; }
+.paseo-finder__corner--br { right: 0; bottom: 0; border-bottom-width: 4px; border-right-width: 4px; border-bottom-right-radius: 4px; }
+.paseo-finder__corner--bl { left: 0; bottom: 0; border-bottom-width: 4px; border-left-width: 4px; border-bottom-left-radius: 4px; }
+.paseo-finder--searching .paseo-finder__corner { border-color: rgb(255, 255, 255); }
+.paseo-finder--confirming .paseo-finder__corner { border-color: rgba(255, 255, 255, 0.55); }
+.paseo-finder--located .paseo-finder__corner { border-color: rgb(242, 183, 5); }
+
+/* Top left, under the help button: the year on show (the counter while the anchor moves) and the chip. */
+.paseo-heading { position: absolute; left: 16px; right: 84px; top: 72px; align-items: flex-start; }
+.paseo-heading__yearbox { flex-direction: row; }
+.paseo-heading__year { margin: 0; padding: 0; font-size: 56px; color: rgb(255, 255, 255); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45); transition-property: scale; transition-duration: 0.18s; transition-timing-function: ease-out-back; transform-origin: left bottom; }
+.paseo-heading__year--pop { scale: 1.08 1.08; }
+.paseo-era-chip { height: 32px; margin: 10px 0 0 0; padding: 0 10px; border-radius: 6px; border-width: 1px; border-color: rgba(255, 255, 255, 0.18); background-color: rgba(4, 20, 33, 0.72); color: rgb(245, 242, 234); font-size: 15px; -unity-text-align: middle-center; }
+
+/* Status pill: what the app is doing before a building shows (and errors, always). Team: under the heading. */
+.paseo-top { position: absolute; left: 16px; right: 84px; top: 76px; align-items: flex-start; }
+.paseo-camera--team .paseo-top { top: 214px; }
+.paseo-pill { flex-direction: row; align-items: center; max-width: 100%; padding: 10px 14px; border-radius: 10px; border-width: 1px; border-color: rgba(255, 255, 255, 0.14); background-color: rgba(6, 26, 41, 0.88); }
+.paseo-pill__dot { width: 8px; height: 8px; border-radius: 4px; flex-shrink: 0; margin-right: 10px; background-color: rgb(242, 183, 5); }
+.paseo-pill--ok .paseo-pill__dot { background-color: rgb(124, 224, 160); }
+.paseo-pill--error .paseo-pill__dot { background-color: rgb(255, 99, 90); }
+.paseo-pill__text { font-size: 19px; color: rgb(255, 255, 255); white-space: normal; flex-shrink: 1; }
+
+/* «Ayuda»: a «?» in a circle plus the word, top left. The plain text button of the recorder reuses the class. */
+.paseo-help { position: absolute; left: 12px; top: 8px; height: 52px; margin: 0; padding: 0 14px 0 10px; flex-direction: row; align-items: center; border-width: 1px; border-color: rgba(255, 255, 255, 0.16); border-radius: 10px; background-color: rgba(6, 26, 41, 0.78); color: rgb(255, 255, 255); font-size: 19px; -unity-text-align: middle-center; }
+.paseo-help:hover { background-color: rgba(6, 26, 41, 0.78); }
+.paseo-help:active { background-color: rgba(6, 26, 41, 0.95); }
+.paseo-help__circle { width: 26px; height: 26px; margin-right: 8px; border-radius: 13px; align-items: center; justify-content: center; background-color: rgb(242, 183, 5); }
+.paseo-help__mark { margin: 0; padding: 0; font-size: 17px; color: rgb(11, 42, 64); -unity-text-align: middle-center; }
+.paseo-help__text { margin: 0; padding: 0; font-size: 19px; color: rgb(255, 255, 255); }
+/* Campus Offline (team): small shortcut buttons next to the help button. */
+.paseo-park { position: absolute; left: 130px; top: 18px; height: 32px; margin: 0; padding: 0 12px; border-width: 1px; border-color: rgba(255, 255, 255, 0.16); border-radius: 6px; background-color: rgba(6, 26, 41, 0.78); color: rgb(242, 183, 5); font-size: 14px; -unity-text-align: middle-center; }
+.paseo-park:hover { background-color: rgba(6, 26, 41, 0.78); }
+.paseo-park:active { background-color: rgba(6, 26, 41, 0.95); }
+.paseo-park.campus-dev-shortcut { left: 16px; right: auto; top: 16px; }
+.paseo-park.campus-dev-shortcut--recording { left: 94px; }
+.campus-dev-panel { position: absolute; left: 8px; right: 8px; top: 54px; bottom: 8px; }
+.paseo--landscape .paseo-park.campus-dev-shortcut { top: 74px; }
+.paseo--landscape .campus-dev-panel { top: 112px; }
+
+/* Fondeo: a drawer on the right edge (PaseoAnchorGauge). Closed: a tab with a small anchor and the year. Out: the years
+ * and the water, the anchor hanging in it; a tap outside puts it away. */
+.paseo-gauge { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.paseo-gauge__catcher { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(4, 20, 33, 0.12); }
+.paseo-gauge__drawer { position: absolute; right: 0; top: 0; bottom: 0; width: 140px; translate: 100% 0; opacity: 0; transition-property: translate, opacity; transition-duration: 0.32s, 0.2s; transition-timing-function: ease-out-cubic, linear; }
+.paseo-gauge--open .paseo-gauge__drawer { translate: 0 0; opacity: 1; }
+/* The shade behind the years reaches past the drawer and fades out along an irregular edge (PaseoSeaDraw.Fade). */
+.paseo-gauge__shade { position: absolute; left: -90px; top: 0; right: 0; bottom: 0; }
+.paseo-gauge__tab { position: absolute; right: 0; top: 44%; width: 62px; padding: 12px 0 10px 4px; align-items: center; border-width: 1px 0 1px 1px; border-color: rgba(255, 255, 255, 0.16); border-top-left-radius: 10px; border-bottom-left-radius: 10px; background-color: rgba(6, 26, 41, 0.88); transition-property: opacity, border-color; transition-duration: 0.25s, 0.25s; }
+.paseo-gauge--open .paseo-gauge__tab { opacity: 0; }
+.paseo-gauge--idle .paseo-gauge__tab { opacity: 0.5; }
+.paseo-gauge__tab--invite { border-color: rgb(242, 183, 5); }
+.paseo-gauge__tab-anchor { width: 34px; height: 39px; }
+.paseo-gauge__tab-year { margin: 6px 0 0 0; padding: 0; font-size: 19px; color: rgb(242, 183, 5); -unity-text-align: middle-center; }
+.paseo-gauge__water { position: absolute; right: 0; top: 0; bottom: 0; width: 64px; }
+.paseo-gauge__mark { position: absolute; right: 72px; height: 44px; margin: 0; padding: 0 2px 0 12px; font-size: 19px; color: rgb(255, 255, 255); -unity-text-align: middle-right; text-shadow: 0 1px 5px rgba(0, 0, 0, 0.75); transition-property: color, opacity; transition-duration: 0.2s, 0.4s; }
+.paseo-gauge__mark--on { color: rgb(242, 183, 5); }
+.paseo-gauge--idle .paseo-gauge__mark { opacity: 0.75; }
+.paseo-gauge--idle .paseo-anchor { opacity: 0.8; }
+.paseo-gauge__ring { position: absolute; left: 76px; width: 64px; height: 64px; border-width: 1.5px; border-radius: 32px; border-color: rgb(242, 183, 5); }
+
+/* One dark bar at the bottom: the hint, or the building and its «Historia ›». Clear of the water. */
+.paseo-bottom { position: absolute; left: 12px; right: 12px; bottom: 20px; transition-property: right, opacity; transition-duration: 0.3s, 0.2s; transition-timing-function: ease-out-cubic, linear; }
+/* While the era drawer is out the bar gives way (the water is translucent and would show it through): in portrait it
+ * fades out, there is no room beside the water; in landscape it steps aside. */
+.paseo-camera--drawer .paseo-bottom { opacity: 0; }
+.paseo-panel { min-height: 64px; justify-content: center; padding: 10px 8px 10px 16px; border-radius: 12px; border-width: 1px; border-color: rgba(255, 255, 255, 0.12); background-color: rgba(6, 26, 41, 0.9); transition-property: translate, opacity; transition-duration: 0.28s, 0.28s; transition-timing-function: ease-out-cubic, ease-out-cubic; }
+.paseo-panel--entering { translate: 0 28px; opacity: 0; }
+.paseo-card__row { flex-direction: row; align-items: center; }
+.paseo-card__title { flex-grow: 1; flex-shrink: 1; margin: 0; padding: 0; font-size: 20px; color: rgb(255, 255, 255); white-space: normal; }
+.paseo-panel--hint .paseo-card__title { font-size: 20px; }
+.paseo-panel--confirming .paseo-card__title { font-size: 20px; }
+.paseo-card__subtitle { margin: 4px 0 0 0; padding: 0; font-size: 19px; color: rgba(255, 255, 255, 0.72); white-space: normal; }
+.paseo-card__info { flex-shrink: 0; height: 56px; margin: -6px 0 -6px 8px; padding: 0 10px; border-width: 0; border-radius: 10px; background-color: rgba(0, 0, 0, 0); color: rgb(242, 183, 5); font-size: 19px; -unity-text-align: middle-center; }
+.paseo-card__info:hover { background-color: rgba(0, 0, 0, 0); }
+.paseo-card__info:active { background-color: rgba(242, 183, 5, 0.15); }
+/* Round status mark left of the title: yellow = located, white = confirming. */
+.paseo-mark { width: 10px; height: 10px; flex-shrink: 0; margin-right: 12px; border-radius: 5px; background-color: rgb(242, 183, 5); }
+.paseo-mark--pending { background-color: rgb(255, 255, 255); }
 
 /* Search activity under the pill: what is searched, images without a match, each match. */
 .paseo-activity { flex-direction: row; align-items: center; max-width: 86%; margin-top: 6px; padding: 5px 12px; border-radius: 4px; background-color: rgba(28, 28, 30, 0.62); transition-property: scale, background-color; transition-duration: 0.25s, 0.25s; transition-timing-function: ease-out-back, ease-out-cubic; }
@@ -76,11 +148,12 @@
 .paseo-activity--pop { scale: 1.12 1.12; }
 .paseo-recording { margin-top: 6px; padding: 5px 12px; border-radius: 4px; max-width: 92%; font-size: 13px; color: rgb(255, 255, 255); white-space: normal; background-color: rgba(200, 40, 30, 0.9); }
 .paseo-recording--warning { background-color: rgba(178, 98, 0, 0.92); }
-.paseo-team-corner { position: absolute; left: 0; top: 0; width: 56px; height: 56px; }
+/* Five taps open the team sheet; top right, clear of the help button. */
+.paseo-team-corner { position: absolute; right: 0; top: 0; width: 56px; height: 56px; }
 
-/* Name pills over the boxes: full screen, outside the safe area. */
+/* Name labels over the boxes: full screen, outside the safe area. */
 .paseo-labels { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
-.paseo-label { position: absolute; translate: -50% -100%; padding: 6px 12px; border-radius: 4px; border-width: 1px; border-color: rgba(0, 0, 0, 0.08); background-color: rgba(250, 250, 252, 0.97); color: rgb(29, 29, 31); font-size: 18px; }
+.paseo-label { position: absolute; translate: -50% -100%; padding: 6px 12px; border-radius: 8px; border-width: 1px; border-color: rgba(255, 255, 255, 0.14); background-color: rgba(6, 26, 41, 0.86); color: rgb(255, 255, 255); font-size: 19px; }
 
 /* Team sheet */
 .paseo-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 80%; padding: 8px 14px 14px 14px; border-top-left-radius: 8px; border-top-right-radius: 8px; background-color: rgb(242, 242, 247); transition-property: translate; transition-duration: 0.3s; transition-timing-function: ease-out-cubic; }
@@ -124,13 +197,66 @@
 .paseo-link:hover, .paseo-link:active { background-color: rgba(0, 0, 0, 0); }
 .paseo-toast { font-size: 13px; color: rgb(110, 110, 115); -unity-text-align: middle-center; white-space: normal; margin-top: 6px; }
 
-/* Building info sheet: over the camera, the top of the screen stays visible. */
-.paseo-info { position: absolute; left: 0; right: 0; bottom: 0; top: 12%; padding: 8px 20px 20px 20px; border-top-left-radius: 8px; border-top-right-radius: 8px; background-color: rgb(255, 255, 255); transition-property: translate; transition-duration: 0.3s; transition-timing-function: ease-out-cubic; }
-.paseo-info--closed { translate: 0 110%; }
+/* Building info sheet: floats over the camera, the top of the screen stays visible. */
+.paseo-info { position: absolute; left: 8px; right: 8px; bottom: 8px; top: 24%; padding: 18px; border-radius: 16px; border-width: 0; background-color: rgb(245, 242, 234); transition-property: translate; transition-duration: 0.3s; transition-timing-function: ease-out-cubic; }
+.paseo-info--closed { translate: 0 120%; }
+.paseo-info__body { flex-grow: 1; flex-shrink: 1; }
+.paseo-info__photo { height: 180px; flex-shrink: 0; margin-bottom: 14px; border-radius: 8px; background-color: rgb(229, 229, 234); -unity-background-scale-mode: scale-and-crop; }
 .paseo-info__scroll { flex-grow: 1; flex-shrink: 1; }
-.paseo-info__photo { height: 220px; margin-bottom: 16px; border-radius: 4px; background-color: rgb(229, 229, 234); -unity-background-scale-mode: scale-and-crop; }
 .paseo-info__row { flex-direction: row; align-items: center; margin-bottom: 4px; }
-.paseo-info__mark { width: 14px; height: 14px; flex-shrink: 0; margin-right: 12px; background-color: rgb(30, 127, 60); }
-.paseo-info__title { font-size: 28px; color: rgb(29, 29, 31); white-space: normal; flex-shrink: 1; }
-.paseo-info__built { font-size: 17px; color: rgb(74, 74, 82); margin-bottom: 8px; }
-.paseo-info__text { font-size: 19px; color: rgb(29, 29, 31); white-space: normal; margin-top: 8px; margin-bottom: 12px; -unity-line-height: 1.4; }
+.paseo-info__mark { width: 10px; height: 10px; flex-shrink: 0; margin-right: 12px; border-radius: 5px; background-color: rgb(242, 183, 5); }
+.paseo-info__title { font-size: 26px; color: rgb(11, 60, 93); white-space: normal; flex-shrink: 1; }
+.paseo-info__built { font-size: 19px; color: rgb(63, 63, 70); margin-bottom: 8px; }
+.paseo-info__text { font-size: 20px; color: rgb(20, 20, 22); white-space: normal; margin-top: 8px; margin-bottom: 12px; }
+.paseo-info > .paseo-button { margin-top: 12px; }
+
+/* Help sheet: dark scrim and a white card with three numbered steps and one tip. */
+.paseo-helpsheet { position: absolute; left: 0; top: 0; right: 0; bottom: 0; justify-content: flex-end; background-color: rgba(4, 20, 33, 0.6); }
+.paseo-helpcard { margin: 8px; padding: 20px; border-radius: 16px; flex-shrink: 1; background-color: rgb(245, 242, 234); }
+.paseo-helpcard__scroll { flex-grow: 0; flex-shrink: 1; }
+.paseo-helpcard__title { margin: 0 0 16px 0; padding: 0; font-size: 26px; color: rgb(11, 60, 93); white-space: normal; }
+.paseo-helpstep { flex-direction: row; align-items: center; margin-bottom: 14px; }
+.paseo-helpstep__number { width: 40px; height: 40px; flex-shrink: 0; margin: 0 14px 0 0; padding: 0; border-radius: 8px; background-color: rgb(11, 60, 93); color: rgb(255, 255, 255); font-size: 21px; -unity-text-align: middle-center; }
+.paseo-helpstep__text { flex-shrink: 1; margin: 0; padding: 0; font-size: 21px; color: rgb(20, 20, 22); white-space: normal; }
+.paseo-helptip { margin-bottom: 4px; padding: 14px 16px; border-radius: 8px; background-color: rgb(234, 228, 214); }
+.paseo-helptip__lead { margin: 0; padding: 0; font-size: 19px; color: rgb(20, 20, 22); }
+.paseo-helptip__text { margin: 2px 0 0 0; padding: 0; font-size: 19px; color: rgb(63, 63, 70); white-space: normal; }
+.paseo-helpcard > .paseo-button { margin-top: 12px; }
+
+/* Landscape (width above height): everything floats centred, 480 px at most, 16 px from the bottom. */
+.paseo--landscape .paseo-welcome__topo { left: 0; right: auto; top: 0; bottom: 0; width: 410px; height: auto; background-image: url("Marca/carta-coquimbo-horizontal.png"); }
+.paseo--landscape .paseo-welcome__content { padding: 12px 20px 10px 352px; }
+/* Landscape is short (390 points less the safe area): nothing may shrink, or the lines overlap. */
+.paseo--landscape .paseo-welcome__content > *, .paseo--landscape .paseo-welcome__main > * { flex-shrink: 0; }
+.paseo--landscape .paseo-welcome__main { margin-top: 8px; justify-content: center; }
+.paseo--landscape .paseo-welcome__spacer { flex-grow: 0; height: 8px; }
+.paseo--landscape .paseo-welcome__title { font-size: 26px; }
+.paseo--landscape .paseo-welcome__subtitle { margin-top: 6px; }
+.paseo--landscape .paseo-welcome__note { margin: 4px 0 4px 0; }
+/* Landscape: the UCN logo goes under the button, in the text column, off the chart. */
+.paseo--landscape .paseo-welcome__footer { margin-top: 8px; justify-content: flex-start; }
+.paseo--landscape .paseo-welcome__ucn { width: 34px; height: 34px; }
+.paseo--landscape .paseo-welcome__university-city { display: none; }
+
+.paseo--landscape .paseo-finder { left: 30%; right: 26%; top: 14%; bottom: 34%; }
+.paseo--landscape .paseo-heading { top: 66px; }
+.paseo--landscape .paseo-heading__year { font-size: 44px; }
+.paseo--landscape .paseo-top { top: 70px; }
+.paseo--landscape .paseo-camera--team .paseo-top { top: 70px; left: auto; right: 84px; align-items: flex-end; }
+.paseo--landscape .paseo-bottom { left: 12px; right: 84px; bottom: 12px; align-items: center; }
+.paseo--landscape .paseo-gauge__tab { top: 34%; }
+.paseo--landscape .paseo-bottom > * { width: 480px; max-width: 100%; }
+.paseo--landscape .paseo-info { top: 12px; bottom: 16px; }
+.paseo--landscape .paseo-info__body { flex-direction: row; }
+.paseo--landscape .paseo-info__photo { width: 260px; height: auto; margin: 0 16px 0 0; }
+.paseo--landscape .paseo-helpsheet { justify-content: center; }
+.paseo--landscape .paseo-helpcard { margin: 8px 12px 8px 12px; padding: 14px 18px 14px 18px; }
+.paseo--landscape .paseo-helpcard__title { margin-bottom: 8px; }
+.paseo--landscape .paseo-helpcard__steps { flex-direction: row; }
+.paseo--landscape .paseo-helpstep { flex-direction: column; align-items: flex-start; flex-grow: 1; flex-basis: 0; margin: 0 8px 0 0; }
+.paseo--landscape .paseo-helpstep__number { margin: 0 0 6px 0; }
+.paseo--landscape .paseo-helptip { flex-direction: row; align-items: flex-start; margin-top: 8px; padding: 10px 16px; }
+.paseo--landscape .paseo-helptip__lead { margin-right: 8px; }
+.paseo--landscape .paseo-helptip__text { flex-shrink: 1; margin-top: 0; }
+.paseo--landscape .paseo-helpcard > .paseo-button { margin-top: 8px; }
+.paseo--landscape .paseo-camera--drawer .paseo-bottom { right: 150px; opacity: 1; }

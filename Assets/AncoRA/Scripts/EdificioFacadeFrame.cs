@@ -22,6 +22,7 @@ namespace AncorRA.AR
         public struct Section
         {
             public Vector3 centerFraction, sizeFraction;
+            public Vector2 baseOffsetFraction; // Height offsets at local -X and +X, preserving the roof.
         }
 
         // Below this depth the component keeps drawing the flat frame.
@@ -289,7 +290,7 @@ namespace AncorRA.AR
             else
                 foreach (var section in sections)
                     AddVolume(vertices, edges, faces, backing, Vector3.Scale(section.centerFraction, Dimensions),
-                        Vector3.Scale(section.sizeFraction, Dimensions));
+                        Vector3.Scale(section.sizeFraction, Dimensions), section.baseOffsetFraction * heightMeters);
 
             var box = new Mesh { name = "Caja edificio (generada)", hideFlags = HideFlags.DontSave };
             box.SetVertices(vertices);
@@ -303,7 +304,8 @@ namespace AncorRA.AR
             return box;
         }
 
-        void AddVolume(List<Vector3> vertices, List<int> edges, List<int> faces, List<int> backing, Vector3 origin, Vector3 dimensions)
+        void AddVolume(List<Vector3> vertices, List<int> edges, List<int> faces, List<int> backing, Vector3 origin,
+            Vector3 dimensions, Vector2 baseOffset = default)
         {
             Vector3 half = dimensions * .5f;
             float b = Mathf.Min(depthWireframe ? .045f : borderMeters, Mathf.Min(half.x, Mathf.Min(half.y, half.z)) * .5f);
@@ -354,6 +356,17 @@ namespace AncorRA.AR
             // turned in one map and not in the other would corrupt the map-to-map alignment derived from both poses.
             if (backing == null && !depthWireframe)
                 AddCross(vertices, edges, half.x, half.y, half.z + b * 0.5f, b);
+            if (baseOffset != Vector2.zero)
+            {
+                for (int i = startVolume; i < vertices.Count; i++)
+                {
+                    var p = vertices[i];
+                    float across = Mathf.InverseLerp(-half.x, half.x, p.x);
+                    float towardsBase = Mathf.InverseLerp(half.y, -half.y, p.y);
+                    p.y += Mathf.Lerp(baseOffset.x, baseOffset.y, across) * towardsBase;
+                    vertices[i] = p;
+                }
+            }
             for (int i = startVolume; i < vertices.Count; i++)
                 vertices[i] += origin;
         }

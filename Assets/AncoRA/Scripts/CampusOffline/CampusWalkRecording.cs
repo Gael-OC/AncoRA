@@ -21,7 +21,7 @@ namespace AncorRA.AR
     {
         public string tipo, utc, app, dispositivo, firma_campus, estado, tracking, edificio_inicial,
             edificio_ancla, motivo, encuadre, epoca, oclusion, consulta;
-        public float segundos, inclinacion_grados, max_desplazamiento_otras_cajas_m;
+        public float segundos, inclinacion_grados, max_desplazamiento_cajas_visibles_m;
         public int sesion_ar, intento, ancho, alto;
         public long sensor_ns;
         public bool alineado, aplicado;

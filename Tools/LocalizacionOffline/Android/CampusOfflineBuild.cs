@@ -39,7 +39,7 @@ namespace AncorRA.Editor
         }
 
         [Serializable]
-        sealed class BoxSection { public float[] posicion, tamano; }
+        sealed class BoxSection { public float[] posicion, tamano, desnivelBaseX; }
 
         public static void Prepare()
         {
@@ -117,10 +117,16 @@ namespace AncorRA.Editor
                         throw new InvalidOperationException($"Sección inválida para {adjustment.id}.");
                     var center = section.posicion;
                     var size = section.tamano;
+                    var baseOffset = section.desnivelBaseX;
+                    if (baseOffset?.Length == 0) baseOffset = null;
+                    if (baseOffset != null && (baseOffset.Length != 2 || !baseOffset.All(float.IsFinite) ||
+                        baseOffset.Any(v => v >= size[1])))
+                        throw new InvalidOperationException($"Desnivel de base inválido para {adjustment.id}.");
                     return new EdificioFacadeFrame.Section
                     {
                         centerFraction = new Vector3(center[0] / s[0], center[1] / s[1], center[2] / s[2]),
                         sizeFraction = new Vector3(size[0] / s[0], size[1] / s[1], size[2] / s[2]),
+                        baseOffsetFraction = baseOffset == null ? Vector2.zero : new Vector2(baseOffset[0], baseOffset[1]) / s[1],
                     };
                 }).ToArray();
                 building.Box.SetSections(sections);
@@ -184,12 +190,14 @@ namespace AncorRA.Editor
         public static void Android()
         {
             Prepare();
+            PaseoIcon.Apply();
             var apk = Environment.GetEnvironmentVariable("ANCORA_OFFLINE_APK");
             if (string.IsNullOrEmpty(apk)) throw new InvalidOperationException("Falta ANCORA_OFFLINE_APK.");
-            PlayerSettings.productName = "AncoRA Campus Offline";
+            PlayerSettings.productName = "AncoRA Campus Offline DEV";
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "cl.ancora.campusoffline");
-            PlayerSettings.bundleVersion = "0.6.3";
-            PlayerSettings.Android.bundleVersionCode = 10;
+            PlayerSettings.bundleVersion = "0.6.6";
+            PlayerSettings.Android.bundleVersionCode = 13;
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
@@ -209,9 +217,18 @@ namespace AncorRA.Editor
         }
     }
     // Keep the development player offline even if Unity or another Android library adds INTERNET.
-    public sealed class CampusOfflineManifest : IPostGenerateGradleAndroidProject
+    public sealed class CampusOfflineManifest : IPreprocessBuildWithReport, IPostGenerateGradleAndroidProject
     {
         public int callbackOrder => 1000;
+
+        internal static void RequireDev(BuildTarget target, BuildOptions options)
+        {
+            if (target != BuildTarget.Android || (options & BuildOptions.Development) == 0)
+                throw new BuildFailedException("Campus Offline se compila como Android DEV.");
+        }
+
+        public void OnPreprocessBuild(BuildReport report) =>
+            RequireDev(report.summary.platform, report.summary.options);
 
         public void OnPostGenerateGradleAndroidProject(string unityLibrary)
         {

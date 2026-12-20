@@ -1,0 +1,18 @@
+[
+  {"reference": "dron1111/TEO__mano__dji_fly_20261111_123720_0293_1794413025099_timed.jpg", "section": "Teologia-1", "face": "-x", "size": [640, 360], "edge": [0, 1], "marks": [[316, 112], [312, 252]], "group": "estimar"},
+  {"reference": "15t/TEO__intermedio__IMG_20261111_123657.jpg", "section": "Teologia-1", "face": "-x", "size": [640, 480], "edge": [2, 3], "marks": [[264, 146], [264, 238]], "group": "estimar"},
+  {"reference": "s25/TEO__cerca__IMG_20261111_125238.jpg", "section": "Teologia-1", "face": "-x", "size": [640, 480], "edge": [2, 3], "marks": [[243, 100], [250, 323]], "group": "estimar"},
+  {"reference": "dron1111/TEO__mano__dji_fly_20261111_123716_0291_1794413025100_timed.jpg", "section": "Teologia-1", "face": "-x", "size": [640, 360], "edge": [0, 1], "marks": [[301, 109], [297, 260]], "group": "comprobar"},
+  {"reference": "15t/TEO__intermedio__IMG_20261111_123653.jpg", "section": "Teologia-1", "face": "-x", "size": [640, 480], "edge": [2, 3], "marks": [[243, 179], [241, 275]], "group": "comprobar"},
+  {"reference": "s25/TEO__cerca__IMG_20261111_125232.jpg", "section": "Teologia-1", "face": "-x", "size": [640, 480], "edge": [2, 3], "marks": [[266, 112], [259, 326]], "group": "comprobar"},
+  {"reference": "15t/EIC__lejos__IMG_20261111_123514.jpg", "section": "EIC-2", "face": "+z", "size": [640, 480], "edge": [1, 2], "marks": [[63, 145], [54, 330]], "group": "comprobar"},
+  {"reference": "15t/EIC__lejos__IMG_20261111_123616.jpg", "section": "EIC-2", "face": "+z", "size": [640, 480], "edge": [1, 2], "marks": [[130, 125], [136, 295]], "group": "comprobar"},
+  {"reference": "dron1111/EIC__mano__dji_fly_20261111_122018_0940_1794413066812_timed.jpg", "section": "EIC-2", "face": "+z", "size": [640, 360], "edge": [1, 2], "marks": [[311, 76], [311, 177]], "group": "comprobar"},
+  {"reference": "dron1111/CB__mano__dji_fly_20261111_123314_0195_1794413034167_timed.jpg", "section": "CienciasBasicas-1", "face": "-x", "size": [640, 360], "edge": [2, 3], "marks": [[251, 96], [239, 235]], "group": "comprobar"},
+  {"reference": "s25/CB__cerca__IMG_20261111_123152.jpg", "section": "CienciasBasicas-1", "face": "-x", "size": [640, 480], "edge": [2, 3], "marks": [[326, 132], [327, 376]], "group": "comprobar"},
+  {"reference": "dron1111/CB__mano__dji_fly_20261111_123308_0192_1794413034168_timed.jpg", "section": "CienciasBasicas-1", "face": "-x", "size": [640, 360], "edge": [2, 3], "marks": [[352, 95], [362, 236]], "group": "comprobar"},
+  {"reference": "15t/X1__cerca__IMG_20261111_122154.jpg", "section": "X1-1", "face": "+z", "size": [640, 480], "edge": [0, 1], "marks": [[330, 367], [540, 409]], "group": "extremo del letrero"},
+  {"reference": "s25/X1__cerca__IMG_20261111_122101.jpg", "section": "X1-1", "face": "+z", "size": [640, 480], "edge": [0, 1], "marks": [[290, 337], [415, 371]], "group": "extremo del letrero"},
+  {"reference": "15t/X1__cerca__IMG_20261111_122053.jpg", "section": "X1-1", "face": "+z", "size": [640, 480], "edge": [0, 1], "marks": [[132, 432], [173, 423]], "group": "extremo del toldo"},
+  {"reference": "dron1111/X1__mano__dji_fly_20261111_122928_0124_1794413045425_timed.jpg", "section": "X1-1", "face": "+z", "size": [640, 360], "edge": [0, 1], "marks": [[133, 318], [175, 308]], "group": "extremo del toldo"}
+]
