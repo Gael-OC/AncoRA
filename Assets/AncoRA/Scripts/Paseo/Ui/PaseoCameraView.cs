@@ -5,11 +5,13 @@ using UnityEngine.UIElements;
 namespace AncorRA.AR
 {
     /// <summary>
-    /// The overlay on the camera (design «Fondeo», Docs/DISENO-INTERFAZ.md): a shade on top so white text reads on the sky,
-    /// the help button and under it the year on show with the «Recreación ilustrativa» chip; the
-    /// corner frame whose colour says where the search is; the status pill with the search activity (team tools); the
-    /// Fondeo control on the right edge (the brass anchor in a column of water: drag it down to go back in time); and
-    /// one dark bar at the bottom with the card (a hint, or the building that was recognised and its «Historia ›»).
+    /// The overlay on the camera (design «Fondeo», Docs/DISENO-INTERFAZ.md). It covers the whole screen: the shade on top
+    /// and the Fondeo drawer reach the edges, the rest keeps to the safe area (<see cref="SetSafeInsets"/>). A shade on top
+    /// so white text reads on the sky; the help button and under it the year on show with the «Recreación ilustrativa»
+    /// chip; the corner frame whose colour says where the search is; the status pill, plus the search activity in the
+    /// team view; the Fondeo drawer on the right edge (a tab that slides out the brass anchor in a column of water: drag
+    /// it down to go back in time); and one dark bar at the bottom with the card (a hint, or the building that was
+    /// recognised and its «Historia ›»).
     /// </summary>
     public sealed class PaseoCameraView
     {
@@ -20,9 +22,10 @@ namespace AncorRA.AR
         public const string ConfirmingPanelClass = "paseo-panel--confirming";
         public const string LocatedPanelClass = "paseo-panel--located";
         public const string PendingMarkClass = "paseo-mark--pending";
-        public const string ParkOffClass = "paseo-park--off";
         public const string YearPopClass = "paseo-heading__year--pop";
         public const string HeadingShownClass = "paseo-heading--shown";
+        /// <summary>On the root while the era drawer is out: the bottom bar gives way (fades in portrait, steps aside in landscape).</summary>
+        public const string DrawerOpenClass = "paseo-camera--drawer";
         public const string IllustrativeNote = "Recreación ilustrativa";
         public const string InfoText = "Historia ›";
 
@@ -42,6 +45,10 @@ namespace AncorRA.AR
         readonly VisualElement eraChip;
         readonly VisualElement heading;
         readonly bool teamTools;
+        // The team view adds the search activity and keeps the status pill on screen; the visitor view shows one message.
+        bool teamView;
+        readonly VisualElement shade;
+        readonly VisualElement content;
         PaseoStatusLevel statusLevel;
         readonly Label subtitle;
         readonly Button stopCapture;
@@ -50,13 +57,11 @@ namespace AncorRA.AR
         PaseoEpoch epoch = PaseoEpochs.Default;
         PaseoActivityLine shownActivity;
 
-        readonly Button park;
         readonly VisualElement epochFlash;
         readonly Label epochFlashYear;
         IVisualElementScheduledItem yearPopEnd;
 
         public event Action HelpRequested;
-        public event Action ParkToggled;
         public event Action InfoRequested;
         public event Action<PaseoEpoch> EpochRequested;
         public event Action StopCaptureRequested;
@@ -75,18 +80,29 @@ namespace AncorRA.AR
 
         public PaseoCameraView() : this(PaseoDebug.Enabled) { }
 
-        public PaseoCameraView(bool teamTools)
+        /// <summary>The team view is on (only with team tools): search activity and the status pill stay on screen.</summary>
+        public bool TeamView => teamView;
+
+        public PaseoCameraView(bool teamTools) : this(teamTools, teamTools) { }
+
+        public PaseoCameraView(bool teamTools, bool teamView)
         {
             this.teamTools = teamTools;
+            this.teamView = teamTools && teamView;
             Root = new VisualElement { name = "camara", pickingMode = PickingMode.Ignore };
             Root.AddToClassList("paseo-camera");
-            Root.EnableInClassList(TeamClass, teamTools);
+            Root.EnableInClassList(TeamClass, this.teamView);
 
-            // A shade under the top of the screen: white text stays readable on a bright sky.
-            var shade = new PaseoScrim(new Color(0.016f, 0.08f, 0.13f, 0.6f), new Color(0.016f, 0.08f, 0.13f, 0.22f), new Color(0.016f, 0.08f, 0.13f, 0f))
+            // A shade under the top of the screen, edge to edge: white text stays readable on a bright sky.
+            shade = new PaseoScrim(new Color(0.016f, 0.08f, 0.13f, 0.6f), new Color(0.016f, 0.08f, 0.13f, 0.22f), new Color(0.016f, 0.08f, 0.13f, 0f))
                 { name = "sombra" };
             shade.AddToClassList("paseo-camera__shade");
             Root.Add(shade);
+
+            // Everything but the shade and the drawer keeps to the safe area.
+            content = new VisualElement { name = "camara-contenido", pickingMode = PickingMode.Ignore };
+            content.AddToClassList("paseo-camera__content");
+            Root.Add(content);
 
             // Four corners over the camera that never intercept a touch; the colour comes from the state class.
             finder = new VisualElement { name = "visor", pickingMode = PickingMode.Ignore };
@@ -100,7 +116,7 @@ namespace AncorRA.AR
                 finder.Add(corner);
             }
             PaseoUiKit.SetHidden(finder, true);
-            Root.Add(finder);
+            content.Add(finder);
 
             // Top left, under the help button: the year on show and, for a past era, the chip (the name is in the bar).
             heading = new VisualElement { name = "encabezado", pickingMode = PickingMode.Ignore };
@@ -116,7 +132,7 @@ namespace AncorRA.AR
             eraChip.pickingMode = PickingMode.Ignore;
             PaseoUiKit.SetHidden(eraChip, true);
             heading.Add(eraChip);
-            Root.Add(heading);
+            content.Add(heading);
 
             var top = new VisualElement { pickingMode = PickingMode.Ignore };
             top.AddToClassList("paseo-top");
@@ -146,7 +162,7 @@ namespace AncorRA.AR
                 top.Add(recording);
                 PaseoUiKit.SetHidden(recording, true);
             }
-            Root.Add(top);
+            content.Add(top);
 
             // «?» in a circle plus the word: a bare question mark is easy to miss.
             var help = new Button(PressHelp) { name = "ayuda" };
@@ -160,24 +176,15 @@ namespace AncorRA.AR
             var helpText = PaseoUiKit.Text("Ayuda", "paseo-help__text", strong: true);
             helpText.pickingMode = PickingMode.Ignore;
             help.Add(helpText);
-            Root.Add(help);
+            content.Add(help);
 
-            // The park stays as configured (on by default); only the team can switch it.
-            if (teamTools)
-            {
-                park = new Button(PressPark) { name = "parque", text = "Parque" };
-                park.AddToClassList("paseo-park");
-                park.AddToClassList(PaseoUiKit.StrongClass);
-                Root.Add(park);
-            }
-
-            // The era control on the right edge, under the bar so the bar's buttons stay on top.
+            // The era drawer on the right edge, over everything else of the camera while it is out.
             Gauge = new PaseoAnchorGauge();
             Gauge.EpochRequested += era => EpochRequested?.Invoke(era);
             Gauge.YearChanged += ShowYear;
             Gauge.MarkPassed += PaseoHaptics.Tick;
             Gauge.Anchored += PaseoHaptics.Settle;
-            Root.Add(Gauge.Root);
+            Gauge.OpenChanged += open => Root.EnableInClassList(DrawerOpenClass, open);
 
             var bottom = new VisualElement { pickingMode = PickingMode.Ignore };
             bottom.AddToClassList("paseo-bottom");
@@ -216,18 +223,49 @@ namespace AncorRA.AR
 
             PaseoUiKit.SetHidden(panel, true);
             bottom.Add(panel);
-            Root.Add(bottom);
+            content.Add(bottom);
+            Root.Add(Gauge.Root);
+            ApplyTeamView();
             Refresh();
         }
 
         public void PressHelp() => HelpRequested?.Invoke();
 
-        public void PressPark() => ParkToggled?.Invoke();
-
         public void PressInfo() => InfoRequested?.Invoke();
 
-        /// <summary>Reflects whether the animated park is on: the button greys out when it is off. No-op without team tools.</summary>
-        public void SetPark(bool on) => park?.EnableInClassList(ParkOffClass, !on);
+        /// <summary>
+        /// The safe area in the panel's points (from the screen edges). The shade and the drawer stay edge to edge; buttons,
+        /// texts and the frame move inside.
+        /// </summary>
+        public void SetSafeInsets(float left, float top, float right, float bottom)
+        {
+            content.style.left = left;
+            content.style.top = top;
+            content.style.right = right;
+            content.style.bottom = bottom;
+            shade.style.height = top + ShadeHeight;
+            Gauge.SetInsets(top, bottom);
+        }
+
+        const float ShadeHeight = 210f;
+
+        /// <summary>Visitor or team view (team tools only): the team also sees the search activity and the status pill.</summary>
+        public void SetTeamView(bool on)
+        {
+            on &= teamTools;
+            if (on == teamView)
+                return;
+            teamView = on;
+            ApplyTeamView();
+        }
+
+        void ApplyTeamView()
+        {
+            Root.EnableInClassList(TeamClass, teamView);
+            if (activity != null)
+                PaseoUiKit.SetHidden(activity, !teamView || shownActivity.Tone == PaseoActivityTone.None);
+            UpdatePill();
+        }
 
         /// <summary>
         /// The era on show: the anchor goes to its mark, the year on top says it and, for a past era, the «Recreación
@@ -273,9 +311,9 @@ namespace AncorRA.AR
         }
 
         // One message at a time for the visitor: the pill gives way to the panel, except for an error (never hidden).
-        // The team always sees it.
+        // The team view always shows it.
         void UpdatePill() =>
-            PaseoUiKit.SetHidden(pill, !teamTools && !PaseoUiKit.IsHidden(panel) && statusLevel != PaseoStatusLevel.Error);
+            PaseoUiKit.SetHidden(pill, !teamView && !PaseoUiKit.IsHidden(panel) && statusLevel != PaseoStatusLevel.Error);
 
         /// <summary>What the search is doing (PaseoActivity). A new match or discard pops so the eye catches it.</summary>
         public void SetActivity(PaseoActivityLine line)
@@ -283,7 +321,7 @@ namespace AncorRA.AR
             if (activity == null || (line.Tone == shownActivity.Tone && line.Text == shownActivity.Text))
                 return;
             shownActivity = line;
-            PaseoUiKit.SetHidden(activity, line.Tone == PaseoActivityTone.None);
+            PaseoUiKit.SetHidden(activity, !teamView || line.Tone == PaseoActivityTone.None);
             if (line.Tone == PaseoActivityTone.None)
                 return;
             activityText.text = line.Text;
@@ -327,6 +365,9 @@ namespace AncorRA.AR
                 Gauge.Drag();
                 PaseoHaptics.Lost();
             }
+            // A building just found: the drawer's tab nudges out to say its past is there.
+            if (!Card.Located && next.Located)
+                Gauge.Invite();
             Card = next;
             Refresh();
             if (next.Kind == PaseoCardKind.None)
@@ -354,7 +395,8 @@ namespace AncorRA.AR
             // The info button and travelling in time belong to a confirmed building only.
             PaseoUiKit.SetHidden(info, !(shown && Card.Located && Card.HasInfo));
             bool travel = shown && Card.Located && erasAvailable;
-            Gauge.SetInteractive(travel);
+            // The eras can be chosen at any time (the camera filter follows at once); the year on top waits for a building.
+            Gauge.SetInteractive(erasAvailable && !capturing);
             PaseoUiKit.SetHidden(Gauge.Root, !erasAvailable || capturing);
             heading.EnableInClassList(HeadingShownClass, travel);
             PaseoUiKit.SetHidden(heading, !travel);

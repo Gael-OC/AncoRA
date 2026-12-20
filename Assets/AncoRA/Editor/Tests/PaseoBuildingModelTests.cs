@@ -51,8 +51,6 @@ namespace AncorRA.Tests
                 content.SetVisible(true);
                 Assert.IsTrue(model.gameObject.activeSelf);
                 Assert.IsFalse(frame.IsVisible, "no diagnostic fill or edges over the model");
-                content.SetParkEnabled(false);
-                Assert.IsTrue(model.gameObject.activeSelf);
                 content.SetSize(new Vector3(25f, 10f, 15f), false);
                 Assert.AreEqual(PaseoMapContent.ModelScale(content.SizeMeters), model.localScale);
                 content.SetVisible(false);

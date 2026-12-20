@@ -12,6 +12,8 @@ namespace AncorRA.Editor
     /// <summary>2000 demo architecture and imported era models, baked in the Editor. Illustrative, not historical reconstructions.</summary>
     internal static class PaseoBuildingModelBuilder
     {
+        /// <summary>Flat colour with a fixed light, tested against the depth buffer (PaseoBloques.shader).</summary>
+        public const string ShaderName = "AncoRA/Paseo/Bloques";
         const int Wall = 0, Trim = 1, Glass = 2, Roof = 3, Accent = 4;
 
         public static Material[] CreateMaterials(string folder, Shader shader) => CreateMaterials(folder, shader,

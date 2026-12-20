@@ -28,6 +28,14 @@ namespace AncorRA.AR
         [DllImport(ArCore)] static extern void ArPose_destroy(IntPtr pose);
         [DllImport(ArCore)] static extern void ArCamera_getPose(IntPtr session, IntPtr camera, IntPtr pose);
         [DllImport(ArCore)] static extern void ArPose_getPoseRaw(IntPtr session, IntPtr pose, [Out] float[] raw);
+
+        public static IntPtr NativeSession(ARSession session)
+        {
+            IntPtr pointer = session.subsystem?.nativePtr ?? IntPtr.Zero;
+            if (pointer == IntPtr.Zero) return IntPtr.Zero;
+            var native = Marshal.PtrToStructure<NativePtr>(pointer);
+            return native.version == 1 ? native.handle : IntPtr.Zero;
+        }
 #endif
 
         public bool TryRead(ARCameraManager manager, ARSession session, Camera camera, Transform origin,
@@ -36,7 +44,8 @@ namespace AncorRA.AR
             identity = IntPtr.Zero;
             world = default;
 #if UNITY_ANDROID && !UNITY_EDITOR
-            if (session.subsystem == null || session.subsystem.nativePtr == IntPtr.Zero ||
+            var nativeSession = NativeSession(session);
+            if (nativeSession == IntPtr.Zero ||
                 !manager.subsystem.TryGetLatestFrame(new XRCameraParams
                 {
                     zNear = camera.nearClipPlane, zFar = camera.farClipPlane,
@@ -46,24 +55,23 @@ namespace AncorRA.AR
                 return false;
             using (image)
             {
-                var s = Marshal.PtrToStructure<NativePtr>(session.subsystem.nativePtr);
                 var f = Marshal.PtrToStructure<NativePtr>(frame.nativePtr);
-                if (s.version != 1 || f.version != 1 || s.handle == IntPtr.Zero || f.handle == IntPtr.Zero ||
+                if (f.version != 1 || f.handle == IntPtr.Zero ||
                     image.width != intrinsics.resolution.x || image.height != intrinsics.resolution.y)
                     return false;
-                ArFrame_getTimestamp(s.handle, f.handle, out long nativeStamp);
+                ArFrame_getTimestamp(nativeSession, f.handle, out long nativeStamp);
                 if (stamp <= 0 || stamp != nativeStamp || Math.Abs(image.timestamp * 1e9 - nativeStamp) > 1e5)
                     return false;
-                ArFrame_acquireCamera(s.handle, f.handle, out var nativeCamera);
+                ArFrame_acquireCamera(nativeSession, f.handle, out var nativeCamera);
                 if (nativeCamera == IntPtr.Zero)
                     return false;
                 try
                 {
-                    ArPose_create(s.handle, IntPtr.Zero, out var pose);
+                    ArPose_create(nativeSession, IntPtr.Zero, out var pose);
                     try
                     {
-                        ArCamera_getPose(s.handle, nativeCamera, pose);
-                        ArPose_getPoseRaw(s.handle, pose, nativePose);
+                        ArCamera_getPose(nativeSession, nativeCamera, pose);
+                        ArPose_getPoseRaw(nativeSession, pose, nativePose);
                     }
                     finally { ArPose_destroy(pose); }
                 }
@@ -74,7 +82,7 @@ namespace AncorRA.AR
                 // Solve PnP in the same upright optical frame used to describe the image.
                 world = new Pose(origin.TransformPoint(physical.position),
                     rotation * Quaternion.AngleAxis(quarter * 90f, Vector3.forward));
-                identity = s.handle;
+                identity = nativeSession;
 
                 bool swapped = (quarter & 1) != 0;
                 int inputWidth = swapped ? image.height : image.width;

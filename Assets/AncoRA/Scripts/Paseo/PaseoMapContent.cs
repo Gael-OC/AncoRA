@@ -27,8 +27,6 @@ namespace AncorRA.AR
         [SerializeField] bool hasGps;
         [SerializeField] double latitude;
         [SerializeField] double longitude;
-        // The animated park over and around the box (null when edificio.json has no «parque»).
-        [SerializeField] PaseoPark park;
         // Normalized mesh baked in the Editor; scales with the measured box and shares its pose.
         [SerializeField] Transform buildingModel;
         [SerializeField] string modelStyle;
@@ -44,8 +42,6 @@ namespace AncorRA.AR
 
         // The building is on screen (the tour located it).
         bool shown;
-        // The park switch of the camera view: the park shows only while the box does and the switch is on.
-        bool parkEnabled = true;
         bool showDiagnosticBox;
 
         // The era on show and, while it changes, the one leaving (PaseoEpochs.Evaluate drives both cuts).
@@ -77,7 +73,6 @@ namespace AncorRA.AR
         public bool BoxHidden => boxHidden;
         public bool Searchable => searchable;
         public EdificioFacadeFrame Box => box;
-        public PaseoPark Park => park;
         public Transform BuildingModel => buildingModel;
         public string ModelStyle => modelStyle;
         public PaseoEpoch Epoch => epoch;
@@ -156,14 +151,6 @@ namespace AncorRA.AR
 
         /// <summary>Editor setup (PaseoSetup.Prepare).</summary>
         public void SetSearchable(bool value) => searchable = value;
-
-        /// <summary>Editor setup (PaseoSetup.Prepare): the park built under the box, or none.</summary>
-        public void SetPark(PaseoPark builtPark)
-        {
-            park = builtPark;
-            if (park != null)
-                park.SetRoofMargin(HasModels ? modelMargin : 0f);
-        }
 
         /// <summary>Editor setup: replaces the diagnostic frame with an opaque model.</summary>
         public void SetBuildingModel(Transform model, string style)
@@ -320,8 +307,6 @@ namespace AncorRA.AR
             box.SetSolid(solid);
             foreach (var model in AllModels())
                 FitModel(model, size);
-            if (park != null)
-                park.Relayout(size);
         }
 
         public void SetVisible(bool visible)
@@ -329,19 +314,6 @@ namespace AncorRA.AR
             shown = visible;
             box.SetVisible(visible && !boxHidden && (!HasModels || showDiagnosticBox));
             ApplyModels();
-            ApplyPark();
-        }
-
-        public void SetParkEnabled(bool enabled)
-        {
-            parkEnabled = enabled;
-            ApplyPark();
-        }
-
-        void ApplyPark()
-        {
-            if (park != null)
-                park.gameObject.SetActive(shown && parkEnabled && !boxHidden);
         }
     }
 }

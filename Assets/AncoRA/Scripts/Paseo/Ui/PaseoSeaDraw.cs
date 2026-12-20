@@ -51,6 +51,41 @@ namespace AncorRA.AR
             Write(context);
         }
 
+        /// <summary>
+        /// A soft shade that darkens towards the right edge of <paramref name="rect"/> and fades to nothing on the left,
+        /// along a slow irregular line (no straight edge): it sits behind the years of the Fondeo drawer so they read on
+        /// any camera image without a box around them.
+        /// </summary>
+        public static void Fade(MeshGenerationContext context, Rect rect, Color color, float time)
+        {
+            if (rect.width <= 0f || rect.height <= 0f)
+                return;
+            int rows = Mathf.Clamp(Mathf.CeilToInt(rect.height / 10f) + 1, 2, 200);
+            Vertices.Clear();
+            Indices.Clear();
+            var clear = new Color(color.r, color.g, color.b, 0f);
+            for (int i = 0; i < rows; i++)
+            {
+                float y = rect.yMin + i / (float)(rows - 1) * rect.height;
+                float wobble = Mathf.Sin(y * 0.011f + time * 0.35f) * 16f + Mathf.Sin(y * 0.029f - time * 0.6f) * 7f;
+                float left = rect.xMin + rect.width * 0.18f + wobble;
+                float middle = Mathf.Lerp(left, rect.xMax, 0.45f);
+                Vertices.Add(new Vertex { position = new Vector3(left, y, Vertex.nearZ), tint = clear });
+                Vertices.Add(new Vertex { position = new Vector3(middle, y, Vertex.nearZ), tint = Tint(color, 0.75f) });
+                Vertices.Add(new Vertex { position = new Vector3(rect.xMax, y, Vertex.nearZ), tint = color });
+            }
+            for (int i = 0; i < rows - 1; i++)
+            {
+                ushort a = (ushort)(i * 3);
+                for (ushort k = 0; k < 2; k++)
+                {
+                    Indices.Add((ushort)(a + k)); Indices.Add((ushort)(a + k + 1)); Indices.Add((ushort)(a + k + 3));
+                    Indices.Add((ushort)(a + k + 1)); Indices.Add((ushort)(a + k + 4)); Indices.Add((ushort)(a + k + 3));
+                }
+            }
+            Write(context);
+        }
+
         /// <summary>A thin bright line along the waving left edge of the water.</summary>
         public static void Edge(MeshGenerationContext context, Rect rect, Color color, float width, float waveAmplitude, float time)
         {

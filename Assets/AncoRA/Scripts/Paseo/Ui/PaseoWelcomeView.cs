@@ -21,10 +21,12 @@ namespace AncorRA.AR
         public const string Title = "Suelta el ancla y mira el campus <color=#F2B705>como era antes.</color>";
         public const string Lead = "Apunta el teléfono a un edificio y baja el ancla para viajar en el tiempo.";
         public const float AnchorWidth = 188f;
+        /// <summary>The longest the anchor takes to fall off the screen after «Comenzar» (the permission dialogs wait for it).</summary>
+        public const float FallSeconds = 0.9f;
         const float LinkWidth = 24f;
         // Portrait: the anchor's top this far below the top of the safe area; landscape: centred in the left column.
         const float PortraitDrop = 76f;
-        const float LandscapeColumn = 380f;
+        const float LandscapeColumn = 344f;
 
         static readonly Color[] Bay =
         {
@@ -136,9 +138,14 @@ namespace AncorRA.AR
 
         public void PressStart()
         {
+            if (!falling)
+                fallVelocity = Mathf.Max(fallVelocity, 260f);
             falling = true;
             Started?.Invoke();
         }
+
+        /// <summary>The falling anchor has left the screen.</summary>
+        public bool AnchorGone => falling && Root.layout.height > 0f && fall > Root.layout.height;
 
         /// <summary>The anchor is falling after «Comenzar» (it stops when the welcome closes or shows an error).</summary>
         public bool Falling => falling;
@@ -205,7 +212,7 @@ namespace AncorRA.AR
             bubbleClock += dt;
             if (falling)
             {
-                fallVelocity += 1600f * dt;
+                fallVelocity += 2000f * dt;
                 fall += fallVelocity * dt;
             }
             else

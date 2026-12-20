@@ -5,15 +5,17 @@
 /*
  * Design «Fondeo» (Docs/DISENO-INTERFAZ.md): navy of the bay #0B3C5D, signal yellow #F2B705, lime white #F5F2EA, brass
  * anchor. Moderate radii: buttons 10, bottom bar 12, sheets 16, chips 6. Text 19 px or more for the visitor; buttons 56 px.
- * The Fondeo control takes the right edge of the camera (140 px: the years and the water). No shadows (UI Toolkit draws
+ * The Fondeo control is a drawer on the right edge: a 62 px tab, and once out 140 px (the years and the water). The camera
+ * overlay covers the whole screen; its content keeps to the safe area (.paseo-camera__content). No shadows (UI Toolkit draws
  * none): the anchor's shadow is baked in its picture. Landscape rules hang from .paseo--landscape on the root.
  */
 
 /* Welcome: the bay at night, the anchor hanging large, one sentence, the start button and the UCN logo. */
 .paseo-welcome { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgb(11, 60, 93); }
 .paseo-welcome__sea { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
-/* The Coquimbo peninsula as a simple chart (Tools/CartaCoquimbo.py): coast, two hilltops and depth lines; its top fades out. */
-.paseo-welcome__topo { position: absolute; left: 0; right: 0; bottom: 0; height: 480px; background-image: url("Marca/carta-coquimbo-vertical.png"); -unity-background-scale-mode: scale-and-crop; }
+/* The Coquimbo peninsula as a simple chart (Tools/CartaCoquimbo.py): coast, two hilltops and depth lines. Portrait: a band
+ * behind the anchor that fades out above the title, so no text or logo ever sits on it. */
+.paseo-welcome__topo { position: absolute; left: 0; right: 0; top: 24px; height: 350px; background-image: url("Marca/carta-coquimbo-vertical.png"); -unity-background-scale-mode: scale-and-crop; }
 .paseo-anchor__image { background-image: url("Marca/ancla-bronce.png"); -unity-background-scale-mode: stretch-to-fill; }
 .paseo-anchor__link { background-image: url("Marca/eslabon.png"); -unity-background-scale-mode: stretch-to-fill; }
 .paseo-welcome__content { flex-grow: 1; padding: 20px 24px 18px 24px; }
@@ -49,9 +51,10 @@
 /* Camera overlay */
 .paseo-camera { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
 .paseo-camera__shade { position: absolute; left: 0; top: 0; right: 0; height: 230px; }
+.paseo-camera__content { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
 
 /* Viewfinder: the corners of the logo. White while searching, half white while confirming, yellow once located. */
-.paseo-finder { position: absolute; left: 20px; right: 156px; top: 22%; bottom: 36%; }
+.paseo-finder { position: absolute; left: 20px; right: 84px; top: 22%; bottom: 36%; }
 .paseo-finder__corner { position: absolute; width: 36px; height: 36px; border-color: rgb(255, 255, 255); transition-property: border-color; transition-duration: 0.25s; }
 .paseo-finder__corner--tl { left: 0; top: 0; border-top-width: 4px; border-left-width: 4px; border-top-left-radius: 4px; }
 .paseo-finder__corner--tr { right: 0; top: 0; border-top-width: 4px; border-right-width: 4px; border-top-right-radius: 4px; }
@@ -62,14 +65,14 @@
 .paseo-finder--located .paseo-finder__corner { border-color: rgb(242, 183, 5); }
 
 /* Top left, under the help button: the year on show (the counter while the anchor moves) and the chip. */
-.paseo-heading { position: absolute; left: 16px; right: 156px; top: 72px; align-items: flex-start; }
+.paseo-heading { position: absolute; left: 16px; right: 84px; top: 72px; align-items: flex-start; }
 .paseo-heading__yearbox { flex-direction: row; }
 .paseo-heading__year { margin: 0; padding: 0; font-size: 56px; color: rgb(255, 255, 255); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45); transition-property: scale; transition-duration: 0.18s; transition-timing-function: ease-out-back; transform-origin: left bottom; }
 .paseo-heading__year--pop { scale: 1.08 1.08; }
 .paseo-era-chip { height: 32px; margin: 10px 0 0 0; padding: 0 10px; border-radius: 6px; border-width: 1px; border-color: rgba(255, 255, 255, 0.18); background-color: rgba(4, 20, 33, 0.72); color: rgb(245, 242, 234); font-size: 15px; -unity-text-align: middle-center; }
 
 /* Status pill: what the app is doing before a building shows (and errors, always). Team: under the heading. */
-.paseo-top { position: absolute; left: 16px; right: 156px; top: 76px; align-items: flex-start; }
+.paseo-top { position: absolute; left: 16px; right: 84px; top: 76px; align-items: flex-start; }
 .paseo-camera--team .paseo-top { top: 214px; }
 .paseo-pill { flex-direction: row; align-items: center; max-width: 100%; padding: 10px 14px; border-radius: 10px; border-width: 1px; border-color: rgba(255, 255, 255, 0.14); background-color: rgba(6, 26, 41, 0.88); }
 .paseo-pill__dot { width: 8px; height: 8px; border-radius: 4px; flex-shrink: 0; margin-right: 10px; background-color: rgb(242, 183, 5); }
@@ -84,19 +87,30 @@
 .paseo-help__circle { width: 26px; height: 26px; margin-right: 8px; border-radius: 13px; align-items: center; justify-content: center; background-color: rgb(242, 183, 5); }
 .paseo-help__mark { margin: 0; padding: 0; font-size: 17px; color: rgb(11, 42, 64); -unity-text-align: middle-center; }
 .paseo-help__text { margin: 0; padding: 0; font-size: 19px; color: rgb(255, 255, 255); }
-/* Team only: next to the help button */
+/* Campus Offline (team): small shortcut buttons next to the help button. */
 .paseo-park { position: absolute; left: 130px; top: 18px; height: 32px; margin: 0; padding: 0 12px; border-width: 1px; border-color: rgba(255, 255, 255, 0.16); border-radius: 6px; background-color: rgba(6, 26, 41, 0.78); color: rgb(242, 183, 5); font-size: 14px; -unity-text-align: middle-center; }
 .paseo-park:hover { background-color: rgba(6, 26, 41, 0.78); }
 .paseo-park:active { background-color: rgba(6, 26, 41, 0.95); }
-.paseo-park--off { color: rgba(255, 255, 255, 0.5); }
 .paseo-park.campus-dev-shortcut { left: 16px; right: auto; top: 16px; }
 .paseo-park.campus-dev-shortcut--recording { left: 94px; }
 .campus-dev-panel { position: absolute; left: 8px; right: 8px; top: 54px; bottom: 8px; }
 .paseo--landscape .paseo-park.campus-dev-shortcut { top: 74px; }
 .paseo--landscape .campus-dev-panel { top: 112px; }
 
-/* Fondeo: the years and the water on the right edge; the anchor hangs in the water (PaseoAnchorGauge). */
-.paseo-gauge { position: absolute; right: 0; top: 0; bottom: 0; width: 140px; }
+/* Fondeo: a drawer on the right edge (PaseoAnchorGauge). Closed: a tab with a small anchor and the year. Out: the years
+ * and the water, the anchor hanging in it; a tap outside puts it away. */
+.paseo-gauge { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.paseo-gauge__catcher { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(4, 20, 33, 0.12); }
+.paseo-gauge__drawer { position: absolute; right: 0; top: 0; bottom: 0; width: 140px; translate: 100% 0; opacity: 0; transition-property: translate, opacity; transition-duration: 0.32s, 0.2s; transition-timing-function: ease-out-cubic, linear; }
+.paseo-gauge--open .paseo-gauge__drawer { translate: 0 0; opacity: 1; }
+/* The shade behind the years reaches past the drawer and fades out along an irregular edge (PaseoSeaDraw.Fade). */
+.paseo-gauge__shade { position: absolute; left: -90px; top: 0; right: 0; bottom: 0; }
+.paseo-gauge__tab { position: absolute; right: 0; top: 44%; width: 62px; padding: 12px 0 10px 4px; align-items: center; border-width: 1px 0 1px 1px; border-color: rgba(255, 255, 255, 0.16); border-top-left-radius: 10px; border-bottom-left-radius: 10px; background-color: rgba(6, 26, 41, 0.88); transition-property: opacity, border-color; transition-duration: 0.25s, 0.25s; }
+.paseo-gauge--open .paseo-gauge__tab { opacity: 0; }
+.paseo-gauge--idle .paseo-gauge__tab { opacity: 0.5; }
+.paseo-gauge__tab--invite { border-color: rgb(242, 183, 5); }
+.paseo-gauge__tab-anchor { width: 34px; height: 39px; }
+.paseo-gauge__tab-year { margin: 6px 0 0 0; padding: 0; font-size: 19px; color: rgb(242, 183, 5); -unity-text-align: middle-center; }
 .paseo-gauge__water { position: absolute; right: 0; top: 0; bottom: 0; width: 64px; }
 .paseo-gauge__mark { position: absolute; right: 72px; height: 44px; margin: 0; padding: 0 2px 0 12px; font-size: 19px; color: rgb(255, 255, 255); -unity-text-align: middle-right; text-shadow: 0 1px 5px rgba(0, 0, 0, 0.75); transition-property: color, opacity; transition-duration: 0.2s, 0.4s; }
 .paseo-gauge__mark--on { color: rgb(242, 183, 5); }
@@ -105,7 +119,10 @@
 .paseo-gauge__ring { position: absolute; left: 76px; width: 64px; height: 64px; border-width: 1.5px; border-radius: 32px; border-color: rgb(242, 183, 5); }
 
 /* One dark bar at the bottom: the hint, or the building and its «Historia ›». Clear of the water. */
-.paseo-bottom { position: absolute; left: 12px; right: 76px; bottom: 20px; }
+.paseo-bottom { position: absolute; left: 12px; right: 12px; bottom: 20px; transition-property: right, opacity; transition-duration: 0.3s, 0.2s; transition-timing-function: ease-out-cubic, linear; }
+/* While the era drawer is out the bar gives way (the water is translucent and would show it through): in portrait it
+ * fades out, there is no room beside the water; in landscape it steps aside. */
+.paseo-camera--drawer .paseo-bottom { opacity: 0; }
 .paseo-panel { min-height: 64px; justify-content: center; padding: 10px 8px 10px 16px; border-radius: 12px; border-width: 1px; border-color: rgba(255, 255, 255, 0.12); background-color: rgba(6, 26, 41, 0.9); transition-property: translate, opacity; transition-duration: 0.28s, 0.28s; transition-timing-function: ease-out-cubic, ease-out-cubic; }
 .paseo-panel--entering { translate: 0 28px; opacity: 0; }
 .paseo-card__row { flex-direction: row; align-items: center; }
@@ -131,7 +148,8 @@
 .paseo-activity--pop { scale: 1.12 1.12; }
 .paseo-recording { margin-top: 6px; padding: 5px 12px; border-radius: 4px; max-width: 92%; font-size: 13px; color: rgb(255, 255, 255); white-space: normal; background-color: rgba(200, 40, 30, 0.9); }
 .paseo-recording--warning { background-color: rgba(178, 98, 0, 0.92); }
-.paseo-team-corner { position: absolute; left: 0; top: 0; width: 56px; height: 56px; }
+/* Five taps open the team sheet; top right, clear of the help button. */
+.paseo-team-corner { position: absolute; right: 0; top: 0; width: 56px; height: 56px; }
 
 /* Name labels over the boxes: full screen, outside the safe area. */
 .paseo-labels { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
@@ -206,21 +224,27 @@
 .paseo-helpcard > .paseo-button { margin-top: 12px; }
 
 /* Landscape (width above height): everything floats centred, 480 px at most, 16 px from the bottom. */
-.paseo--landscape .paseo-welcome__topo { left: 0; right: auto; top: 0; bottom: 0; width: 440px; height: auto; background-image: url("Marca/carta-coquimbo-horizontal.png"); }
-.paseo--landscape .paseo-welcome__content { padding: 14px 24px 12px 404px; }
+.paseo--landscape .paseo-welcome__topo { left: 0; right: auto; top: 0; bottom: 0; width: 410px; height: auto; background-image: url("Marca/carta-coquimbo-horizontal.png"); }
+.paseo--landscape .paseo-welcome__content { padding: 12px 20px 10px 352px; }
+/* Landscape is short (390 points less the safe area): nothing may shrink, or the lines overlap. */
+.paseo--landscape .paseo-welcome__content > *, .paseo--landscape .paseo-welcome__main > * { flex-shrink: 0; }
 .paseo--landscape .paseo-welcome__main { margin-top: 8px; justify-content: center; }
 .paseo--landscape .paseo-welcome__spacer { flex-grow: 0; height: 8px; }
-.paseo--landscape .paseo-welcome__title { font-size: 30px; }
-.paseo--landscape .paseo-welcome__note { margin: 6px 0 6px 0; }
-.paseo--landscape .paseo-welcome__footer { position: absolute; left: 24px; bottom: 12px; margin-top: 0; justify-content: flex-start; }
+.paseo--landscape .paseo-welcome__title { font-size: 26px; }
+.paseo--landscape .paseo-welcome__subtitle { margin-top: 6px; }
+.paseo--landscape .paseo-welcome__note { margin: 4px 0 4px 0; }
+/* Landscape: the UCN logo goes under the button, in the text column, off the chart. */
+.paseo--landscape .paseo-welcome__footer { margin-top: 8px; justify-content: flex-start; }
+.paseo--landscape .paseo-welcome__ucn { width: 34px; height: 34px; }
+.paseo--landscape .paseo-welcome__university-city { display: none; }
 
 .paseo--landscape .paseo-finder { left: 30%; right: 26%; top: 14%; bottom: 34%; }
-.paseo--landscape .paseo-camera__shade { height: 170px; }
 .paseo--landscape .paseo-heading { top: 66px; }
 .paseo--landscape .paseo-heading__year { font-size: 44px; }
 .paseo--landscape .paseo-top { top: 70px; }
-.paseo--landscape .paseo-camera--team .paseo-top { top: 70px; left: auto; right: 156px; align-items: flex-end; }
-.paseo--landscape .paseo-bottom { left: 12px; right: 76px; bottom: 12px; align-items: center; }
+.paseo--landscape .paseo-camera--team .paseo-top { top: 70px; left: auto; right: 84px; align-items: flex-end; }
+.paseo--landscape .paseo-bottom { left: 12px; right: 84px; bottom: 12px; align-items: center; }
+.paseo--landscape .paseo-gauge__tab { top: 34%; }
 .paseo--landscape .paseo-bottom > * { width: 480px; max-width: 100%; }
 .paseo--landscape .paseo-info { top: 12px; bottom: 16px; }
 .paseo--landscape .paseo-info__body { flex-direction: row; }
@@ -235,3 +259,4 @@
 .paseo--landscape .paseo-helptip__lead { margin-right: 8px; }
 .paseo--landscape .paseo-helptip__text { flex-shrink: 1; margin-top: 0; }
 .paseo--landscape .paseo-helpcard > .paseo-button { margin-top: 8px; }
+.paseo--landscape .paseo-camera--drawer .paseo-bottom { right: 150px; opacity: 1; }

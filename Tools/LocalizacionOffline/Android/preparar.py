@@ -12,12 +12,12 @@ ROOT = HERE.parents[2]
 ASSET = ROOT / "Assets"
 PASEO = Path("AncoRA/Scripts/Paseo")
 COMMON = (
-    "PaseoActivityLine", "PaseoBlockMotion", "PaseoBoxStore", "PaseoCard", "PaseoConfig", "PaseoDebug",
-    "PaseoEpoch", "PaseoEpochFilter", "PaseoMapContent", "PaseoOcclusion", "PaseoPark",
-    "PaseoParkLayout", "PaseoParkLine", "PaseoParkPath", "PaseoParkSchedule",
+    "PaseoActivityLine", "PaseoBoxStore", "PaseoCard", "PaseoConfig", "PaseoDebug",
+    "PaseoEpoch", "PaseoEpochFilter", "PaseoFondeo", "PaseoHaptics", "PaseoMapContent", "PaseoOcclusion",
     "PaseoPeriodMesh", "PaseoPeriodBuilding", "PaseoPeriodRenderer", "PaseoStreetTrack",
     "PaseoStableHash", "PaseoStatusText", "PaseoSteamMesh", "PaseoTrainEvent", "PaseoTrainModel",
-    "PaseoTrainPass", "PaseoTrainSound", "Ui/PaseoBuildingInfoView", "Ui/PaseoCameraView", "Ui/PaseoLabelsView",
+    "PaseoTrainPass", "PaseoTrainSound", "Ui/PaseoAnchorGauge", "Ui/PaseoBuildingInfoView", "Ui/PaseoCameraView",
+    "Ui/PaseoLabelsView", "Ui/PaseoHangingAnchor", "Ui/PaseoScrim", "Ui/PaseoSeaDraw", "Ui/PaseoWater",
     "Ui/PaseoFinder", "Ui/PaseoGlyph", "Ui/PaseoHelpView", "Ui/PaseoOrientation",
     "Ui/PaseoLogo", "Ui/PaseoLogoShape", "Ui/PaseoUiKit", "Ui/PaseoWelcomeView",
 )

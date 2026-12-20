@@ -23,7 +23,6 @@ namespace AncorRA.AR
 #endif
         PaseoMapContent visibleBuilding;
         Button replay, live, fixture, calibrate, record, stopRecording, shareRecording;
-        bool park = true;
         float nextPanelUpdate;
 
         public void Configure(CampusOfflineTour controller, StyleSheet sheet, Font regular, Font strong)
@@ -45,23 +44,18 @@ namespace AncorRA.AR
             labels = new PaseoLabelsView();
             items = new PaseoLabelItem[tour.Buildings.Length];
             root.Add(labels.Root);
+            // The camera overlay covers the whole screen and keeps its own content to the safe area.
+            cameraView = new PaseoCameraView();
+            root.Add(cameraView.Root);
             safe = new VisualElement { pickingMode = PickingMode.Ignore };
             safe.AddToClassList("paseo-safe");
             root.Add(safe);
-            cameraView = new PaseoCameraView();
-            safe.Add(cameraView.Root);
             infoView = new PaseoBuildingInfoView();
             infoView.CloseRequested += infoView.Hide;
             cameraView.InfoRequested += OpenInfo;
             safe.Add(infoView.Root);
             cameraView.HelpRequested += () => { if (!calibration.Active) helpView.Show(); };
-            cameraView.ParkToggled += () =>
-            {
-                park = !park;
-                cameraView.SetPark(park);
-                tour.TogglePark();
-            };
-            cameraView.SetEpoch(PaseoEpochs.Parse(PlayerPrefs.GetString("AncoRA.Campus.Epoca")));
+            cameraView.SetEpoch(PaseoEpochs.Default);
             cameraView.EpochRequested += era =>
             {
                 tour.SetEpoch(era);
@@ -176,6 +170,7 @@ namespace AncorRA.AR
             safe.style.right = root.layout.width - se.x;
             safe.style.bottom = root.layout.height - se.y;
             welcome.SetSafeInsets(nw.x, nw.y, root.layout.width - se.x, root.layout.height - se.y);
+            cameraView.SetSafeInsets(nw.x, nw.y, root.layout.width - se.x, root.layout.height - se.y);
             helpView.SetSafeInsets(nw.x, nw.y, root.layout.width - se.x, root.layout.height - se.y);
 
             var visible = default(PaseoMapContent);

@@ -87,6 +87,17 @@ namespace AncorRA.Editor
             yield return new Shot { Name = "13-camara-bajando-ancla", Build = (root, landscape) =>
             {
                 var camera = AddCamera(root, landscape, PaseoCard.Building("Teología", hasInfo: true), PaseoEpoch.Y2000);
+                // The drawer out, already in place (its slide is a USS transition the still picture would catch halfway).
+                camera.Gauge.Open();
+                var drawer = camera.Root.Q("fondeo-cajon");
+                drawer.style.translate = new Translate(0, 0);
+                drawer.style.opacity = 1f;
+                camera.Gauge.Tab.style.opacity = 0f;
+                var bar = camera.Root.Q(className: "paseo-bottom");
+                if (landscape)
+                    bar.style.right = 150f;
+                else
+                    bar.style.opacity = 0f;
                 Steppers.Add(_ => camera.Gauge.Hold(PaseoFondeo.DepthOfYear(1963)));
             } };
             yield return new Shot { Name = "14-camara-se-perdio", Build = (root, landscape) =>
@@ -265,7 +276,7 @@ namespace AncorRA.Editor
             var safe = new VisualElement { name = "area-segura", pickingMode = PickingMode.Ignore };
             safe.AddToClassList("paseo-safe");
             // A notch and a gesture bar, roughly: top 24 / bottom 16 in portrait, 24 on each side in landscape.
-            safe.style.left = landscape ? 24 : 0;
+            safe.style.left = landscape ? 48 : 0;
             safe.style.right = landscape ? 24 : 0;
             safe.style.top = landscape ? 0 : 24;
             safe.style.bottom = landscape ? 8 : 16;
@@ -279,7 +290,7 @@ namespace AncorRA.Editor
             var welcome = new PaseoWelcomeView();
             welcome.Root.userData = welcome;
             if (landscape)
-                welcome.SetSafeInsets(24, 0, 24, 8);
+                welcome.SetSafeInsets(48, 0, 24, 8);
             else
                 welcome.SetSafeInsets(0, 24, 0, 16);
             if (error)
@@ -305,7 +316,12 @@ namespace AncorRA.Editor
             }
             // The card enters with a short transition; show it already in place.
             camera.Root.Q("panel").RemoveFromClassList(PaseoCameraView.EnteringClass);
-            safe.Add(camera.Root);
+            // Like the app: the camera covers the whole screen under the safe area, and keeps its content inside it.
+            root.Insert(root.IndexOf(safe), camera.Root);
+            if (landscape)
+                camera.SetSafeInsets(48, 0, 24, 8);
+            else
+                camera.SetSafeInsets(0, 24, 0, 16);
             return camera;
         }
 
@@ -315,7 +331,7 @@ namespace AncorRA.Editor
             var help = new PaseoHelpView();
             help.Show();
             if (landscape)
-                help.SetSafeInsets(24, 0, 24, 8);
+                help.SetSafeInsets(48, 0, 24, 8);
             else
                 help.SetSafeInsets(0, 24, 0, 16);
             root.Add(help.Root);
@@ -324,7 +340,7 @@ namespace AncorRA.Editor
         static void AddInfo(VisualElement root, bool landscape, bool withPhoto)
         {
             var camera = AddCamera(root, landscape, PaseoCard.Building("Ciencias Básicas", hasInfo: true), PaseoEpoch.Actualidad);
-            var safe = camera.Root.parent;
+            var safe = root.Q("area-segura");
             var info = new PaseoBuildingInfoView();
             Texture2D photo = null;
             if (withPhoto)

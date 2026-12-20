@@ -205,7 +205,7 @@ namespace AncorRA.Tests
             var view = new PaseoCameraView(true);
             view.SetCard(PaseoCard.None);
             Assert.IsTrue(PaseoUiKit.IsHidden(view.Root.Q("panel")));
-            Assert.IsFalse(view.Gauge.Interactive);
+            Assert.IsTrue(view.Gauge.Interactive, "the eras can be chosen without a building");
             Assert.AreEqual(PaseoFinderState.Hidden, view.Finder);
         }
 
@@ -283,25 +283,64 @@ namespace AncorRA.Tests
         }
 
         [Test]
-        public void TheAnchorMovesOnlyWithAConfirmedBuilding()
+        public void TheErasWorkWithoutABuildingAndTheYearOnTopWaitsForOne()
         {
             var view = new PaseoCameraView(false);
             var heading = view.Root.Q("encabezado");
-            Assert.IsFalse(PaseoUiKit.IsHidden(view.Gauge.Root), "the water is always there, dim");
-            Assert.IsFalse(view.Gauge.Interactive, "nothing yet");
-            Assert.IsTrue(view.Gauge.Root.ClassListContains(PaseoAnchorGauge.IdleClass));
+            Assert.IsFalse(PaseoUiKit.IsHidden(view.Gauge.Root));
+            Assert.IsTrue(view.Gauge.Interactive, "nothing located yet, the drawer works");
             Assert.IsTrue(PaseoUiKit.IsHidden(heading));
             view.SetCard(PaseoCard.Hint(PaseoCard.HintTitle, PaseoCard.HintSubtitle));
-            Assert.IsFalse(view.Gauge.Interactive, "searching");
-            view.SetCard(PaseoCard.Building("X1", confirmed: false));
-            Assert.IsFalse(view.Gauge.Interactive, "confirming");
-            view.SetCard(PaseoCard.Building("X1", confirmed: true));
-            Assert.IsTrue(view.Gauge.Interactive, "located");
-            Assert.IsFalse(view.Gauge.Root.ClassListContains(PaseoAnchorGauge.IdleClass));
-            Assert.IsFalse(PaseoUiKit.IsHidden(heading), "the year shows on top");
-            view.SetCard(PaseoCard.None);
-            Assert.IsFalse(view.Gauge.Interactive);
+            Assert.IsTrue(view.Gauge.Interactive, "searching");
             Assert.IsTrue(PaseoUiKit.IsHidden(heading));
+            view.SetCard(PaseoCard.Building("X1", confirmed: true));
+            Assert.IsFalse(PaseoUiKit.IsHidden(heading), "the year shows on top");
+            view.Gauge.Step(0.9f);
+            Assert.IsTrue(view.Gauge.Tab.ClassListContains(PaseoAnchorGauge.InviteClass), "the tab nudges out for the found building");
+            view.SetCard(PaseoCard.None);
+            Assert.IsTrue(PaseoUiKit.IsHidden(heading));
+        }
+
+        [Test]
+        public void TheCameraCoversTheScreenAndOnlyItsContentKeepsToTheSafeArea()
+        {
+            var view = new PaseoCameraView(false);
+            var content = view.Root.Q("camara-contenido");
+            Assert.AreSame(view.Root, view.Root.Q("sombra").parent, "the shade reaches the edges");
+            Assert.AreSame(view.Root, view.Gauge.Root.parent, "so does the drawer");
+            foreach (string name in new[] { "visor", "encabezado", "estado", "ayuda", "panel" })
+                Assert.IsTrue(content.Contains(view.Root.Q(name)), name);
+            Assert.IsFalse(view.Root.ClassListContains(PaseoCameraView.DrawerOpenClass));
+            view.Gauge.Open();
+            Assert.IsTrue(view.Root.ClassListContains(PaseoCameraView.DrawerOpenClass), "the bottom bar steps aside");
+            view.Gauge.Close();
+            Assert.IsFalse(view.Root.ClassListContains(PaseoCameraView.DrawerOpenClass));
+            view.SetSafeInsets(10f, 40f, 12f, 30f);
+            Assert.AreEqual(10f, content.style.left.value.value);
+            Assert.AreEqual(40f, content.style.top.value.value);
+            Assert.AreEqual(12f, content.style.right.value.value);
+            Assert.AreEqual(30f, content.style.bottom.value.value);
+        }
+
+        [Test]
+        public void TheVisitorViewHidesTheSearchDetailsTheTeamViewShowsThem()
+        {
+            var view = new PaseoCameraView(true, false);
+            Assert.IsFalse(view.TeamView);
+            var activity = view.Root.Q("actividad");
+            view.SetActivity(new PaseoActivityLine("Buscando Teología · 6 imágenes sin coincidencia", PaseoActivityTone.Searching));
+            Assert.IsTrue(PaseoUiKit.IsHidden(activity), "the visitor never sees the search");
+            view.SetStatus("Acércate a un edificio", PaseoStatusLevel.Waiting);
+            view.SetCard(PaseoCard.Hint(PaseoCard.HintTitle, PaseoCard.HintSubtitle));
+            Assert.IsTrue(PaseoUiKit.IsHidden(view.Root.Q("estado")), "one message at a time");
+            view.SetTeamView(true);
+            Assert.IsTrue(view.TeamView);
+            Assert.IsFalse(PaseoUiKit.IsHidden(activity));
+            Assert.IsFalse(PaseoUiKit.IsHidden(view.Root.Q("estado")));
+            Assert.IsTrue(view.Root.ClassListContains(PaseoCameraView.TeamClass));
+            var visitor = new PaseoCameraView(false);
+            visitor.SetTeamView(true);
+            Assert.IsFalse(visitor.TeamView, "no team view without team tools");
         }
 
         [Test]
@@ -344,7 +383,7 @@ namespace AncorRA.Tests
             CollectionAssert.AreEqual(new[] { PaseoEpoch.Y1980 }, asked);
             view.SetCard(PaseoCard.Hint(PaseoCard.HintTitle, PaseoCard.HintSubtitle));
             view.Gauge.PressMark(PaseoEpoch.Y2000);
-            Assert.AreEqual(1, asked.Count, "no travel without a located building");
+            CollectionAssert.AreEqual(new[] { PaseoEpoch.Y1980, PaseoEpoch.Y2000 }, asked, "also while searching");
         }
 
         [Test]
@@ -408,16 +447,6 @@ namespace AncorRA.Tests
             view.InfoRequested += () => asked++;
             view.PressInfo();
             Assert.AreEqual(1, asked);
-        }
-
-        [Test]
-        public void TheParkButtonExistsOnlyWithTeamTools()
-        {
-            var normal = new PaseoCameraView(false);
-            Assert.IsNull(normal.Root.Q("parque"));
-            Assert.DoesNotThrow(() => normal.SetPark(false));
-            Assert.DoesNotThrow(normal.PressPark);
-            Assert.IsNotNull(new PaseoCameraView(true).Root.Q<Button>("parque"));
         }
 
         [Test]
@@ -624,30 +653,6 @@ namespace AncorRA.Tests
                 Assert.IsTrue(importer.alphaIsTransparency, name);
                 Assert.AreEqual(UnityEditor.TextureImporterCompression.Uncompressed, importer.textureCompression, name);
             }
-        }
-
-        [Test]
-        public void TheParkButtonRaisesItsEvent()
-        {
-            var view = new PaseoCameraView(true);
-            int toggled = 0;
-            view.ParkToggled += () => toggled++;
-            view.PressPark();
-            Assert.AreEqual(1, toggled);
-            Assert.AreEqual("Parque", view.Root.Q<Button>("parque").text);
-        }
-
-        [Test]
-        public void TheParkButtonGreysOutWhenTheParkIsOff()
-        {
-            var view = new PaseoCameraView(true);
-            var button = view.Root.Q<Button>("parque");
-            Assert.IsTrue(button.ClassListContains("paseo-park"));
-            Assert.IsFalse(button.ClassListContains(PaseoCameraView.ParkOffClass), "on by default");
-            view.SetPark(false);
-            Assert.IsTrue(button.ClassListContains(PaseoCameraView.ParkOffClass));
-            view.SetPark(true);
-            Assert.IsFalse(button.ClassListContains(PaseoCameraView.ParkOffClass));
         }
 
         [Test]

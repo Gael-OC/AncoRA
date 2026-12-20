@@ -23,7 +23,23 @@ Idioma: textos en pantalla y logs en español; comentarios del código en inglé
 **Historia completa** (versiones 1.1–1.3.6, pruebas de terreno, pilotos, decisiones): `Docs/HISTORIA.md`. Leerla solo si
 la tarea lo necesita. Tags: `archivo/cartel-pace` (app del cartel), `archivo/pilotos-immersal` (pilotos Immersal y Geospatial).
 
-## Interfaz «Fondeo» (18-dic-2026, rama `mejoras-campus-offline`, **APK compilado; falta verlo en el teléfono con la escala corregida**)
+## Versión 1.7.0 (código 33, 18-dic-2026, rama `mejoras-campus-offline`, **sin ver en el teléfono**)
+
+- Correcciones tras ver la Fondeo en el teléfono: cámara a pantalla completa (antes, recorte del área segura); el ancla es un
+  **cajón lateral** (pestaña con el año; se abre con toque o deslizamiento, se cierra sola) y **funciona sin edificio ubicado**
+  (antes solo con uno, y parecía roto); vista **Visitante/Equipo** en la hoja del equipo (Visitante oculta «Buscando… · N imágenes»);
+  la app **gira a horizontal** (`AutoRotation`, sin vertical invertida; `EnsureAndroidSettings` lo fija y `Validate` lo exige;
+  antes estaba fija en vertical); bienvenida con la carta arriba (no detrás del texto ni del logo UCN) y permisos que esperan la
+  caída del ancla. Esquina del equipo arriba a la **derecha** (la izquierda tapaba «Ayuda»).
+- Segunda vuelta (18-dic, tras verla en el teléfono): abre siempre en **«Hoy»** (`PaseoEpochs.Default`; la época no se guarda);
+  cajón sin rectángulo (sombra de borde irregular); 1950 sobre la arena y la escala a todo el alto; la barra de abajo se aparta
+  con el cajón abierto; bienvenida horizontal compacta (en el teléfono el texto se montaba sobre «Comenzar»).
+- **Parque eliminado** (personajes de bloques, `PaseoPark*`, `PaseoBlockMotion`, `PaseoParkBuilder`, `_Materiales/Bloques/`,
+  «parque» de `edificio.json`). Queda el tren de 1950. El frente para la vista simulada pasó a `"frente"` en `edificio.json`
+  (Teología `+z`). El shader `AncoRA/Paseo/Bloques` sigue: lo usan los modelos (`PaseoBuildingModelBuilder.ShaderName`).
+- EditMode: 599 pruebas, 598 aprobadas, 1 ignorada que ya lo estaba. `Prepare` y validación OK; mapas cargan en el Editor.
+
+## Interfaz «Fondeo» (18-dic-2026, rama `mejoras-campus-offline`, vista en el teléfono como 1.6.2; corregida en la 1.7.0)
 
 - Las épocas se eligen bajando un ancla de bronce en una columna de agua al borde derecho (`PaseoAnchorGauge`, `PaseoWater`,
   `PaseoSeaDraw`, `PaseoHangingAnchor`, `PaseoFondeo`, `PaseoHaptics`). Bienvenida nueva: bahía de noche, ancla grande que se mece,
@@ -82,7 +98,7 @@ la tarea lo necesita. Tags: `archivo/cartel-pace` (app del cartel), `archivo/pil
 
 ## Estado anterior (2026-10-29, versión 1.5.0, código Android 26)
 
-- **1.5.0: parque animado sobre los edificios.** `parque` en `edificio.json` (`tema` ciencias/pista/saludo/baile, `escala`
+- **1.5.0: parque animado sobre los edificios** (eliminado en la 1.7.0). `parque` en `edificio.json` (`tema` ciencias/pista/saludo/baile, `escala`
   1,5 = personajes de 2,7 m, `frente` +z/-z/+x/-x, la cara del frente es una suposición) → `Prepare` arma bajo cada `Caja …`
   un hijo `Parque` (`PaseoPark`, armado por `PaseoParkBuilder`) con personajes de bloques y adornos low-poly hechos solo con
   mallas integradas de Unity y materiales `_Materiales/Bloques/` (shader `AncoRA/Paseo/Bloques`, luz fija, cola
@@ -240,10 +256,10 @@ Cada `edificio.json` puede definir `"margenModelo": 0.4` en metros. Se añade es
 
 ### Vista simulada (Editor, sin teléfono)
 
-- Para iterar épocas, parque e interfaz en segundos: menú `AncoRA/Paseo/Simulación/Activar vista simulada` (genera `Assets/AncoRA/Paseo/_Simulacion/EntornoCampus.prefab`, un bloque gris por edificio, y asigna el cargador XR Simulation a Standalone; Android no se toca) y Play. `Desactivar vista simulada` lo quita; hacerlo antes de volver a probar con el teléfono.
+- Para iterar épocas e interfaz en segundos: menú `AncoRA/Paseo/Simulación/Activar vista simulada` (genera `Assets/AncoRA/Paseo/_Simulacion/EntornoCampus.prefab`, un bloque gris por edificio, y asigna el cargador XR Simulation a Standalone; Android no se toca) y Play. `Desactivar vista simulada` lo quita; hacerlo antes de volver a probar con el teléfono.
 - En Play (la vista Game con el foco; resolución «2160x1080 Portrait» y escala baja para ver la pantalla entera) la app aparece ya ubicada frente a Teología: WASD con el botón derecho del mouse mueve la cámara. Teclas: `1`–`4` la vereda frente a cada edificio (orden de la escena) a 25 m, con Shift a 50 m, con Ctrl o Alt a 15 m (Ctrl+número puede chocar con atajos del Editor); si a esa distancia hay otro edificio en medio, la cámara se acerca hasta tener vista libre (`ClearDistance`: el frente NO de Teología mira a X1 a ~13 m, así que ahí queda a ~10,5 m). `R` ubicación exacta; `E` error de 1,5 m y 3° para ver cómo se ve un desalineo. Logs `SIMULACION …`.
 - Los bloques usan el shader `AncoRA/Paseo/Bloques` (luz fija): con URP Lit salían negros, porque el entorno simulado se dibuja en una escena propia sin luz principal. En la consola aparece en cada cuadro `[ARFoundationSupport] Could not acquire camera image` (Immersal pide la imagen de CPU, que la simulación no da): es esperable.
-- Cómo funciona: `PaseoSimulation` (solo `#if UNITY_EDITOR`, se crea al cargar la escena, no está en el `.unity`) pulsa «Comenzar», detiene la búsqueda de Immersal (`PaseoTour.EnterSimulation`) e inyecta la pose original de cada XR Space por el filtro (`PaseoPoseProcessor.SimulateLock`). El frente de cada edificio es `parque.frente` o, sin parque, la cara larga que mira hacia afuera del grupo (suposición); el suelo es la base más baja de las cajas.
+- Cómo funciona: `PaseoSimulation` (solo `#if UNITY_EDITOR`, se crea al cargar la escena, no está en el `.unity`) pulsa «Comenzar», detiene la búsqueda de Immersal (`PaseoTour.EnterSimulation`) e inyecta la pose original de cada XR Space por el filtro (`PaseoPoseProcessor.SimulateLock`). El frente de cada edificio es `"frente"` de su `edificio.json` o, sin él, la cara larga que mira hacia afuera del grupo (suposición); el suelo es la base más baja de las cajas.
 - Límites: no prueba ninguna ubicación ni la precisión, y la imagen real de la cámara no se simula (el fondo es el entorno de bloques grises, que se puede cambiar por los escaneos del dron en el prefab).
 
 ## Datos

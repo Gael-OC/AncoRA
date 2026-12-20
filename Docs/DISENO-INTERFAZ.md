@@ -20,20 +20,32 @@ la superficie y 1950 en la arena. Para viajar en el tiempo, la persona baja el a
   carta náutica simple: la costa, la tierra rellena apenas, dos cumbres y tres líneas de profundidad en el mar (el 18-dic el usuario
   descartó las curvas de nivel completas por ruidosas). El ancla
   de bronce del logo cuelga grande (188 px) de su cadena: oscila como péndulo desde arriba, sube y baja con el oleaje y tiene un
-  halo cálido detrás. Al tocar «Comenzar» se suelta y cae; si se niega la cámara, vuelve a subir. Debajo van «Suelta el ancla y mira el campus *como era antes.*»
-  (lo último en amarillo), una frase, la nota de permisos, «Comenzar» en amarillo y el logo blanco de la UCN. En horizontal, el
-  ancla ocupa la columna izquierda.
+  halo cálido detrás. Al tocar «Comenzar» se suelta y cae; los diálogos de permisos de Android esperan a que salga de la pantalla
+  (≤ 0,9 s), si no lo tapaban. Si se niega la cámara, vuelve a subir. Debajo van «Suelta el ancla y mira el campus *como era antes.*»
+  (lo último en amarillo), una frase, la nota de permisos, «Comenzar» en amarillo y el logo blanco de la UCN. En vertical la carta
+  es una franja detrás del ancla que se desvanece antes del título (el 18-dic, sobre la 1.6.2, quedaba detrás del texto y del logo);
+  en horizontal, la carta y el ancla ocupan la columna izquierda y el logo UCN va bajo «Comenzar», en la columna del texto.
 - **Cámara:**
+  - Ocupa toda la pantalla: la sombra de arriba y el cajón del ancla llegan a los bordes; botones, textos y visor quedan dentro
+    del área segura (`PaseoCameraView.SetSafeInsets`). Antes vivía dentro del área segura y se veía un recorte.
   - Sombra arriba para que el texto blanco se lea contra el cielo. «Ayuda» arriba a la izquierda; debajo, el año en grande (56 px)
     con el chip «Recreación ilustrativa».
   - Esquinas del visor: blancas (busca), blancas a media luz (confirmando), amarillas (ubicado).
   - Barra oscura abajo con el edificio y «Historia ›».
-  - **Columna de agua a la derecha** (64 px), con el borde izquierdo que ondula y arena con dunas, algas y piedras al fondo.
+  - **Cajón del ancla a la derecha.** Cerrado: una pestaña (62 px) con un ancla chica y el año en pantalla. Un toque o un deslizamiento
+    hacia la izquierda la abre: sale la columna de agua (64 px, borde izquierdo que ondula, arena con dunas, algas y piedras) con los
+    años sobre una sombra de borde irregular que se mueve despacio (`PaseoSeaDraw.Fade`; un rectángulo oscuro se veía como una
+    caja pegada). La escala usa todo el alto: «Hoy» cerca de arriba y 1950 sobre la arena, donde el ancla queda apoyada. Mientras
+    el cajón está abierto, la barra de abajo se desvanece en vertical y se corre en horizontal. Se cierra sola 1,1 s después de asentarse en la época elegida o tras 7 s sin tocarla; un toque fuera
+    también la cierra. Al ubicar un edificio la pestaña sale dos veces con borde amarillo.
   - Años Hoy/2000/1980/1950 a la profundidad de su año, con una marca cada 10 años. El activo va en amarillo, con una línea
     amarilla a lo ancho.
 - **El ancla (`PaseoAnchorGauge`):**
-  - Solo se mueve con un edificio ubicado; antes, el agua queda pálida y el ancla se mece quieta. Al ubicar, hace dos bajadas
-    cortas para mostrar que se mueve. Ancla de 56 px con un halo cálido que la sigue (en el agua honda se perdía).
+  - La app abre siempre en «Hoy», con el ancla en la superficie (pedido del usuario el 18-dic; antes abría en 1950 y recordaba la
+    última época).
+  - Funciona siempre, con o sin edificio ubicado (el filtro de la cámara cambia al tiro; el año grande de arriba espera a un edificio).
+    En la 1.6.2 solo se movía con un edificio ubicado y en la casa parecía roto. Al abrir el cajón hace dos bajadas cortas para mostrar
+    que se mueve. Ancla de 56 px con un halo cálido que la sigue (en el agua honda se perdía).
   - Se arrastra con el dedo, en el ancla o en cualquier punto del agua; se ilumina el año donde caerá. Los años se tocan en un
     área de 44 px de alto. Mientras baja, el año de arriba cuenta («1963»), el ancla
     se inclina según la velocidad y suelta burbujas. Cada marca que cruza da un toque suave de vibración.
@@ -43,7 +55,10 @@ la superficie y 1950 en la arena. Para viajar en el tiempo, la persona baja el a
   - Vibración con la del sistema (`PaseoHaptics`, sin permiso nuevo; respeta el ajuste del teléfono).
 - **Piezas:** `Tools/GenerarFondeo.py` escribe `Marca/ancla-bronce.png`, `eslabon.png` y `carta-coquimbo-*.png` (+ SVG en
   `Marca/Vectores/`). Dibujo del agua y la arena: `PaseoSeaDraw`, `PaseoWater`; cálculos con pruebas: `PaseoFondeo`.
-- **Pendiente:** menú con el cambio Visitante/Equipo (la hoja del equipo sigue como estaba, solo en DEV). Letra con serifa para los
+- **Visitante / Equipo (solo DEV):** cinco toques en la esquina superior derecha abren la hoja del equipo; su primera sección,
+  «Vista de la cámara», cambia entre Visitante (lo que ve el cliente: un mensaje a la vez, sin «Buscando… · N imágenes») y Equipo
+  (píldora de estado y actividad de la búsqueda). Se guarda en `AncoRA.Paseo.v3.VistaEquipo`; por defecto, Visitante.
+- **Pendiente:** Letra con serifa para los
   años (Zilla Slab) si el usuario la aprueba. Probar en el teléfono: el arrastre, la vibración, el rendimiento (agua a 60 cuadros
   por segundo) y la horizontal.
 
@@ -134,7 +149,7 @@ La app la usan visitantes del campus, muchos mayores. En las pantallas del públ
   aviso se ve siempre.
 - **Letra grande:** texto mínimo 19 px, títulos de tarjeta 24–26 px, título de bienvenida 44 px.
 - **Botones grandes:** 56–64 px de alto; botones de año de 60 px; «?» de 56×56.
-- **Nada técnico:** GPS, mapas, imágenes, resolución, confianza, «Parque» y demás herramientas solo en DEV.
+- **Nada técnico:** GPS, mapas, imágenes, resolución, confianza y demás herramientas solo en DEV.
 - Textos cortos y directos. Bienvenida con dos pasos: «Apunta la cámara a un edificio.» y «Mira cómo era antes.».
 
 ## Estilo (valores del 14-dic; la v3 de arriba cambia los radios y la disposición)
