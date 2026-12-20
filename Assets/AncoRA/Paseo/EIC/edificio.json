@@ -1,17 +1,19 @@
 {
   "nombre": "EIC",
   "tamano": [
-    15.1,
-    9.3,
-    18.7
+    42.8,
+    12.5,
+    21.5
   ],
   "solido": false,
+  "modelo": "academico",
   "buscar": false,
   "oculta": true,
   "gps": {
     "latitud": -29.964325,
     "longitud": -71.349254
   },
+  "frente": "+z",
   "mapas": [
     {
       "id": 152242,
