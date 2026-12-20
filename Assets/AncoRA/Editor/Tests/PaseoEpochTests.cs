@@ -199,13 +199,16 @@ namespace AncorRA.Tests
             finally { Object.DestroyImmediate(host); }
         }
 
-        [TestCase("Teologia")]
-        [TestCase("CienciasBasicas")]
-        [TestCase("X1")]
-        public void Custom1950HeritageModelFitsGroundBudgetAndPbrMaterials(string buildingId)
+        [TestCase("Teologia", PaseoEpoch.Y1950)]
+        [TestCase("CienciasBasicas", PaseoEpoch.Y1950)]
+        [TestCase("X1", PaseoEpoch.Y1950)]
+        [TestCase("Teologia", PaseoEpoch.Y1980)]
+        [TestCase("CienciasBasicas", PaseoEpoch.Y1980)]
+        [TestCase("X1", PaseoEpoch.Y1980)]
+        public void CustomHeritageModelFitsGroundBudgetAndPbrMaterials(string buildingId, PaseoEpoch epoch)
         {
-            Assert.IsTrue(PaseoEpochModelImporter.HasCustomModel(buildingId, PaseoEpoch.Y1950));
-            var mesh = PaseoBuildingModelBuilder.CreateEpochMesh(PaseoEpoch.Y1950, buildingId);
+            Assert.IsTrue(PaseoEpochModelImporter.HasCustomModel(buildingId, epoch));
+            var mesh = PaseoBuildingModelBuilder.CreateEpochMesh(epoch, buildingId);
             Material[] materials = null;
             try
             {
@@ -231,7 +234,7 @@ namespace AncorRA.Tests
 
                 var shader = Shader.Find(PaseoBuildingModelBuilder.PbrShaderName);
                 Assert.IsFalse(ShaderUtil.ShaderHasError(shader));
-                materials = PaseoEpochModelImporter.CreateMaterials(shader, PaseoEpoch.Y1950, buildingId);
+                materials = PaseoEpochModelImporter.CreateMaterials(shader, epoch, buildingId);
                 Assert.AreEqual(mesh.subMeshCount, materials.Length);
                 Assert.IsTrue(materials.All(m => m.shader == shader && m.renderQueue == 2000 && m.HasProperty("_Reveal") && m.HasProperty("_IsGlass")));
                 Assert.IsTrue(materials.Any(m => m.GetFloat("_IsGlass") > 0.5f));

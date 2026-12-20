@@ -49,12 +49,13 @@ namespace AncorRA.Editor
                     camera.transform.position = new Vector3(25f, 19f, 32f);
                     camera.transform.LookAt(new Vector3(0f, (c.SizeMeters.y + c.ModelMargin) / 2f, 0f));
                     RenderModel(camera, c, c.BuildingModel, $"{folder}/{c.BuildingId}.png", 1f);
-                    // One view per era, and the 1950 model half built, as the era change shows it.
+                    // One view per era, and both custom models half built, as the era change shows them.
                     foreach (var epoch in new[] { PaseoEpoch.Y1950, PaseoEpoch.Y1980 })
                         if (c.OwnEpochModel(epoch) != null)
+                        {
                             RenderModel(camera, c, c.OwnEpochModel(epoch), $"{folder}/{c.BuildingId}-{PaseoEpochs.Key(epoch)}.png", 1f);
-                    if (c.OwnEpochModel(PaseoEpoch.Y1950) != null)
-                        RenderModel(camera, c, c.OwnEpochModel(PaseoEpoch.Y1950), $"{folder}/{c.BuildingId}-1950-a-medias.png", 0.5f);
+                            RenderModel(camera, c, c.OwnEpochModel(epoch), $"{folder}/{c.BuildingId}-{PaseoEpochs.Key(epoch)}-a-medias.png", 0.5f);
+                        }
                 }
                 foreach (var c in contents)
                 {
