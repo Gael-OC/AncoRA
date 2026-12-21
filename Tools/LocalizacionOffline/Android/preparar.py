@@ -14,7 +14,7 @@ PASEO = Path("AncoRA/Scripts/Paseo")
 COMMON = (
     "PaseoActivityLine", "PaseoBoxStore", "PaseoCard", "PaseoConfig", "PaseoDebug",
     "PaseoEpoch", "PaseoEpochFilter", "PaseoFondeo", "PaseoHaptics", "PaseoMapContent", "PaseoOcclusion",
-    "PaseoPeriodMesh", "PaseoPeriodBuilding", "PaseoPeriodRenderer", "PaseoStreetTrack",
+    "PaseoPeriodMesh", "PaseoPeriodBuilding", "PaseoPeriodBuilding.Campus", "PaseoPeriodRenderer", "PaseoStreetTrack",
     "PaseoStableHash", "PaseoStatusText", "PaseoSteamMesh", "PaseoTrainEvent", "PaseoTrainModel",
     "PaseoTrainPass", "PaseoTrainSound", "Ui/PaseoAnchorGauge", "Ui/PaseoBuildingInfoView", "Ui/PaseoCameraView",
     "Ui/PaseoLabelsView", "Ui/PaseoHangingAnchor", "Ui/PaseoScrim", "Ui/PaseoSeaDraw", "Ui/PaseoWater",
