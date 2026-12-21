@@ -14,7 +14,7 @@ namespace AncorRA.AR
             return material;
         }
 
-        public static Mesh Upload(PaseoPeriodMesh source, string name, Vector3 metres)
+        public static Mesh Upload(PaseoPeriodMesh source, string name, Vector3 metres, bool detailed = false)
         {
             var vertices = new Vector3[source.Positions.Count];
             var normals = new Vector3[vertices.Length];
@@ -35,6 +35,20 @@ namespace AncorRA.AR
             if (vertices.Length > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.vertices = vertices;
             mesh.normals = normals;
+#if !ANCORA_CAPTURE
+            if (detailed && source is PaseoPeriodBuilding facade)
+            {
+                var rooms = facade.RoomCoordinates();
+                var uv = new Vector4[rooms.Length];
+                for (int i = 0; i < uv.Length; i++)
+                {
+                    var r = rooms[i];
+                    uv[i] = new Vector4(r.X, r.Y, r.Z, r.W);
+                    colors[i].a = (byte)(source.Colors[i] >> 24);
+                }
+                mesh.SetUVs(0, uv);
+            }
+#endif
             mesh.colors32 = colors;
             mesh.SetTriangles(source.Indices, 0);
             mesh.UploadMeshData(true);

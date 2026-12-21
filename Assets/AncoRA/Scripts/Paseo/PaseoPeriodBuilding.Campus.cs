@@ -6,30 +6,38 @@ namespace AncorRA.AR
 {
     public sealed partial class PaseoPeriodBuilding
     {
-        const int Concrete = 0xB8B0A0, Aluminium = 0xC3C8C5, Steel = 0x425767;
+        const int Concrete = ConcreteFlag | 0xB8B0A0;
+        const int Aluminium = MetalFlag | 0xC3C8C5, Steel = MetalFlag | 0x425767;
         const int Brick = BrickFlag | 0xA75B40;
         readonly bool theology, pavilion;
 
         PaseoPeriodBuilding(float width, float h, float depth, string id, PaseoEpoch epoch)
         {
             height = h;
+            roofTop = h + RoofLift;
             modern = epoch == PaseoEpoch.Y2000;
             theology = id == "Teologia";
             pavilion = id == "X1";
             wall = theology ? 0xF0E2CC : pavilion ? 0xE3CFAC : 0xE3E2D9;
-            trim = modern ? Aluminium : 0xDFD8C6;
-            accent = theology ? 0x884330 : pavilion ? 0x39645E : 0x255673;
+            trim = modern ? Aluminium : ConcreteFlag | 0xDFD8C6;
+            accent = theology ? WoodFlag | 0x884330 : MetalFlag | (pavilion ? 0x39645E : 0x255673);
 
             // Glass and spandrels sit at different depths inside a continuous shell.
             bool pitched = !modern && (theology || pavilion);
             double roof = pitched ? 0.72 : 0.38;
             Box(Shadow, 0, -roof / 2, 0, width - 0.64, h - roof, depth - 0.64);
             Facades(width, depth, span => CampusElevation(span, h - roof));
-            if (pitched) Gable(width, depth, roof);
+            // Close the band between the original wall head and the lifted eaves.
+            if (pitched)
+            {
+                Box(wall, 0, h / 2 - roof + RoofLift / 2, 0, width, RoofLift, depth);
+                Gable(width, depth, roof);
+            }
             else
             {
-                Box(0x777675, 0, h / 2 - 0.22, 0, width, 0.29, depth);
-                Box(modern ? Steel : Stone, 0, h / 2 - 0.046, 0, width + 0.28, 0.092, depth + 0.28);
+                double band = roof + RoofLift - 0.092;
+                Box(0x777675, 0, h / 2 - roof + band / 2, 0, width, band, depth);
+                Box(modern ? Steel : Stone, 0, roofTop - h / 2 - 0.046, 0, width + 0.28, 0.092, depth + 0.28);
             }
         }
 
@@ -40,7 +48,8 @@ namespace AncorRA.AR
             double storey = top / floors;
             int count = Math.Max(1, (int)Math.Round((span - 0.32) / (pavilion ? 3.65 : 3.25)));
             if (front && count % 2 == 0) count++;
-            double pier = modern ? 0.185 : 0.33;
+            // Keep the central glazed lobby. Classrooms use solid returns and raised sills.
+            double pier = modern ? (front ? 0.39 : 0.68) : (front ? 0.52 : 0.77);
             double step = (span - pier) / count;
             double opening = step - pier;
             int middle = count / 2;
@@ -64,8 +73,8 @@ namespace AncorRA.AR
                     double x = (j - (count - 1) * 0.5) * step;
                     bool entrance = front && j == middle;
                     bool door = entrance && floor == 0;
-                    double sill = door ? 0.12 : entrance && modern ? 0.04 : modern ? 0.72 : 1.02;
-                    double head = storey - (modern ? 0.39 : 0.71);
+                    double sill = door ? 0.12 : entrance && modern ? 0.04 : modern ? 0.89 : 1.14;
+                    double head = storey - (entrance ? 0.42 : modern ? 0.68 : 0.89);
                     int apron = modern ? (theology ? Brick : wall) : theology ? wall : Brick;
                     Block(door ? Stone : apron, x, y + sill / 2, -0.16, opening, sill, 0.346);
                     Block(modern ? wall : trim, x, y + (head + storey) / 2, -0.16, opening, storey - head, 0.346);
@@ -114,7 +123,7 @@ namespace AncorRA.AR
             if (!entrance && index % 3 != 0)
             {
                 double drop = h * (index % 3 == 1 ? 0.22 : 0.48);
-                Block(modern ? 0x91A6AB : 0xAC9E83, x, top - drop / 2, -0.17, w, drop, 0.012);
+                Block(ClothFlag | (modern ? 0x91A6AB : 0xAC9E83), x, top - drop / 2, -0.17, w, drop, 0.012);
                 Block(frame, x, top - drop, -0.151, w, 0.029, 0.032);
             }
             for (int i = 0; i <= panes; i++)
@@ -138,7 +147,7 @@ namespace AncorRA.AR
                 Block(frame, side * leaf, head / 2, -0.105, 0.094, head, 0.18);
                 Block(frame, side * leaf / 2, modern ? 0.21 : 0.51, -0.118, leaf, modern ? 0.21 : 0.8, 0.115);
                 Block(frame, side * leaf / 2, 1, -0.096, leaf, 0.09, 0.179);
-                Block(modern ? Iron : 0xC6A265, side * 0.14, 1.19, 0.051, 0.038, 0.51, 0.119);
+                Block(modern ? Iron : MetalFlag | 0xC6A265, side * 0.14, 1.19, 0.051, 0.038, 0.51, 0.119);
             }
             Block(Concrete, 0, 0.046, 0.336, w + 0.22, 0.092, 0.738);
         }
@@ -170,7 +179,7 @@ namespace AncorRA.AR
             {
                 // Timber fins on one side of each window.
                 for (int k = 0; k < 6; k++)
-                    Block(k % 2 == 0 ? 0x925133 : 0xAC6942, x - w / 2 + 0.09 + 0.147 * k,
+                    Block(WoodFlag | (k % 2 == 0 ? 0x925133 : 0xAC6942), x - w / 2 + 0.09 + 0.147 * k,
                         head - 1.048, 0.119, 0.068, 2.18, 0.268);
             }
             else
@@ -184,7 +193,7 @@ namespace AncorRA.AR
 
         void Gable(double width, double depth, double rise)
         {
-            double y = height / 2;
+            double y = roofTop - height / 2;
             var ridge = P(0, y - 0.045, 0);
             var x = X * (float)(width / 2 + 0.34);
             for (int k = -1; k <= 1; k += 2)

@@ -904,8 +904,10 @@ namespace AncorRA.Editor
             string originalName = PlayerSettings.productName;
             string originalVersion = PlayerSettings.bundleVersion;
             int originalCode = PlayerSettings.Android.bundleVersionCode;
+            bool priorCapture = PaseoFacadeBuild.Capture;
             try
             {
+                PaseoFacadeBuild.Capture = recorder;
                 EnsureAndroidSettings();
                 AncorRA.Editor.PaseoIcon.Apply();
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, ApplicationId);
@@ -929,6 +931,7 @@ namespace AncorRA.Editor
             }
             finally
             {
+                PaseoFacadeBuild.Capture = priorCapture;
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, originalId);
                 PlayerSettings.productName = originalName;
                 PlayerSettings.bundleVersion = originalVersion;
