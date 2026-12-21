@@ -42,17 +42,27 @@ def pediment():
     return relief("Pediment", points, faces)
 
 
+def sill():
+    # Undercut drip edge, worn arris and sloping upper face.
+    return extrusion("Sill", [(0, .0), (.76, .0), (.78, .14), (.83, .14),
+                              (.85, .0), (.95, .0), (1, .12), (1, .67), (.96, .79), (0, 1)])
+
+
 def cornice():
     curve = interpolate_bezier(Vector((.22, .14)), Vector((.59, .14)),
                                Vector((.46, .77)), Vector((.87, .77)), 6)
+    return extrusion("Cornice", [(0, 0), (.22, 0), *curve, (1, .77), (1, 1), (0, 1)])
+
+
+def extrusion(name, profile):
     points, faces = [], []
-    for depth, h in [(0, 0), (.22, 0), *curve, (1, .77), (1, 1), (0, 1)]:
+    for depth, h in profile:
         i = len(points)
         points.extend([(-.5, h, depth), (.5, h, depth)])
         if i:
             faces.append((i - 2, i - 1, i + 1, i))
     faces.extend([tuple(range(0, i + 1, 2)), tuple(range(i + 1, 0, -2))])
-    return relief("Cornice", points, faces)
+    return relief(name, points, faces)
 
 
 if __name__ == "__main__":
@@ -65,7 +75,7 @@ namespace AncorRA.AR
 {
     public sealed partial class PaseoPeriodBuilding
     {
-""" + pediment() + "\n\n" + cornice() + """
+""" + pediment() + "\n\n" + cornice() + "\n\n" + sill() + """
     }
 }
 #endif

@@ -32,6 +32,30 @@ namespace AncorRA.Tests
         }
 
         [Test]
+        public void ContactFollowsTheMeasuredGradeAndLeavesWindowsAndRoofInPlace()
+        {
+            foreach (var epoch in new[] { PaseoEpoch.Y1950, PaseoEpoch.Y1980, PaseoEpoch.Y2000 })
+            {
+                var building = PaseoPeriodBuilding.Create("X1", 27.96f, 4.81f, 9.9f, epoch);
+                var original = building.Positions.ToArray();
+                int opaque = building.Indices.Count;
+                building.AddGroundContact(27.96f, 9.9f, 0, -0.58f);
+                CheckMesh(building);
+                Assert.AreEqual(opaque + 24, building.ContactStart);
+                Assert.AreEqual(24, building.Indices.Count - building.ContactStart);
+                for (int i = 0; i < original.Length; i++)
+                    Assert.IsTrue(original[i] == building.Positions[i]);
+                for (int i = building.ContactStart; i < building.Indices.Count; i++)
+                {
+                    int vertex = building.Indices[i];
+                    var p = building.Positions[vertex];
+                    Assert.AreEqual(-4.81f / 2 + (p.X < 0 ? 0 : -0.58f), p.Y, 0.001);
+                    Assert.IsTrue(building.Normals[vertex].Y > 0.99f);
+                }
+            }
+        }
+
+        [Test]
         public void StreetFrontsFitTheCalibratedHeightsAndUse16BitIndices()
         {
             void Check(string id, float width, float height, float depth)
@@ -49,6 +73,7 @@ namespace AncorRA.Tests
                     }
                     CheckMesh(building);
                     CheckOpenings(building);
+                    Assert.IsTrue(building.Positions.Count + 32 <= 65535);
                     float baseY = -height / 2;
                     float roofY = height / 2 + (id == "EIC" ? 0f : 0.25f);
                     Assert.IsTrue(building.Positions.Exists(p => System.Math.Abs(p.Y - baseY) < 0.001f));

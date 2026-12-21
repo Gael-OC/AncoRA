@@ -254,7 +254,7 @@ namespace AncorRA.AR
 #endif
 
         bool DetailedFacade => facadeShader && facadeShader.isSupported && facadeTextures != null &&
-            facadeTextures.Length == PaseoPeriodBuilding.Samples.Length * PaseoPeriodBuilding.Channels.Length;
+            facadeTextures.Length == PaseoPeriodBuilding.TextureCount;
 
         Material FacadeMaterial(Vector3 size, PaseoEpoch era)
         {
@@ -273,7 +273,7 @@ namespace AncorRA.AR
         }
 
         // Resolve each era independently: during a transition both meshes can be visible.
-        readonly (Mesh mesh, Material finish)[] facades = new (Mesh, Material)[PaseoEpochs.Count];
+        readonly (Mesh mesh, Material finish, Material contact)[] facades = new (Mesh, Material)[PaseoEpochs.Count];
 
         void PrepareFacade(Transform model)
         {
@@ -290,12 +290,24 @@ namespace AncorRA.AR
                 Vector3 size = model.localScale;
                 var source = PaseoPeriodBuilding.Create(buildingId, size.x, size.y, size.z, era);
                 if (source == null) return;
+                if (DetailedFacade)
+                {
+                    var slope = box.Sections.Count == 1 ? box.Sections[0].baseOffsetFraction * SizeMeters.y : Vector2.zero;
+                    source.AddGroundContact(size.x, size.z, Mathf.Min(0, slope.x), Mathf.Min(0, slope.y));
+                }
                 facade.mesh = PaseoPeriodRenderer.Upload(source, $"Fachada {PaseoEpochs.Key(era)} {buildingId}", size, DetailedFacade);
                 facade.finish = FacadeMaterial(size, era);
+                if (DetailedFacade)
+                {
+                    facade.contact = new Material(facade.finish) { renderQueue = facade.finish.renderQueue + 1 };
+                    facade.contact.SetFloat("_WriteDepth", 0);
+                    var shadow = model.gameObject.AddComponent<PaseoFacadeShadow>();
+                    shadow.Configure(facade.mesh, facade.finish, facade.contact, size);
+                }
             }
             if (filter.sharedMesh == facade.mesh) return;
             filter.sharedMesh = facade.mesh;
-            renderer.sharedMaterials = new[] { facade.finish };
+            renderer.sharedMaterials = facade.contact ? new[] { facade.finish, facade.contact } : new[] { facade.finish };
         }
 
         void OnDestroy()
@@ -304,6 +316,7 @@ namespace AncorRA.AR
             {
                 if (facade.mesh != null) Destroy(facade.mesh);
                 if (facade.finish != null) Destroy(facade.finish);
+                if (facade.contact != null) Destroy(facade.contact);
             }
         }
 #endif

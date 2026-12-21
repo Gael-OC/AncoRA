@@ -13,7 +13,7 @@ ASSET = ROOT / "Assets"
 PASEO = Path("AncoRA/Scripts/Paseo")
 COMMON = (
     "PaseoActivityLine", "PaseoBoxStore", "PaseoCard", "PaseoConfig", "PaseoDebug",
-    "PaseoEpoch", "PaseoEpochFilter", "PaseoFacadeLight", "PaseoFondeo", "PaseoHaptics", "PaseoMapContent", "PaseoOcclusion",
+    "PaseoEpoch", "PaseoEpochFilter", "PaseoFacadeLight", "PaseoFacadeShadow", "PaseoFondeo", "PaseoHaptics", "PaseoMapContent", "PaseoOcclusion",
     "PaseoPeriodMesh", "PaseoPeriodBuilding", "PaseoPeriodBuilding.Campus", "PaseoPeriodBuilding.Relief", "PaseoPeriodRenderer", "PaseoStreetTrack",
     "PaseoStableHash", "PaseoStatusText", "PaseoSteamMesh", "PaseoTrainEvent", "PaseoTrainModel",
     "PaseoTrainPass", "PaseoTrainSound", "Ui/PaseoAnchorGauge", "Ui/PaseoBuildingInfoView", "Ui/PaseoCameraView",

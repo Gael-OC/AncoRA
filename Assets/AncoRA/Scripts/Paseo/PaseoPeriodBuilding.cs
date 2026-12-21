@@ -9,7 +9,7 @@ namespace AncorRA.AR
     public sealed partial class PaseoPeriodBuilding : PaseoPeriodMesh
     {
         // Upper byte is a surface code. Values 1 and 2 are glass and masonry.
-        public const int WoodFlag = 4 << 24, ConcreteFlag = 8 << 24, MetalFlag = 16 << 24, ClothFlag = 32 << 24;
+        public const int WoodFlag = 4 << 24, ConcreteFlag = 8 << 24, MetalFlag = 16 << 24, ContactFlag = 64 << 24;
         const int Stone = ConcreteFlag | 0x837364, Shadow = 0x52473D;
         const int Iron = MetalFlag | 0x303F44, Wood = WoodFlag | 0x623D2D;
 
@@ -17,6 +17,8 @@ namespace AncorRA.AR
         public readonly List<(int first, float width, float height, float center, float sill, V axis)> Windows = new();
         public static readonly string[] Samples = { "worn_plaster_wall", "concrete_wall_005", "red_brick", "wood_table_001" };
         public static readonly string[] Channels = { "diff", "nor_gl", "arm" };
+
+        public static int TextureCount => Samples.Length * Channels.Length + 1;
 
         readonly int wall, trim, accent;
         readonly bool modern;
@@ -78,6 +80,31 @@ namespace AncorRA.AR
                 Windows.Add((Positions.Count, (float)w, (float)h, (float)x, (float)(y - h / 2) - height / 2, along));
             var p = At(x, y, z);
             Box(color, p.X, p.Y, p.Z, along.X == 0 ? d : w, h, along.X == 0 ? w : d);
+        }
+
+        // The foundation follows measured grade without tilting the windows. The outer
+        // strip is a separate transparent submesh, never part of the depth caster.
+        public int ContactStart { get; private set; } = -1;
+
+        public void AddGroundContact(float width, float depth, float left, float right)
+        {
+            if (ContactStart >= 0) return;
+            var footprint = new[] { X + Z, X - Z, -X - Z, -X + Z };
+            V Corner(int i, float extra, bool grade)
+            {
+                var c = footprint[i % 4];
+                float offset = grade ? (c.X < 0 ? left : right) : 0;
+                return P(c.X * (width / 2 + extra), -height / 2 + offset, c.Z * (depth / 2 + extra));
+            }
+            // A short overlap hides the seam even where the measured slope starts at zero.
+            if (left < 0 || right < 0)
+                for (int i = 0; i < 4; i++)
+                    PanelFace(Stone, Corner(i, 0, true), Corner(i + 1, 0, true),
+                        Corner(i + 1, 0, false) + Y * 0.035f, Corner(i, 0, false) + Y * 0.035f);
+            ContactStart = Indices.Count;
+            for (int i = 0; i < 4; i++)
+                PanelFace(ContactFlag, Corner(i, 0, true), Corner(i, 1.35f, true),
+                    Corner(i + 1, 1.35f, true), Corner(i + 1, 0, true));
         }
 
         public System.Numerics.Vector4[] RoomCoordinates()
@@ -251,18 +278,12 @@ namespace AncorRA.AR
             double h = top - bottom, y = (top + bottom) / 2;
             int frame = WoodFlag | accent;
             int glass = index % 3 == 0 ? 0x45585D : index % 3 == 1 ? 0x334750 : 0x526269;
-            Block(GlassFlag | glass, x, y, -0.171, w, h, 0.028);
+            Block(GlassFlag | glass, x, y, -0.196, w, h, 0.022);
             Block(frame, x, top - 0.031, -0.11, w, 0.062, 0.09);
-            // A few partially drawn fabric blinds behind the muntins.
-            if (!door && index % 3 == 1)
-            {
-                double drop = Math.Min(h * 0.52, 0.54 + 0.16 * (index % 4));
-                Block(ClothFlag | 0xB7A58A, x, top - 0.41 - drop / 2, -0.147, w, drop, 0.008);
-                Block(WoodFlag | 0x78664F, x, top - 0.41 - drop, -0.136, w, 0.032, 0.016);
-            }
             Block(frame, x, top - 0.41, -0.114, w, 0.058, 0.089);
             Block(frame, x, y, -0.11, 0.073, h, 0.09);
-            Block(door ? Stone : trim, x, bottom - 0.024, -0.03, w + 0.26, door ? 0.042 : 0.105, 0.32);
+            if (door) Block(Stone, x, bottom - 0.024, -0.03, w + 0.26, 0.042, 0.32);
+            else Relief(SillPoints, SillFaces, x, bottom - 0.105, -0.203, w + 0.32, 0.116, 0.414);
             Block(trim, x, top + 0.062, 0.032, w + 0.32, 0.124, 0.105);
             Block(frame, x, bottom + 0.03, -0.108, w, 0.06, 0.094);
             for (int k = -1; k <= 1; k += 2)

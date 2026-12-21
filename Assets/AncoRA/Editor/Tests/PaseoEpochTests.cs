@@ -220,6 +220,17 @@ namespace AncorRA.Tests
                 Assert.AreEqual(TextureWrapMode.Repeat, importer.wrapModeV, path);
                 Assert.GreaterOrEqual(shader.FindPropertyIndex("_Map" + slot++), 0);
             }
+            var interiors = AssetDatabase.LoadAssetAtPath<Texture2D>(folder + "Interiores.jpg");
+            Assert.IsNotNull(interiors);
+            Assert.GreaterOrEqual(shader.FindPropertyIndex("_Map" + slot), 0);
+            Assert.AreEqual(slot + 1, PaseoPeriodBuilding.TextureCount);
+            var surface = new Material(shader);
+            try
+            {
+                Assert.GreaterOrEqual(surface.FindPass("FacadeDepth"), 0);
+                Assert.AreEqual(1f, surface.GetFloat("_WriteDepth"));
+            }
+            finally { Object.DestroyImmediate(surface); }
         }
 
         [Test]

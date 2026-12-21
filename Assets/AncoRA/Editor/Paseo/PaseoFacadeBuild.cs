@@ -34,7 +34,7 @@ namespace AncorRA.Editor
                     facade = AssetDatabase.LoadAssetAtPath<Shader>(path + "Fachadas/PaseoFacade.shader");
                     if (!facade || ShaderUtil.ShaderHasError(facade))
                         throw new BuildFailedException("El shader de fachadas no está disponible.");
-                    textures = new Texture2D[PaseoPeriodBuilding.Samples.Length * PaseoPeriodBuilding.Channels.Length];
+                    textures = new Texture2D[PaseoPeriodBuilding.TextureCount];
                     int index = 0;
                     foreach (var sample in PaseoPeriodBuilding.Samples)
                     foreach (var channel in PaseoPeriodBuilding.Channels)
@@ -44,6 +44,8 @@ namespace AncorRA.Editor
                         if (!texture) throw new BuildFailedException($"Falta la textura {file}.");
                         textures[index++] = texture;
                     }
+                    textures[index] = AssetDatabase.LoadAssetAtPath<Texture2D>(path + "Fachadas/Interiores.jpg");
+                    if (!textures[index]) throw new BuildFailedException("Falta la textura de interiores.");
                 }
                 content.SetFacadeAssets(facade, textures);
             }
