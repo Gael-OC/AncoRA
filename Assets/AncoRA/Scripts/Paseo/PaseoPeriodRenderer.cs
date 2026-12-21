@@ -5,7 +5,7 @@ namespace AncorRA.AR
 {
     internal static class PaseoPeriodRenderer
     {
-        public enum Surface { Metal, Plaster, Street }
+        public enum Surface { Metal, Plaster, Street, Campus, Gallery }
 
         public static Material Finish(Vector3 metres, Surface surface)
         {
@@ -26,8 +26,10 @@ namespace AncorRA.AR
                 int c = source.Colors[i];
                 vertices[i] = new Vector3(p.X / metres.x, p.Y / metres.y, p.Z / metres.z);
                 normals[i] = new Vector3(n.X * metres.x, n.Y * metres.y, n.Z * metres.z).normalized;
-                byte glass = (c & PaseoPeriodMesh.GlassFlag) == 0 ? (byte)0 : (byte)255;
-                colors[i] = new Color32((byte)(c >> 16), (byte)(c >> 8), (byte)c, glass);
+                // Alpha selects the finish on opaque geometry.
+                byte finish = (c & PaseoPeriodMesh.GlassFlag) != 0 ? (byte)255
+                    : (c & PaseoPeriodMesh.BrickFlag) != 0 ? (byte)96 : (byte)0;
+                colors[i] = new Color32((byte)(c >> 16), (byte)(c >> 8), (byte)c, finish);
             }
             var mesh = new Mesh { name = name };
             if (vertices.Length > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;

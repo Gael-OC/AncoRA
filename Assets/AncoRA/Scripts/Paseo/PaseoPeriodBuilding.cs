@@ -4,8 +4,8 @@ using V = System.Numerics.Vector3;
 
 namespace AncorRA.AR
 {
-    // Interpretations of Aldunate street fronts, not surveyed historical elevations.
-    public sealed class PaseoPeriodBuilding : PaseoPeriodMesh
+    // Illustrative street and campus architecture. The fitted box supplies the orientation and size.
+    public sealed partial class PaseoPeriodBuilding : PaseoPeriodMesh
     {
         const int Stone = 0x837364, Shadow = 0x52473D, Iron = 0x303F44, Wood = 0x623D2D;
         readonly int wall, trim, accent;
@@ -14,9 +14,16 @@ namespace AncorRA.AR
         float halfDepth;
         V along, outward;
 
-        public static PaseoPeriodBuilding Create(string id, float width, float height, float depth)
+        public static PaseoPeriodBuilding Create(string id, float width, float height, float depth,
+            PaseoEpoch epoch = PaseoEpoch.Y1950)
         {
             if (width < 3 || height < 3 || depth < 3) return null;
+            if (epoch == PaseoEpoch.Y1980 || epoch == PaseoEpoch.Y2000)
+            {
+                if (id != "CienciasBasicas" && id != "Teologia" && id != "X1") return null;
+                return new PaseoPeriodBuilding(width, height, depth, id, epoch);
+            }
+            if (epoch != PaseoEpoch.Y1950) return null;
             return id switch
             {
                 "CienciasBasicas" => new(width, height, depth, 0xD0BDA0, 0xF3E6CE, 0x36657A, true),
@@ -34,15 +41,20 @@ namespace AncorRA.AR
             accent = paint;
             this.modern = modern;
             height = h;
-            // Place the glazing behind the piers. Keep the roof within the park's measured base.
+            // Place the glazing behind the piers.
             Box(Shadow, 0, 0, 0, width - 0.42, h - 0.12, depth - 0.42);
             Box(0x957B66, 0, h / 2 - 0.24, 0, width - 0.12, 0.16, depth - 0.12);
+            Facades(width, depth, Elevation);
+        }
+
+        void Facades(float width, float depth, Action<double> build)
+        {
             foreach (var normal in new[] { Z, X, -Z, -X })
             {
                 outward = normal;
                 along = V.Cross(Y, normal);
                 halfDepth = (normal.Z == 0 ? width : depth) / 2;
-                Elevation(normal.Z == 0 ? depth : width);
+                build(normal.Z == 0 ? depth : width);
             }
         }
 
@@ -124,6 +136,13 @@ namespace AncorRA.AR
             int glass = index % 3 == 0 ? 0x45585D : index % 3 == 1 ? 0x334750 : 0x526269;
             Block(GlassFlag | glass, x, y, -0.171, w, h, 0.028);
             Block(GlassFlag | 0x7D9398, x, top - 0.204, -0.15, w, 0.407, 0.02);
+            // A few partially drawn fabric blinds behind the muntins.
+            if (!door && index % 3 == 1)
+            {
+                double drop = Math.Min(h * 0.52, 0.54 + 0.16 * (index % 4));
+                Block(0xB7A58A, x, top - 0.41 - drop / 2, -0.147, w, drop, 0.008);
+                Block(0x78664F, x, top - 0.41 - drop, -0.136, w, 0.032, 0.016);
+            }
             Block(frame, x, top - 0.41, -0.114, w, 0.058, 0.089);
             Block(frame, x, y, -0.11, 0.073, h, 0.09);
             Block(door ? Stone : trim, x, bottom - 0.024, -0.03, w + 0.26, door ? 0.042 : 0.105, 0.32);

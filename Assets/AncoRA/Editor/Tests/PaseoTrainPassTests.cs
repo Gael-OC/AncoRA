@@ -23,9 +23,26 @@ namespace AncorRA.Tests
         {
             void Check(string id, float width, float height, float depth)
             {
-                var building = PaseoPeriodBuilding.Create(id, width + 0.8f, height, depth + 0.8f);
-                CheckMesh(building);
-                Assert.IsFalse(building.Positions.Exists(p => System.Math.Abs(p.Y) > height / 2 + 0.001f));
+                width += 0.8f;
+                depth += 0.8f;
+                height += 0.4f;
+                foreach (var epoch in new[] { PaseoEpoch.Y1950, PaseoEpoch.Y1980, PaseoEpoch.Y2000 })
+                {
+                    var building = PaseoPeriodBuilding.Create(id, width, height, depth, epoch);
+                    if (id == "EIC" && epoch != PaseoEpoch.Y1950)
+                    {
+                        Assert.IsTrue(building == null);
+                        continue;
+                    }
+                    CheckMesh(building);
+                    Assert.IsFalse(building.Positions.Exists(p => System.Math.Abs(p.Y) > height / 2 + 0.001f
+                        || System.Math.Abs(p.X) > width / 2 + 1.55f || System.Math.Abs(p.Z) > depth / 2 + 1.55f));
+                    Assert.IsTrue(building.Colors.Exists(c => (c & PaseoPeriodMesh.GlassFlag) != 0));
+                    bool brick = epoch == PaseoEpoch.Y1980 && id != "Teologia"
+                        || epoch == PaseoEpoch.Y2000 && id == "Teologia";
+                    Assert.IsTrue(brick == building.Colors.Exists(c => (c & PaseoPeriodMesh.BrickFlag) != 0));
+                }
+                Assert.IsTrue(PaseoPeriodBuilding.Create(id, width, height, depth, PaseoEpoch.Actualidad) == null);
             }
             Check("CienciasBasicas", 19.9f, 8.65f, 9.15f);
             Check("Teologia", 23.24f, 8.39f, 10.92f);

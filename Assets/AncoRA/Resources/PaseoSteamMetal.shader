@@ -20,6 +20,8 @@ Shader "AncoRA/Paseo/Ferrocarril"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
 
+            #include "../Paseo/_Materiales/PaseoOcclusion.hlsl"
+
             CBUFFER_START(UnityPerMaterial)
                 float4 _Cars[3];
                 float4 _Meters;
@@ -36,12 +38,14 @@ Shader "AncoRA/Paseo/Ferrocarril"
                 float3 view : TEXCOORD2;
                 half4 paint : COLOR;
                 float wallU : TEXCOORD4;
+                float4 screen : TEXCOORD3;
             };
             Varyings Vert(Input v)
             {
                 Varyings o;
                 float3 world = TransformObjectToWorld(v.position);
                 o.position = TransformWorldToHClip(world);
+                o.screen = ComputeScreenPos(o.position);
                 o.localPos = v.position;
                 o.normal = TransformObjectToWorldNormal(v.normal);
                 o.view = GetWorldSpaceViewDir(world);
@@ -74,6 +78,8 @@ Shader "AncoRA/Paseo/Ferrocarril"
 
             half4 Frag(Varyings i) : SV_Target
             {
+                // Campus (1980/2000) retains the configured depth mode. 1950 stays unobstructed.
+                if (_Meters.w > 2.5) PaseoClipForeground(i.screen, i.screen.w);
                 half3 n = normalize(i.normal), v = normalize(i.view);
                 half3 light = normalize(half3(-0.46, 0.84, 0.37));
                 float3 p = i.localPos * _Meters.xyz;
@@ -92,15 +98,37 @@ Shader "AncoRA/Paseo/Ferrocarril"
                     float stains = Mottle(p * float3(2.4, 0.73, 2.4));
                     float grit = (Mottle(p * 24) - 0.5) * saturate(1 - footprint * 17);
                     half3 color = i.paint.rgb * (0.79 + 0.33 * dot(n, light)) * (0.91 + 0.18 * stains + 0.21 * grit);
-                    if (_Meters.w < 1.5)
+                    if (_Meters.w < 1.5 || _Meters.w > 2.5)
                     {
                         float damp = 1 - smoothstep(0.04, 0.79, p.y + 0.5 * _Meters.y);
                         color *= 1 - damp * (0.35 - 0.3 * stains);
+                        // Running bond in local metres. Fade mortar at oblique and distant views.
+                        if (i.paint.a > 0.25 && i.paint.a < 0.5 && abs(n.y) < 0.1)
+                        {
+                            float2 brick = float2(i.wallU, p.y + 0.5 * _Meters.y) / float2(0.286, 0.086);
+                            brick.x += 0.5 * floor(brick.y);
+                            float2 seam = abs(frac(brick) - 0.5);
+                            float mortar = max(smoothstep(0.463, 0.492, seam.x), smoothstep(0.399, 0.48, seam.y));
+                            half3 clay = color * (0.86 + 0.28 * Grain(float3(floor(brick), 2)));
+                            color = lerp(color, lerp(clay, color * 0.58 + 0.27, mortar), saturate(1 - footprint * 10));
+                        }
                         // Blue-grey window panes reflect the sky above the observer.
                         if (i.paint.a > 0.5)
                         {
                             float sky = smoothstep(-0.12, 0.32, reflect(-v, n).y);
-                            color = lerp(color * 0.69, half3(0.59,0.71,0.76), sky * 0.58);
+                            float grazing = pow(1 - saturate(dot(n, v)), 4);
+                            color = lerp(color * 0.69, half3(0.59,0.71,0.76), sky * 0.58 + 0.26 * grazing);
+                        }
+                        // Recessed openings and the covered walk on the two long elevations.
+                        float2 offset = abs(p.xz) - 0.5 * _Meters.xz;
+                        color *= 0.83 + 0.17 * smoothstep(-0.19, 0.04, max(offset.x, offset.y));
+                        if (_Meters.w > 3.5)
+                        {
+                            float aboveGround = p.y + 0.5 * _Meters.y;
+                            float shade = smoothstep(0.25, 2.55, aboveGround)
+                                * (1 - smoothstep(2.92, 3.02, aboveGround));
+                            shade *= smoothstep(-0.32, -0.18, offset.y) * (1 - smoothstep(0.16, 1.26, offset.y));
+                            color *= 1 - 0.41 * shade;
                         }
                     }
                     else if (n.y > 0.95)

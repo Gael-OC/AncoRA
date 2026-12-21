@@ -238,32 +238,44 @@ namespace AncorRA.AR
         }
 
 #if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
-        Mesh periodMesh;
-        Material periodFinish;
+        // Resolve each era independently: during a transition both meshes can be visible.
+        readonly (Mesh mesh, Material finish)[] facades = new (Mesh, Material)[PaseoEpochs.Count];
 
-        // Campus Offline can attach the model after the era was selected. Resolve it on first display.
-        void PrepareStreetFront(Transform model)
+        void PrepareFacade(Transform model)
         {
-            if (!Application.isPlaying || !PaseoDebug.Enabled || model != OwnEpochModel(PaseoEpoch.Y1950)
-                || !model.TryGetComponent<MeshFilter>(out var filter) || !model.TryGetComponent<MeshRenderer>(out var renderer))
-                return;
-            if (periodMesh == null)
+            if (!Application.isPlaying || !PaseoDebug.Enabled) return;
+            var era = model == buildingModel ? PaseoEpoch.Y2000
+                : model == OwnEpochModel(PaseoEpoch.Y1980) ? PaseoEpoch.Y1980
+                : model == OwnEpochModel(PaseoEpoch.Y1950) ? PaseoEpoch.Y1950 : PaseoEpoch.Actualidad;
+            if (era == PaseoEpoch.Actualidad || !model.TryGetComponent<MeshFilter>(out var filter)
+                || !model.TryGetComponent<MeshRenderer>(out var renderer)) return;
+
+            ref var facade = ref facades[(int)era];
+            if (facade.mesh == null)
             {
                 Vector3 size = model.localScale;
-                var source = PaseoPeriodBuilding.Create(buildingId, size.x, size.y, size.z);
+                var source = PaseoPeriodBuilding.Create(buildingId, size.x, size.y, size.z, era);
                 if (source == null) return;
-                periodMesh = PaseoPeriodRenderer.Upload(source, $"Fachada 1950 {buildingId}", size);
-                periodFinish = PaseoPeriodRenderer.Finish(size, PaseoPeriodRenderer.Surface.Plaster);
+                facade.mesh = PaseoPeriodRenderer.Upload(source, $"Fachada {PaseoEpochs.Key(era)} {buildingId}", size);
+                facade.finish = PaseoPeriodRenderer.Finish(size, era switch
+                {
+                    PaseoEpoch.Y1950 => PaseoPeriodRenderer.Surface.Plaster,
+                    PaseoEpoch.Y1980 => PaseoPeriodRenderer.Surface.Gallery,
+                    _ => PaseoPeriodRenderer.Surface.Campus
+                });
             }
-            if (filter.sharedMesh == periodMesh) return;
-            filter.sharedMesh = periodMesh;
-            renderer.sharedMaterials = new[] { periodFinish };
+            if (filter.sharedMesh == facade.mesh) return;
+            filter.sharedMesh = facade.mesh;
+            renderer.sharedMaterials = new[] { facade.finish };
         }
 
         void OnDestroy()
         {
-            if (periodMesh != null) Destroy(periodMesh);
-            if (periodFinish != null) Destroy(periodFinish);
+            foreach (var facade in facades)
+            {
+                if (facade.mesh != null) Destroy(facade.mesh);
+                if (facade.finish != null) Destroy(facade.finish);
+            }
         }
 #endif
 
@@ -275,7 +287,7 @@ namespace AncorRA.AR
             {
                 bool on = shown && !boxHidden && (model == current || model == outgoing);
 #if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
-                if (on) PrepareStreetFront(model);
+                if (on) PrepareFacade(model);
 #endif
                 model.gameObject.SetActive(on);
                 if (!changing)

@@ -9,6 +9,7 @@ namespace AncorRA.AR
     public abstract class PaseoPeriodMesh
     {
         public const int GlassFlag = 1 << 24;
+        public const int BrickFlag = 1 << 25;
         protected const double Tau = 2 * Math.PI;
         public readonly List<V> Positions = new();
         public readonly List<V> Normals = new();
