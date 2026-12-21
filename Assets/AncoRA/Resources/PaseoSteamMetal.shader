@@ -3,6 +3,8 @@ Shader "AncoRA/Paseo/Ferrocarril"
     Properties
     {
         _Meters ("Scale and finish", Vector) = (1,1,1,0)
+        _Entrance ("Track entry plane", Vector) = (0,0,0,1)
+        _StreetFade ("Street visibility", Range(0,1)) = 1
         _Reveal ("Reveal", Range(0,1)) = 1
         _RevealRange ("Reveal range", Vector) = (-0.5,0.5,0,0)
     }
@@ -25,6 +27,8 @@ Shader "AncoRA/Paseo/Ferrocarril"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Cars[3];
                 float4 _Meters;
+                float4 _Entrance;
+                float _StreetFade;
                 float4 _RevealRange;
                 float _Reveal;
             CBUFFER_END
@@ -39,6 +43,7 @@ Shader "AncoRA/Paseo/Ferrocarril"
                 half4 paint : COLOR;
                 float wallU : TEXCOORD4;
                 float4 screen : TEXCOORD3;
+                float approach : TEXCOORD5;
             };
             Varyings Vert(Input v)
             {
@@ -46,6 +51,7 @@ Shader "AncoRA/Paseo/Ferrocarril"
                 float3 world = TransformObjectToWorld(v.position);
                 o.position = TransformWorldToHClip(world);
                 o.screen = ComputeScreenPos(o.position);
+                o.approach = dot(_Entrance, float4(world, 1));
                 o.localPos = v.position;
                 o.normal = TransformObjectToWorldNormal(v.normal);
                 o.view = GetWorldSpaceViewDir(world);
@@ -80,6 +86,15 @@ Shader "AncoRA/Paseo/Ferrocarril"
             {
                 // Campus (1980/2000) retains the configured depth mode. 1950 stays unobstructed.
                 if (_Meters.w > 2.5) PaseoClipForeground(i.screen, i.screen.w);
+                // Stable screen-door coverage keeps depth writes and prevents seeing through
+                // successive layers of the boiler. The track fades in ahead of the wheels.
+                float arrival = smoothstep(0, 1, i.approach);
+                float opacity = _Meters.w < 0.5 ? arrival : _StreetFade;
+                if (opacity < 1)
+                {
+                    float threshold = frac(52.982 * frac(dot(floor(i.position.xy), float2(0.06711, 0.005837))));
+                    clip(opacity - max(0.0001, threshold));
+                }
                 half3 n = normalize(i.normal), v = normalize(i.view);
                 half3 light = normalize(half3(-0.46, 0.84, 0.37));
                 float3 p = i.localPos * _Meters.xyz;
@@ -137,7 +152,7 @@ Shader "AncoRA/Paseo/Ferrocarril"
                             color += half3(0.18,0.19,0.2) * pow(1 - saturate(dot(v,n)), 3.0);
                         float shadow = max(Contact(p.xz, _Cars[2], 2.81),
                             max(Contact(p.xz, _Cars[0], 2.09), Contact(p.xz, _Cars[1], 2.09)));
-                        color *= 1 - shadow * 0.61;
+                        color *= 1 - shadow * arrival * 0.61;
                     }
                     else if (abs(n.y) < 0.1)
                     {

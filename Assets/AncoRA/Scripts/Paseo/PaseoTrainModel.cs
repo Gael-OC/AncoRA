@@ -18,8 +18,11 @@ namespace AncorRA.AR
         readonly Transform[] mainRods = new Transform[2];
         readonly Transform[] pistons = new Transform[2];
         readonly List<Object> owned = new();
-        readonly Mesh cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-        readonly Material street;
+        const float StackOffset = 1.01f * Scale;
+        readonly Material street, finish;
+        readonly Vector4 entrance;
+        static readonly int EntranceId = Shader.PropertyToID("_Entrance");
+        static readonly int StreetFadeId = Shader.PropertyToID("_StreetFade");
         static readonly int CarsId = Shader.PropertyToID("_Cars");
         readonly Vector4[] cars = new Vector4[3];
         readonly AudioSource[] sounds = new AudioSource[PaseoTrainPass.Centres.Length];
@@ -41,14 +44,17 @@ namespace AncorRA.AR
                 sound.minDistance = 5.5f;
                 sound.dopplerLevel = 0;
             }
-            var iron = Paint(0x28292D);
-            var steel = Paint(0x828582);
+            var iron = Upload(PaseoSteamMesh.Bar(0x28292D), "Enganche");
+            var steel = Upload(PaseoSteamMesh.Bar(0x828582), "Biela");
+            var start = Point(0);
+            var along = (Point(1) - start).normalized / PaseoTrainPass.EntranceLength;
+            entrance = new Vector4(along.x, along.y, along.z, -Vector3.Dot(along, start));
             street = PaseoPeriodRenderer.Finish(Vector3.one, PaseoPeriodRenderer.Surface.Street);
             owned.Add(street);
             Part("Calle Aldunate", Upload(new PaseoStreetTrack(), "Vía empotrada"), street);
 
             // One draw per rigid assembly, with per-vertex finishes instead of one renderer per fitting.
-            var finish = PaseoPeriodRenderer.Finish(Vector3.one, PaseoPeriodRenderer.Surface.Metal);
+            finish = PaseoPeriodRenderer.Finish(Vector3.one, PaseoPeriodRenderer.Surface.Metal);
             owned.Add(finish);
             var carriage = Upload(PaseoSteamMesh.Carriage(), "Coche");
             Attach(bodies[0], carriage, finish);
@@ -59,13 +65,13 @@ namespace AncorRA.AR
             for (int i = 0; i < axles.Length; i++)
                 axles[i] = Part("Eje", i < 4 ? small : large, finish);
             for (int i = 0; i < links.Length; i++)
-                links[i] = Part("Enganche", cube, iron);
+                links[i] = Part("Enganche", iron, finish);
             for (int i = 0; i < rods.Length; i++)
-                rods[i] = Part("Biela", cube, steel);
+                rods[i] = Part("Biela", steel, finish);
             for (int i = 0; i < mainRods.Length; i++)
             {
-                mainRods[i] = Part("Biela motriz", cube, steel);
-                pistons[i] = Part("Vástago", cube, steel);
+                mainRods[i] = Part("Biela motriz", steel, finish);
+                pistons[i] = Part("Vástago", steel, finish);
             }
             smoke = CreateSmoke();
         }
@@ -105,7 +111,7 @@ namespace AncorRA.AR
         {
             var stack = new GameObject("Humo");
             stack.transform.SetParent(bodies[2], false);
-            stack.transform.localPosition = new Vector3(0, 1.89f - PaseoStreetTrack.RailHeight, 1.01f) * Scale;
+            stack.transform.localPosition = new Vector3(0, (1.89f - PaseoStreetTrack.RailHeight) * Scale, StackOffset);
             stack.transform.localRotation = Quaternion.Euler(-90, 0, 0);
             var particles = stack.AddComponent<ParticleSystem>();
             var main = particles.main;
@@ -172,16 +178,15 @@ namespace AncorRA.AR
             }
         }
 
-        Material Paint(int rgb)
-        {
-            var material = new Material(Shader.Find("AncoRA/Paseo/Bloques"));
-            material.SetColor("_BaseColor", new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255));
-            owned.Add(material);
-            return material;
-        }
-
         public void Move(float distance, float seconds)
         {
+            // One fixed plane in campus metres, even after AR pose corrections. Apply it to
+            // every moving part and to the projected shadows on the pavement.
+            var plane = root.transform.worldToLocalMatrix.transpose * entrance;
+            finish.SetVector(EntranceId, plane);
+            street.SetVector(EntranceId, plane);
+            street.SetFloat(StreetFadeId, Mathf.SmoothStep(0, 1, seconds / 1.2f));
+
             // Orient each rigid body along the chord between its outer axles.
             for (int i = 0; i < bodies.Length; i++)
             {
@@ -233,6 +238,7 @@ namespace AncorRA.AR
             }
             var emission = smoke.emission;
             emission.rateOverTime = (31 + 13 * Mathf.Cos(2 * distance / PaseoTrainPass.WheelRadius))
+                * PaseoTrainPass.Visibility(distance + PaseoTrainPass.Centres[2] + StackOffset)
                 * Mathf.Clamp01(PaseoTrainPass.Duration - seconds);
             UpdateSound(seconds);
         }

@@ -245,7 +245,7 @@ namespace AncorRA.Tests
             var state = new PaseoTrainPass();
             Frames(state, 120);
             Frames(state, (int)(PaseoTrainPass.Duration * 30), false, false);
-            Assert.AreEqual(PaseoTrainPass.Travel / 2, state.Distance, 0.001f);
+            Assert.AreEqual(PaseoTrainPass.TrackLength / 2 - PaseoTrainPass.TrainLength, state.Rear, 0.001f);
             Frames(state, (int)(PaseoTrainPass.Duration * 30));
             Assert.IsFalse(state.Running);
             Frames(state, 1900);
@@ -284,16 +284,49 @@ namespace AncorRA.Tests
         }
 
         [Test]
+        public void LocomotiveEntersFromTheFarEndBeforeBothCoaches()
+        {
+            float Visibility(float time, float offset) =>
+                PaseoTrainPass.Visibility(PaseoTrainPass.RearAt(time) + offset);
+            Assert.AreEqual(0, Visibility(0, PaseoTrainPass.TrainLength));
+            float front = Visibility(1.5f, PaseoTrainPass.TrainLength);
+            Assert.IsTrue(front > 0 && front < 1);
+            Assert.AreEqual(1, Visibility(3, PaseoTrainPass.TrainLength));
+            float engine = 7.65f * PaseoTrainPass.Scale;
+            float coach = 4.21f * PaseoTrainPass.Scale;
+            float last = 1.24f * PaseoTrainPass.Scale;
+            Assert.AreEqual(1, Visibility(4.5f, engine));
+            Assert.AreEqual(0, Visibility(4.5f, coach));
+            Assert.AreEqual(1, Visibility(7, coach));
+            Assert.AreEqual(0, Visibility(7, last));
+            Assert.AreEqual(1, Visibility(11, 0));
+            Assert.AreEqual(PaseoTrainPass.TrackLength - PaseoTrainPass.TrainLength,
+                PaseoTrainPass.RearAt(PaseoTrainPass.Duration), 0.001f);
+
+            // The entrance plane must never cut the train again after the bend.
+            var start = PaseoTrainPath.Point(0);
+            var next = PaseoTrainPath.Point(1);
+            for (float s = -20; s < PaseoTrainPath.Length; s += 0.25f)
+            {
+                var p = PaseoTrainPath.Point(s);
+                float projected = (p.east - start.east) * (next.east - start.east)
+                    + (p.north - start.north) * (next.north - start.north);
+                Assert.AreEqual(PaseoTrainPass.Visibility(s), PaseoTrainPass.Visibility(projected), 0.0001f);
+            }
+            CheckMesh(PaseoSteamMesh.Bar(0x828582));
+        }
+
+        [Test]
         public void MotionIsMonotonicAndFitsOnRails()
         {
             float previous = 0;
             for (int i = 0; i <= PaseoTrainPass.Duration * 100; i++)
             {
                 float d = PaseoTrainPass.DistanceAt(i * 0.01f);
-                Assert.IsTrue(d >= previous && d + PaseoTrainPass.TrainLength <= PaseoTrainPass.TrackLength + 0.0001f);
+                Assert.IsTrue(d >= previous && d <= PaseoTrainPass.TrackLength + 0.0001f);
                 previous = d;
             }
-            Assert.AreEqual(PaseoTrainPass.Travel, previous, 0.0001f);
+            Assert.AreEqual(PaseoTrainPass.TrackLength, previous, 0.0001f);
         }
     }
 }
