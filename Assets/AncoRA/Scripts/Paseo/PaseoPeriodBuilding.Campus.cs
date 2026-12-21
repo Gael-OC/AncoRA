@@ -81,7 +81,7 @@ namespace AncorRA.AR
                     if (door) Entrance(opening, head);
                     else
                     {
-                        Glazing(x, y + sill, y + head, opening, j + 3 * floor, entrance);
+                        Glazing(x, y + sill, y + head, opening, entrance);
                         Block(trim, x, y + sill - 0.042, -0.026, opening, 0.084, 0.385);
                         if (modern && front && !entrance)
                             SunScreen(x, y + head, opening);
@@ -112,22 +112,19 @@ namespace AncorRA.AR
                 Block(Iron, pipe, y, 0.217, 0.124, 0.045, 0.231);
         }
 
-        void Glazing(double x, double bottom, double top, double w, int index, bool entrance)
+        void Glazing(double x, double bottom, double top, double w, bool entrance)
         {
             double h = top - bottom, y = (top + bottom) / 2;
             int frame = modern ? Steel : theology ? accent : Iron;
             int panes = modern ? (entrance ? 3 : 2) : 4;
             int glass = modern ? 0x31566A : 0x3C4A4D;
-            Block(GlassFlag | glass, x, y, -0.203, w, h, 0.045);
-            // Vary the depth of blinds between rooms, leaving some completely open.
-            if (!entrance && index % 3 != 0)
-            {
-                double drop = h * (index % 3 == 1 ? 0.22 : 0.48);
-                Block(ClothFlag | (modern ? 0x91A6AB : 0xAC9E83), x, top - drop / 2, -0.17, w, drop, 0.012);
-                Block(frame, x, top - drop, -0.151, w, 0.029, 0.032);
-            }
+            Block(GlassFlag | glass, x, y, -0.264, w, h, 0.035);
+            // Inner track behind the outer sliding sashes.
+            Block(frame, x, top - 0.035, -0.183, w, 0.07, 0.144);
+            for (int side = -1; side <= 1; side += 2)
+                Block(frame, x + side * (w - 0.068) / 2, y, -0.205, 0.068, h, 0.096);
             for (int i = 0; i <= panes; i++)
-                Block(frame, x + (w - 0.055) * ((double)i / panes - 0.5), y, -0.115, 0.055, h, 0.15);
+                Block(frame, x + (w - 0.055) * ((double)i / panes - 0.5), y, i % 2 == 0 ? -0.115 : -0.164, 0.055, h, 0.174);
             Block(frame, x, top - (modern ? 0.48 : 0.42), -0.114, w, 0.052, 0.134);
             Block(frame, x, bottom + 0.044, -0.116, w, 0.088, 0.14);
             if (!modern)

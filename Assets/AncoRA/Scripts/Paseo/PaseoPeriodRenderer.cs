@@ -50,7 +50,17 @@ namespace AncorRA.AR
             }
 #endif
             mesh.colors32 = colors;
-            mesh.SetTriangles(source.Indices, 0);
+#if !ANCORA_CAPTURE
+            if (source is PaseoPeriodBuilding building && building.ContactStart >= 0)
+            {
+                int split = building.ContactStart;
+                mesh.subMeshCount = 2;
+                mesh.SetTriangles(source.Indices, 0, split, 0);
+                mesh.SetTriangles(source.Indices, split, source.Indices.Count - split, 1);
+            }
+            else
+#endif
+                mesh.SetTriangles(source.Indices, 0);
             mesh.UploadMeshData(true);
             return mesh;
         }
