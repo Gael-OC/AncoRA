@@ -26,6 +26,8 @@ namespace AncorRA.AR
         const float LinkWidth = 24f;
         // Portrait: the anchor's top this far below the top of the safe area; landscape: centred in the left column.
         const float PortraitDrop = 76f;
+        const float ShortPortraitDrop = 36f;
+        const float ShortPortraitHeight = 760f;
         const float LandscapeColumn = 344f;
 
         static readonly Color[] Bay =
@@ -254,9 +256,11 @@ namespace AncorRA.AR
             float height = Root.layout.height;
             if (float.IsNaN(width) || width <= 0f)
                 return;
+            bool shortPortrait = !Landscape && height > 0f && height < ShortPortraitHeight;
+            Root.EnableInClassList("paseo-welcome--short", shortPortrait);
             float drop = Landscape
                 ? Mathf.Max(safeTop + 24f, (height - anchor.AnchorHeight) * 0.5f - 10f)
-                : safeTop + PortraitDrop;
+                : safeTop + (shortPortrait ? ShortPortraitDrop : PortraitDrop);
             anchor.style.left = AnchorCentreX(width) - AnchorWidth * 0.5f;
             // Like an anchor hanging from a boat on the swell: the chain swings from its hook, the anchor turns a little
             // behind it on its ring, and the whole rises and sinks slowly.

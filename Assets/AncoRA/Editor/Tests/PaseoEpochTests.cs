@@ -9,90 +9,13 @@ namespace AncorRA.Tests
 {
     public class PaseoEpochTests
     {
-        [TestCase(PaseoEpoch.Y1950, 19.9f, 7.4f, 10.7f)]
-        [TestCase(PaseoEpoch.Y1950, 27.2f, 4.7f, 9.4f)]
-        [TestCase(PaseoEpoch.Y1950, 22.3f, 8.3f, 10.7f)]
-        [TestCase(PaseoEpoch.Y1980, 19.9f, 7.4f, 10.7f)]
-        [TestCase(PaseoEpoch.Y1980, 27.2f, 4.7f, 9.4f)]
-        [TestCase(PaseoEpoch.Y1980, 22.3f, 8.3f, 10.7f)]
-        public void ImportedEraMeshesFitTheMeasuredBoxAndKeepUvs(PaseoEpoch epoch, float w, float h, float d)
-        {
-            var mesh = PaseoBuildingModelBuilder.CreateEpochMesh(epoch);
-            try
-            {
-                var bounds = mesh.bounds;
-                Assert.AreEqual(-0.5f, bounds.min.y, 1e-4f, "same ground for every era");
-                Assert.Less(bounds.center.magnitude, 1e-5f);
-                Assert.AreEqual(w, bounds.size.x * w, 1e-3f);
-                Assert.AreEqual(h, bounds.size.y * h, 1e-3f);
-                Assert.AreEqual(d, bounds.size.z * d, 1e-3f);
-                Assert.Less(mesh.triangles.Length / 3, 20000, "mobile geometry budget");
-                Assert.AreEqual(6, mesh.subMeshCount);
-                Assert.AreEqual(mesh.vertexCount, mesh.uv.Length, "keep the supplied facade textures");
-                Assert.IsTrue(mesh.uv.Any(uv => uv.sqrMagnitude > 0.1f));
-                Assert.IsTrue(mesh.normals.All(n => n.sqrMagnitude > 0.9f));
-                Assert.AreEqual(epoch == PaseoEpoch.Y1950 ? "building.max" : "Rv_Building_3.obj", mesh.name);
-                var vertices = mesh.vertices;
-                var normals = mesh.normals;
-                var triangles = mesh.triangles;
-                int checkedFaces = 0;
-                for (int i = 0; i < triangles.Length; i += 3)
-                {
-                    int a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
-                    var face = Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]);
-                    if (face.sqrMagnitude < 1e-12f)
-                        continue;
-                    Assert.GreaterOrEqual(Vector3.Dot(face.normalized, normals[a] + normals[b] + normals[c]), -0.01f,
-                        "Z-up to Y-up conversion must preserve outward winding");
-                    checkedFaces++;
-                }
-                Assert.Greater(checkedFaces, 1000);
-            }
-            finally { Object.DestroyImmediate(mesh); }
-        }
-
         [Test]
-        public void TodayAndTwoThousandHaveNoOwnMesh()
+        public void MissingBuildingIdIsRejected()
         {
+            Assert.Throws<System.ArgumentException>(() => PaseoBuildingModelBuilder.CreateEpochMesh(PaseoEpoch.Y1950));
+            Assert.Throws<System.ArgumentException>(() => PaseoBuildingModelBuilder.CreateEpochMesh(PaseoEpoch.Y1980));
             Assert.Throws<System.ArgumentException>(() => PaseoBuildingModelBuilder.CreateEpochMesh(PaseoEpoch.Y2000));
             Assert.Throws<System.ArgumentException>(() => PaseoBuildingModelBuilder.CreateEpochMesh(PaseoEpoch.Actualidad));
-        }
-
-        [Test]
-        public void FreeBuildingRoofIsAboveTheWallsAndFacesUp()
-        {
-            var mesh = PaseoBuildingModelBuilder.CreateEpochMesh(PaseoEpoch.Y1950);
-            try
-            {
-                // Slot 4 is FreeBuilding's clay07XL roof: the source MAX stores Y up, unlike Blender's default Z up.
-                var vertices = mesh.vertices;
-                var roof = mesh.GetTriangles(4).Select(i => vertices[i]).ToArray();
-                Assert.Greater(roof.Min(v => v.y), 0.3f);
-                Assert.Less(roof.Max(v => v.y) - roof.Min(v => v.y), 1e-4f);
-            }
-            finally { Object.DestroyImmediate(mesh); }
-        }
-
-        [TestCase(PaseoEpoch.Y1950, 6)]
-        [TestCase(PaseoEpoch.Y1980, 0)]
-        public void ImportedMaterialsKeepTexturesAndTheConstructionShader(PaseoEpoch epoch, int expectedTextures)
-        {
-            Material[] materials = null;
-            try
-            {
-                var shader = Shader.Find("AncoRA/Paseo/Bloques");
-                materials = PaseoEpochModelImporter.CreateMaterials(shader, epoch);
-                Assert.AreEqual(6, materials.Length);
-                Assert.AreEqual(expectedTextures, materials.Count(m => m.GetTexture("_BaseMap") != null));
-                Assert.IsTrue(materials.All(m => m.shader == shader && m.HasProperty("_Reveal") && m.renderQueue == 2000));
-                Assert.IsFalse(ShaderUtil.ShaderHasError(shader));
-            }
-            finally
-            {
-                if (materials != null)
-                    foreach (var material in materials)
-                        Object.DestroyImmediate(material);
-            }
         }
 
         [Test]

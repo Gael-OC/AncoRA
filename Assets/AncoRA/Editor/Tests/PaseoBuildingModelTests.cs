@@ -68,13 +68,13 @@ namespace AncorRA.Tests
             const string json = "{\"nombre\":\"Teología\",\"modelo\":\"clasico\",\"mapas\":[]}";
             var config = PaseoConfig.Parse(json);
             Assert.AreEqual("clasico", PaseoConfig.Parse(PaseoConfig.Serialize(config)).modelo);
-            Assert.IsTrue(PaseoConfig.Validate("Teologia", config, new string[0], false).Ok);
+            Assert.IsTrue(PaseoConfig.Validate("Teologia", config, new string[0]).Ok);
             config.margenModelo = -1f;
-            Assert.IsTrue(PaseoConfig.Validate("Teologia", config, new string[0], false).Errors.Any(e => e.Contains("margenModelo")));
+            Assert.IsTrue(PaseoConfig.Validate("Teologia", config, new string[0]).Errors.Any(e => e.Contains("margenModelo")));
             config.margenModelo = 0.7f;
             Assert.AreEqual(0.7f, PaseoConfig.Parse(PaseoConfig.Serialize(config)).margenModelo, 1e-4f);
             config.modelo = "desconocido";
-            Assert.IsTrue(PaseoConfig.Validate("Teologia", config, new string[0], false).Errors.Any(e => e.Contains("modelo")));
+            Assert.IsTrue(PaseoConfig.Validate("Teologia", config, new string[0]).Errors.Any(e => e.Contains("modelo")));
         }
 
         [Test]

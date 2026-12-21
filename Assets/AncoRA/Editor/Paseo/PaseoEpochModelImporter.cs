@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 
 namespace AncorRA.Editor
 {
-    /// <summary>Portable, normalized meshes exported by Tools/ConvertirModelosEpocas.py or Blender scripts.</summary>
+    /// <summary>Portable, normalized meshes exported by the Blender PBR scripts for each building and epoch.</summary>
     internal static class PaseoEpochModelImporter
     {
         internal const string SourceRoot = "Assets/AncoRA/Paseo/_FuentesModelos";
@@ -39,21 +39,18 @@ namespace AncorRA.Editor
             File.Exists(PathFor(epoch, buildingId));
 
         static string PathFor(PaseoEpoch epoch, string buildingId) =>
-            !string.IsNullOrWhiteSpace(buildingId)
-                ? $"{SourceRoot}/{buildingId}/{PaseoEpochs.Key(epoch)}/modelo.json"
-                : $"{SourceRoot}/{PaseoEpochs.Key(epoch)}/modelo.json";
+            $"{SourceRoot}/{buildingId}/{PaseoEpochs.Key(epoch)}/modelo.json";
 
-        static string TextureBaseFor(ModelData data, PaseoEpoch epoch) =>
+        static string TextureBaseFor(ModelData data, PaseoEpoch epoch, string buildingId) =>
             !string.IsNullOrWhiteSpace(data.textureRoot)
                 ? (data.textureRoot.EndsWith("/") ? data.textureRoot : data.textureRoot + "/")
-                : $"{SourceRoot}/{PaseoEpochs.Key(epoch)}/";
+                : $"Assets/AncoRA/Paseo/_Materiales/Edificios/{buildingId}/{PaseoEpochs.Key(epoch)}/";
 
-        static ModelData Load(PaseoEpoch epoch, string buildingId = null)
+        static ModelData Load(PaseoEpoch epoch, string buildingId)
         {
-            bool custom = HasCustomModel(buildingId, epoch);
-            if (!custom && epoch != PaseoEpoch.Y1950 && epoch != PaseoEpoch.Y1980)
-                throw new ArgumentException($"La época {epoch} no tiene modelo importado.");
-            string path = custom ? PathFor(epoch, buildingId) : PathFor(epoch, null);
+            if (!HasCustomModel(buildingId, epoch))
+                throw new ArgumentException($"La época {epoch} del edificio '{buildingId}' no tiene modelo propio importado.");
+            string path = PathFor(epoch, buildingId);
             var data = JsonUtility.FromJson<ModelData>(File.ReadAllText(path));
             if (data?.vertices == null || data.vertices.Length == 0 || data.vertices.Length % 3 != 0 ||
                 data.normals == null || data.normals.Length != data.vertices.Length ||
@@ -117,7 +114,7 @@ namespace AncorRA.Editor
         internal static Material[] CreateMaterials(Shader shader, PaseoEpoch epoch, string buildingId = null)
         {
             var data = Load(epoch, buildingId);
-            string texBase = TextureBaseFor(data, epoch);
+            string texBase = TextureBaseFor(data, epoch, buildingId);
             bool hasVertexAO = data.colors != null && data.colors.Length == data.vertices.Length;
             var materials = new Material[data.materials.Length];
             for (int i = 0; i < materials.Length; i++)

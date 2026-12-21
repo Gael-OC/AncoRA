@@ -19,8 +19,8 @@ los términos de Unity. ARCore Android distribuido por Google.
 https://unity.com/legal/terms-of-service
 https://developers.google.com/ar/develop/terms
 
-Cajas, materiales de época y modelos 3D de la escena existente de AncoRA.
+Cajas calibradas, materiales de época y modelos 3D PBR originales de AncoRA
+(Teología, Ciencias Básicas, X1 y EIC en 1950, 1980 y 2000; shader EdificioPBR).
 Mapa de puntos derivado de fotografías del levantamiento AncoRA (noviembre
-de 2026), reconstrucción SIFT incremental. Recursos del proyecto para esta
-prueba interna en el campus. La autorización de redistribución pública de
-los recursos históricos/fotográficos requiere verificación de sus titulares.
+de 2026), reconstrucción SIFT incremental. El logo UCN en la interfaz piloto
+requiere confirmación de uso institucional para distribución comercial.

@@ -14,34 +14,6 @@
     "longitud": -71.349254
   },
   "frente": "+z",
-  "mapas": [
-    {
-      "id": 152242,
-      "archivo": "152242-Eicnicowo.bytes",
-      "caja": {
-        "posicion": [
-          -0.27,
-          1.75,
-          26.38
-        ],
-        "giro": 174.16,
-        "colocada": true
-      }
-    },
-    {
-      "id": 152795,
-      "archivo": "152795-eicnuevo1.bytes",
-      "caja": {
-        "posicion": [
-          -17.81,
-          2.17,
-          -6.04
-        ],
-        "giro": 70.4,
-        "colocada": true
-      }
-    }
-  ],
   "campus": {
     "posicion": [
       -3.88,

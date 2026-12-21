@@ -17,24 +17,6 @@ namespace AncorRA.Tests
             Assert.IsFalse(mesh.Normals.Exists(n => !(System.Math.Abs(n.LengthSquared() - 1) < 0.001f)));
         }
 
-#if !ANCORA_CAPTURE
-        [Test]
-        public void StreetFrontsFitTheCalibratedHeightsAndUse16BitIndices()
-        {
-            void Check(string id, float width, float height, float depth)
-            {
-                var building = PaseoPeriodBuilding.Create(id, width + 0.8f, height, depth + 0.8f);
-                CheckMesh(building);
-                Assert.IsFalse(building.Positions.Exists(p => System.Math.Abs(p.Y) > height / 2 + 0.001f));
-            }
-            Check("CienciasBasicas", 19.9f, 8.65f, 9.15f);
-            Check("Teologia", 23.24f, 8.39f, 10.92f);
-            Check("EIC", 42.8f, 12.5f, 21.5f);
-            Check("X1", 27.16f, 4.41f, 9.10f);
-            Assert.IsTrue(PaseoPeriodBuilding.Create("unknown", 12, 4, 7) == null);
-        }
-#endif
-
         [Test]
         public void RailHeadsStayUnderWheelTreadsAboveThePaving()
         {

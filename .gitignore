@@ -133,9 +133,17 @@ Thumbs.db
 # Session logs pulled from the phones (Tools/BajarRegistro.ps1)
 /Registros/
 
-# OpenXR comes in transitively from Immersal and keeps regenerating these; the project does not use OpenXR
+# OpenXR legacy leftovers
 /Assets/XR/Loaders/OpenXRLoader.asset*
 /Assets/XR/Settings/OpenXR*
+
+# Local Campus Offline Android binaries, ONNX weights, point-cloud map packages and staged data
+/Assets/Plugins/Android/*.aar
+/Assets/Plugins/Android/*.aar.meta
+/Assets/StreamingAssets/CampusOffline/
+/Assets/StreamingAssets/CampusOffline.meta
+/Assets/CampusData/
+/Assets/CampusData.meta
 
 # Cuts of the campus cloud per building (Tools/RegistroDron/recortar_nube.js), regenerable from Campus.ply
 /Escenas/Campus/Campus-*.ply

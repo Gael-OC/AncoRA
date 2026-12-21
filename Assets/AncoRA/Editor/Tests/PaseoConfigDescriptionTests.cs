@@ -17,7 +17,7 @@ namespace AncorRA.Tests
         {
             var config = PaseoConfig.Parse("{\"nombre\":\"X1\",\"mapas\":[]}");
             Assert.AreEqual("", config.descripcion);
-            var validation = PaseoConfig.Validate("X1", config, new string[0], true);
+            var validation = PaseoConfig.Validate("X1", config, new string[0]);
             Assert.IsTrue(validation.Ok);
             Assert.IsTrue(validation.Warnings.Exists(w => w.Contains("descripcion")));
         }
@@ -26,7 +26,7 @@ namespace AncorRA.Tests
         public void ADescriptionIsNotWarned()
         {
             var config = PaseoConfig.Parse("{\"nombre\":\"X1\",\"descripcion\":\"Algo.\",\"mapas\":[]}");
-            Assert.IsFalse(PaseoConfig.Validate("X1", config, new string[0], true).Warnings.Exists(w => w.Contains("descripcion")));
+            Assert.IsFalse(PaseoConfig.Validate("X1", config, new string[0]).Warnings.Exists(w => w.Contains("descripcion")));
         }
 
         [Test]
@@ -62,8 +62,8 @@ namespace AncorRA.Tests
         public void AMissingPhotoFileIsWarned()
         {
             var config = PaseoConfig.Parse("{\"nombre\":\"X1\",\"foto\":\"foto.jpg\",\"mapas\":[]}");
-            Assert.IsTrue(PaseoConfig.Validate("X1", config, new string[0], true).Warnings.Exists(w => w.Contains("foto")));
-            Assert.IsFalse(PaseoConfig.Validate("X1", config, new[] { "foto.jpg" }, true).Warnings.Exists(w => w.Contains("foto")));
+            Assert.IsTrue(PaseoConfig.Validate("X1", config, new string[0]).Warnings.Exists(w => w.Contains("foto")));
+            Assert.IsFalse(PaseoConfig.Validate("X1", config, new[] { "foto.jpg" }).Warnings.Exists(w => w.Contains("foto")));
         }
 
         [Test]

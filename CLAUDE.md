@@ -22,13 +22,22 @@ licencia sin confirmar. Se están revisando para rehacerlos en Blender (ver [Doc
 por ahora siguen activos los modelos anteriores.
 
 App de realidad aumentada (solo Android). El usuario apunta el teléfono a un edificio del campus desde la vereda (15–50 m)
-y baja el ancla para viajar entre épocas (`Hoy`, `2000`, `1980`, `1950`). En `PaseoIngenieria` se ubica con **mapas Immersal**
-(SDK 2.4.0, en el teléfono), sin cartel ni calibración; `Campus Offline` valida localización propia en una copia separada.
+y baja el ancla para viajar entre épocas (`Hoy`, `2000`, `1980`, `1950`). Desde la rama `feat/sin-immersal` (20-dic-2026),
+`PaseoIngenieria.unity` arranca directamente con **`Campus Offline`** (XFeat Apache-2.0 + ONNX Runtime MIT + OpenCV Apache-2.0 +
+Inter OFL-1.1 + ARCore): **Immersal**, los `15` `.bytes` y los modelos heredados sin licencia confirmada fueron eliminados.
 
 Idioma: textos en pantalla y logs en español; comentarios del código en inglés.
 
 **Historia completa** (versiones 1.1–1.3.6, pruebas de terreno, pilotos, decisiones): `Docs/HISTORIA.md`. Leerla solo si
 la tarea lo necesita. Tags: `archivo/cartel-pace` (app del cartel), `archivo/pilotos-immersal` (pilotos Immersal y Geospatial).
+
+## Eliminación de Immersal y activos de terceros (20-dic-2026, rama `feat/sin-immersal`)
+
+- Proyecto principal integrado directamente con `CampusOfflineTour` / `CampusOfflineUi` (`Assets/Plugins/Android/{MobileLocalizer,CampusCalibrationFileProvider}.java`, `Assets/AncoRA/Editor/CampusOffline/CampusOfflineBuild.cs`, `Assets/AncoRA/Editor/Tests/CampusOfflineTests.cs`).
+- Eliminados: `com.immersal.core`, `15` archivos `.bytes`, `ImmersalSDK`/`ImmersalSession`/`PaseoLocalization` y los `10` `XR Map *` de `PaseoIngenieria.unity`, scripts/editor/tests acoplados a Immersal y `PaseoTour`/`PaseoUi`, modelos heredados `_FuentesModelos/{1950,1980}/` (`building.max`, `Rv_Building_3.obj`), `_Materiales/Edificios/{1950,1980}/`, `PaseoPeriodBuilding.cs`, `Tools/ConvertirModelosEpocas.py` y la clave `"mapas"` de `edificio.json`.
+- Preservados: modelos PBR propios de `Teologia`, `CienciasBasicas`, `X1` y `EIC` en `1950`/`1980`/`2000`, `PaseoEdificioPBR.shader`, `cajas-calibradas.json`, tren de 1950, interfaz «Fondeo» y logo UCN piloto (requiere confirmación para uso comercial).
+- Validado: **148/148 EditMode (0 fallos, 0 omitidas)**, `Prepare`/`Validate` OK, 21 PNG en `Builds/Demo/` (`0,000 %` magenta), APK ARM64 DEV `Builds/Android/Dev/AncoRA-Campus-Offline-SinImmersal-DEV.apk` (`80 MB`), `preparar.py auditar` y `aapt` OK (sin `INTERNET`, sin `.bytes`, sin Immersal, 4 prefabs `CampusModelos/*.prefab`, 164 texturas PBR).
+- Pruebas visuales en emulador `Medium_Phone_API_37.0` (`Logs/emu-ui/`, `Logs/emu-ui-fix/`) + `PaseoUiPreview.RenderAll` (`Logs/ui-preview/`): los **5 bugs** de interfaz/permisos quedaron corregidos y verificados (ver [Docs/CampusOffline-Android.md](Docs/CampusOffline-Android.md#pruebas-visuales-en-emulador-android-20-dic-2026)). **Este APK es DEV, no NORMAL.**
 
 ## Versión 1.7.0 (código 33, 18-dic-2026, rama `mejoras-campus-offline`, **sin ver en el teléfono**)
 

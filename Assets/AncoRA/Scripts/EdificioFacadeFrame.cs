@@ -5,7 +5,7 @@ namespace AncorRA.AR
 {
     /// <summary>
     /// The single virtual facade frame of the building pilot. It is a child of XR Space (never of one
-    /// XR Map), so the same frame is shown whichever map localizes. Width and height are real-world meters
+    /// campus anchor, so the same frame is shown across all localized facades. Width and height are real-world meters
     /// measured by the team; position and rotation are set in the Editor with the transform gizmo.
     /// Local +Z is the outward normal (towards the viewers), shown as a gizmo arrow.
     /// <para>

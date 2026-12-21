@@ -31,19 +31,6 @@ namespace AncorRA.Tests
         }
 
         [Test]
-        public void SheetExposesModesRangeAndKeepsNormalIndependentOfRange()
-        {
-            var sheet = new PaseoTeamSheet();
-            sheet.AttachOcclusion();
-            sheet.SetOcclusion(PaseoOcclusionMode.Near, 5f, "Cercana activa");
-            Assert.IsTrue(sheet.Root.Q<Button>("oclusion-1").ClassListContains(PaseoRecordPanel.OnClass));
-            Assert.IsTrue(sheet.Root.Q<Button>("oclusion-distancia-5").enabledInHierarchy);
-            sheet.SetOcclusion(PaseoOcclusionMode.Normal, 5f, "Normal activa");
-            Assert.IsFalse(sheet.Root.Q<Button>("oclusion-1").ClassListContains(PaseoRecordPanel.OnClass));
-            Assert.IsFalse(sheet.Root.Q<Button>("oclusion-distancia-5").enabledInHierarchy);
-        }
-
-        [Test]
         public void DiagnosticEdgesFollowModelResizeAndNeverBypassTrackingOrHiddenBuilding()
         {
             var host = new GameObject("Caja de prueba");

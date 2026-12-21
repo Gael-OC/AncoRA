@@ -21,7 +21,7 @@ namespace AncorRA.Tests
         {
             var config = PaseoConfig.Parse("{\"nombre\":\"X1\",\"descripcion\":\"Algo.\",\"mapas\":[]}");
             Assert.IsFalse(PaseoConfig.HasGps(config));
-            var validation = PaseoConfig.Validate("X1", config, new string[0], true);
+            var validation = PaseoConfig.Validate("X1", config, new string[0]);
             Assert.IsTrue(validation.Ok);
             Assert.IsTrue(validation.Warnings.Exists(w => w.Contains("gps")));
         }
@@ -30,7 +30,7 @@ namespace AncorRA.Tests
         public void ACentreOutsideTheEarthIsAnError()
         {
             var config = PaseoConfig.Parse("{\"nombre\":\"X1\",\"gps\":{\"latitud\":-129.9,\"longitud\":-71.3},\"mapas\":[]}");
-            Assert.IsFalse(PaseoConfig.Validate("X1", config, new string[0], true).Ok);
+            Assert.IsFalse(PaseoConfig.Validate("X1", config, new string[0]).Ok);
         }
 
         [Test]
