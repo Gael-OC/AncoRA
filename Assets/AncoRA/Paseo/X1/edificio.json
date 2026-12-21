@@ -12,47 +12,6 @@
     "latitud": -29.963987,
     "longitud": -71.349344
   },
-  "mapas": [
-    {
-      "id": 152198,
-      "archivo": "152198-x1gael.bytes",
-      "caja": {
-        "posicion": [
-          -15.2,
-          0.84,
-          -3.93
-        ],
-        "giro": 131.48,
-        "colocada": true
-      }
-    },
-    {
-      "id": 152200,
-      "archivo": "152200-x1johan.bytes",
-      "caja": {
-        "posicion": [
-          -10,
-          0.83,
-          -5.15
-        ],
-        "giro": 26.06,
-        "colocada": true
-      }
-    },
-    {
-      "id": 152794,
-      "archivo": "152794-x1nuevo2.bytes",
-      "caja": {
-        "posicion": [
-          -9.09,
-          0.82,
-          -6
-        ],
-        "giro": 58.14,
-        "colocada": true
-      }
-    }
-  ],
   "campus": {
     "posicion": [
       -14.09,

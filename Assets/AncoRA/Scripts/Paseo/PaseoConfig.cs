@@ -20,24 +20,22 @@ namespace AncorRA.AR
         public string foto = "";
         public float[] tamano = { 20f, 8f, 12f };
         public bool solido;
-        // Optional low-poly replacement, baked by Prepare. Blank keeps the diagnostic box.
+        // Optional building architecture preset baked by Prepare. Blank keeps the diagnostic box.
         public string modelo;
         // Coverage beyond each side and above the measured box, in metres.
         public float margenModelo = 0.4f;
-        // True: the building keeps locating (its maps still count) but its box and card are not drawn.
+        // True: the building stays registered in the campus frame, but its box and card are not drawn.
         public bool oculta;
-        // False: the localization does not search this building's maps (its box is still placed through the campus frame by
-        // whichever building locates). Saves the time of attempts that cannot match, e.g. a demo from a single viewpoint.
+        // False: excluded from active search/selection heuristics.
         public bool buscar = true;
         public PaseoGpsPoint gps;
-        // Pose of the building box in the frame shared by the whole campus (campus mode); absent = per-building frame.
+        // Pose of the building box in the shared campus frame (metres and degrees, Unity axes: x east, y up, z north).
         public PaseoCampusPose campus;
-        // The face the sidewalk looks at (+z, -z, +x, -x, in the box frame); only the Editor's simulated view reads it.
+        // The face the sidewalk looks at (+z, -z, +x, -x, in the box frame).
         public string frente;
-        public List<PaseoMapConfig> mapas = new();
     }
 
-    /// <summary>Centre of the building box on the ground (degrees, WGS84), from the drone cloud.</summary>
+    /// <summary>Centre of the building box on the ground (degrees, WGS84).</summary>
     [Serializable]
     public sealed class PaseoGpsPoint
     {
@@ -47,8 +45,7 @@ namespace AncorRA.AR
 
     /// <summary>
     /// Pose of the building box in the campus frame, from the campus cloud (metres and degrees, Unity axes: x east, y up,
-    /// z north). Not a PaseoBoxPose: that one defaults to a filler 12 m in front of the camera. «nube» is the crop of the
-    /// campus cloud this pose was measured in; the app ignores it and it only has to survive a rewrite of the file.
+    /// z north). «nube» records the cloud source this pose was measured in.
     /// </summary>
     [Serializable]
     public sealed class PaseoCampusPose
@@ -56,26 +53,6 @@ namespace AncorRA.AR
         public float[] posicion;
         public float giro;
         public string nube;
-    }
-
-    [Serializable]
-    public sealed class PaseoMapConfig
-    {
-        public int id;
-        public string archivo;
-        public PaseoBoxPose caja = new();
-    }
-
-    /// <summary>
-    /// Box pose in the frame of its own map. The box is one per building: every map of a building holds the same physical
-    /// box in its own frame, and PaseoBuildingFrame relates the frames of the maps through those poses.
-    /// </summary>
-    [Serializable]
-    public sealed class PaseoBoxPose
-    {
-        public float[] posicion = { 0f, 0f, 12f };
-        public float giro;
-        public bool colocada;
     }
 
     public sealed class PaseoValidation
@@ -92,9 +69,6 @@ namespace AncorRA.AR
         // A filler value, not a measurement: the team sizes each box on site.
         public static readonly float[] DefaultSize = { 20f, 8f, 12f };
         public static readonly string[] BuildingModels = { "academico", "pabellon", "clasico" };
-
-        static readonly HashSet<int> SampleMapIds = new() { 90687, 90688, 90689, 90690 };
-        static readonly Regex MapFilePattern = new(@"^(\d+)-[^\\/]+\.bytes$");
 
         public static PaseoBuildingConfig Parse(string json)
         {
@@ -115,70 +89,43 @@ namespace AncorRA.AR
             // JsonUtility leaves absent arrays and objects null or empty; normalise so callers never check.
             if (config.tamano == null || config.tamano.Length == 0)
                 config.tamano = (float[])DefaultSize.Clone();
-            config.mapas ??= new List<PaseoMapConfig>();
             config.descripcion ??= "";
             config.construido ??= "";
             config.foto ??= "";
-            foreach (var map in config.mapas)
-            {
-                map.caja ??= new PaseoBoxPose();
-                if (map.caja.posicion == null || map.caja.posicion.Length == 0)
-                    map.caja.posicion = new[] { 0f, 0f, 12f };
-            }
             return config;
         }
 
         public static string Serialize(PaseoBuildingConfig config)
         {
             string json = JsonUtility.ToJson(config, true);
-            // JsonUtility writes a nested object even when it is absent; a building without «campus» must not gain an
-            // empty one, or every rewrite of a per-building edificio.json would change it. It sits before «mapas».
             if (!HasCampus(config))
                 json = EmptyCampus.Replace(json, "");
-            // Same for the optional info fields: absent keys stay absent.
             if (string.IsNullOrWhiteSpace(config.construido))
                 json = EmptyBuilt.Replace(json, "");
             if (string.IsNullOrWhiteSpace(config.foto))
                 json = EmptyPhoto.Replace(json, "");
             if (string.IsNullOrWhiteSpace(config.frente))
                 json = EmptyFront.Replace(json, "");
+            json = TrailingComma.Replace(json, "$1");
             return json;
         }
 
-        static readonly Regex EmptyBuilt = new(@"[ \t]*""construido"":\s*"""",\r?\n");
-        static readonly Regex EmptyFront = new(@"[ \t]*""frente"":\s*"""",\r?\n");
-        static readonly Regex EmptyPhoto = new(@"[ \t]*""foto"":\s*"""",\r?\n");
-
-        static readonly Regex EmptyCampus = new(@"[ \t]*""campus"":\s*\{[^{}]*\},\r?\n");
+        static readonly Regex EmptyBuilt = new(@"[ \t]*""construido"":\s*"""",?\r?\n");
+        static readonly Regex EmptyFront = new(@"[ \t]*""frente"":\s*"""",?\r?\n");
+        static readonly Regex EmptyPhoto = new(@"[ \t]*""foto"":\s*"""",?\r?\n");
+        static readonly Regex EmptyCampus = new(@"[ \t]*""campus"":\s*\{[^{}]*\},?\r?\n");
+        static readonly Regex TrailingComma = new(@",(\s*[}\]])");
 
         /// <summary>JsonUtility leaves an absent «gps» at 0, 0 (in the Atlantic): that means no centre.</summary>
         public static bool HasGps(PaseoBuildingConfig config) => config.gps != null && (config.gps.latitud != 0.0 || config.gps.longitud != 0.0);
 
         /// <summary>
-        /// JsonUtility builds an empty «campus» when the key is absent, so presence means a position with three numbers
-        /// (Validate refuses a position of any other length).
+        /// JsonUtility builds an empty «campus» when the key is absent, so presence means a position with three numbers.
         /// </summary>
         public static bool HasCampus(PaseoBuildingConfig config) =>
             config.campus != null && config.campus.posicion != null && config.campus.posicion.Length == 3;
 
-        /// <summary>
-        /// Campus mode: every building that has maps carries «campus», so the whole tour is one XR Space. False when none
-        /// does (one XR Space per building) and, as ValidateTour refuses, for a mix.
-        /// </summary>
-        public static bool IsCampusTour(IEnumerable<PaseoBuildingConfig> buildings)
-        {
-            var withMaps = buildings.Where(b => b.mapas.Count > 0).ToList();
-            return withMaps.Count > 0 && withMaps.All(HasCampus);
-        }
-
-        public static int? IdFromFileName(string file)
-        {
-            var match = MapFilePattern.Match(file ?? "");
-            return match.Success && int.TryParse(match.Groups[1].Value, out int id) ? id : null;
-        }
-
-        public static PaseoValidation Validate(string buildingId, PaseoBuildingConfig config, ICollection<string> filesInFolder,
-            bool rejectSampleIds)
+        public static PaseoValidation Validate(string buildingId, PaseoBuildingConfig config, ICollection<string> filesInFolder)
         {
             var result = new PaseoValidation();
             string where = $"Edificio {buildingId}";
@@ -198,77 +145,28 @@ namespace AncorRA.AR
                 result.Warnings.Add($"{where}: sin «gps» (centro de la caja); la búsqueda por cercanía lo deja después de los edificios con GPS.");
             else if (Math.Abs(config.gps.latitud) > 90.0 || Math.Abs(config.gps.longitud) > 180.0)
                 result.Errors.Add($"{where}: «gps» fuera de rango (latitud ±90, longitud ±180).");
-            if (config.mapas.Count == 0)
-                result.Warnings.Add($"{where}: no tiene mapas todavía; se omite de la escena.");
             bool campus = HasCampus(config);
             var campusPose = config.campus;
             if (campusPose != null && campusPose.posicion != null && campusPose.posicion.Length != 0 && campusPose.posicion.Length != 3)
                 result.Errors.Add($"{where}: «campus.posicion» debe tener tres números (este, altura, norte).");
             else if (campus && (campusPose.posicion.Any(v => !IsFinite(v)) || !IsFinite(campusPose.giro)))
                 result.Errors.Add($"{where}: «campus.posicion» debe tener tres números y «giro» un número.");
-
-            var seen = new HashSet<int>();
-            foreach (var map in config.mapas)
-            {
-                string label = $"{where}, mapa {map.id}";
-                if (!seen.Add(map.id))
-                    result.Errors.Add($"{label}: está repetido.");
-                // A map's place in the campus space is the campus pose of the box over the pose it holds in its own frame.
-                if (campus && !map.caja.colocada)
-                    result.Errors.Add($"{label}: el edificio tiene «campus», así que la caja de cada mapa debe estar colocada (el campus relaciona los mapas a través de ella).");
-                if (rejectSampleIds && SampleMapIds.Contains(map.id))
-                    result.Errors.Add($"{label}: es un mapa de ejemplo del SDK, no del campus.");
-                if (map.caja.posicion.Length != 3 || map.caja.posicion.Any(v => !IsFinite(v)) || !IsFinite(map.caja.giro))
-                    result.Errors.Add($"{label}: «caja.posicion» debe tener tres números y «giro» un número.");
-                if (string.IsNullOrWhiteSpace(map.archivo))
-                {
-                    result.Errors.Add($"{label}: falta «archivo».");
-                    continue;
-                }
-                if (!filesInFolder.Contains(map.archivo))
-                    result.Errors.Add($"{label}: no existe {map.archivo} en la carpeta.");
-                int? fileId = IdFromFileName(map.archivo);
-                if (fileId == null)
-                    result.Errors.Add($"{label}: «{map.archivo}» no tiene la forma <id>-<nombre>.bytes.");
-                else if (fileId.Value != map.id)
-                    result.Errors.Add($"{label}: el archivo {map.archivo} es del mapa {fileId.Value}.");
-            }
-
-            // The maps of a building share one XR Space and one box, related through the box pose each one holds.
-            int placed = config.mapas.Count(m => m.caja.colocada);
-            if (placed > 0 && placed < config.mapas.Count)
-                result.Errors.Add($"{where}: mezcla mapas con la caja colocada y sin colocar; los mapas de un edificio comparten una sola caja, así que o están todos colocados o ninguno.");
-            else if (placed == 0 && config.mapas.Count > 1)
-                result.Errors.Add($"{where}: tiene {config.mapas.Count} mapas con la caja sin colocar; sin colocar no hay cómo relacionar los mapas entre sí (colocar la caja en cada uno, por ejemplo con caja_dron.js, o dejar un solo mapa).");
-
-            foreach (string file in filesInFolder)
-                if (file.EndsWith(".bytes", StringComparison.OrdinalIgnoreCase) && config.mapas.All(m => m.archivo != file))
-                    result.Warnings.Add($"{where}: {file} está en la carpeta pero no en edificio.json; no se usa.");
+            if (filesInFolder != null)
+                foreach (string file in filesInFolder)
+                    if (file.EndsWith(".bytes", StringComparison.OrdinalIgnoreCase))
+                        result.Errors.Add($"{where}: archivo heredado prohibido {file}.");
             return result;
         }
 
         public static List<string> ValidateTour(IEnumerable<KeyValuePair<string, PaseoBuildingConfig>> buildings)
         {
             var errors = new List<string>();
-            var owner = new Dictionary<int, string>();
             var withCampus = new List<string>();
             var withoutCampus = new List<string>();
             foreach (var pair in buildings)
-            {
-                foreach (var map in pair.Value.mapas)
-                {
-                    if (owner.TryGetValue(map.id, out string other) && other != pair.Key)
-                        errors.Add($"El mapa {map.id} aparece en {other} y en {pair.Key}.");
-                    else
-                        owner[map.id] = pair.Key;
-                }
-                // A building without maps is left out of the scene, so it takes no part in the choice of mode.
-                if (pair.Value.mapas.Count > 0)
-                    (HasCampus(pair.Value) ? withCampus : withoutCampus).Add(pair.Key);
-            }
-            // Campus mode builds one XR Space for everything, which needs every box in the one campus frame.
+                (HasCampus(pair.Value) ? withCampus : withoutCampus).Add(pair.Key);
             if (withCampus.Count > 0 && withoutCampus.Count > 0)
-                errors.Add($"«campus» está en {string.Join(", ", withCampus)} pero falta en {string.Join(", ", withoutCampus)}: o lo tienen todos los edificios con mapas (un solo XR Space para el campus) o ninguno (un XR Space por edificio).");
+                errors.Add($"«campus» está en {string.Join(", ", withCampus)} pero falta en {string.Join(", ", withoutCampus)}: o lo tienen todos los edificios o ninguno.");
             return errors;
         }
 

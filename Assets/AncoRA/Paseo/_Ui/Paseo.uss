@@ -25,6 +25,16 @@
 .paseo-welcome__brand .paseo-logo { width: 28px; height: 28px; margin: 0 8px 0 0; }
 .paseo-welcome__kicker { margin: 0; padding: 0; font-size: 15px; letter-spacing: 2px; color: rgba(245, 242, 234, 0.75); }
 .paseo-welcome__main { flex-grow: 1; flex-shrink: 1; margin-top: 290px; }
+.paseo-welcome--short .paseo-welcome__topo { height: 245px; top: 8px; }
+.paseo-welcome--short .paseo-welcome__main { margin-top: 205px; }
+.paseo-welcome--short .paseo-welcome__title { font-size: 28px; }
+.paseo-welcome--short .paseo-welcome__subtitle { font-size: 19px; margin-top: 8px; }
+.paseo-welcome--short .paseo-welcome__note { margin: 6px 0 6px 0; }
+.paseo-welcome--short .paseo-welcome__footer { margin-top: 10px; }
+.campus-welcome-actions { flex-direction: column; flex-shrink: 0; }
+.paseo-button.campus-welcome-replay { height: 42px; margin-top: 8px; border-width: 1px; border-color: rgba(245, 242, 234, 0.35); border-radius: 10px; background-color: rgba(6, 26, 41, 0.55); color: rgba(245, 242, 234, 0.92); font-size: 17px; }
+.paseo-button.campus-welcome-replay:hover { background-color: rgba(6, 26, 41, 0.72); }
+.paseo-button.campus-welcome-replay:active { background-color: rgba(6, 26, 41, 0.9); }
 .paseo-welcome__title { margin: 0; padding: 0; font-size: 34px; color: rgb(245, 242, 234); white-space: normal; -unity-paragraph-spacing: 0; }
 .paseo-welcome__subtitle { font-size: 19px; color: rgba(245, 242, 234, 0.8); margin: 12px 0 0 0; padding: 0; white-space: normal; }
 .paseo-welcome__spacer { flex-grow: 1; }
@@ -54,7 +64,8 @@
 .paseo-camera__content { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
 
 /* Viewfinder: the corners of the logo. White while searching, half white while confirming, yellow once located. */
-.paseo-finder { position: absolute; left: 20px; right: 84px; top: 22%; bottom: 36%; }
+.paseo-finder { position: absolute; left: 20px; right: 84px; top: 27%; bottom: 34%; transition-property: opacity; transition-duration: 0.2s; }
+.paseo-camera--drawer .paseo-finder { opacity: 0; }
 .paseo-finder__corner { position: absolute; width: 36px; height: 36px; border-color: rgb(255, 255, 255); transition-property: border-color; transition-duration: 0.25s; }
 .paseo-finder__corner--tl { left: 0; top: 0; border-top-width: 4px; border-left-width: 4px; border-top-left-radius: 4px; }
 .paseo-finder__corner--tr { right: 0; top: 0; border-top-width: 4px; border-right-width: 4px; border-top-right-radius: 4px; }
@@ -71,9 +82,9 @@
 .paseo-heading__year--pop { scale: 1.08 1.08; }
 .paseo-era-chip { height: 32px; margin: 10px 0 0 0; padding: 0 10px; border-radius: 6px; border-width: 1px; border-color: rgba(255, 255, 255, 0.18); background-color: rgba(4, 20, 33, 0.72); color: rgb(245, 242, 234); font-size: 15px; -unity-text-align: middle-center; }
 
-/* Status pill: what the app is doing before a building shows (and errors, always). Team: under the heading. */
-.paseo-top { position: absolute; left: 16px; right: 84px; top: 76px; align-items: flex-start; }
-.paseo-camera--team .paseo-top { top: 214px; }
+/* Status pill: what the app is doing before a building shows (and errors, always). Clear of Help and Prueba. */
+.paseo-top { position: absolute; left: 12px; right: 84px; top: 108px; align-items: flex-start; }
+.paseo-camera--team .paseo-top { left: 140px; right: 12px; top: 8px; align-items: flex-end; }
 .paseo-pill { flex-direction: row; align-items: center; max-width: 100%; padding: 10px 14px; border-radius: 10px; border-width: 1px; border-color: rgba(255, 255, 255, 0.14); background-color: rgba(6, 26, 41, 0.88); }
 .paseo-pill__dot { width: 8px; height: 8px; border-radius: 4px; flex-shrink: 0; margin-right: 10px; background-color: rgb(242, 183, 5); }
 .paseo-pill--ok .paseo-pill__dot { background-color: rgb(124, 224, 160); }
@@ -91,11 +102,13 @@
 .paseo-park { position: absolute; left: 130px; top: 18px; height: 32px; margin: 0; padding: 0 12px; border-width: 1px; border-color: rgba(255, 255, 255, 0.16); border-radius: 6px; background-color: rgba(6, 26, 41, 0.78); color: rgb(242, 183, 5); font-size: 14px; -unity-text-align: middle-center; }
 .paseo-park:hover { background-color: rgba(6, 26, 41, 0.78); }
 .paseo-park:active { background-color: rgba(6, 26, 41, 0.95); }
-.paseo-park.campus-dev-shortcut { left: 16px; right: auto; top: 16px; }
-.paseo-park.campus-dev-shortcut--recording { left: 94px; }
-.campus-dev-panel { position: absolute; left: 8px; right: 8px; top: 54px; bottom: 8px; }
-.paseo--landscape .paseo-park.campus-dev-shortcut { top: 74px; }
-.paseo--landscape .campus-dev-panel { top: 112px; }
+.paseo-park.campus-dev-shortcut { left: 12px; right: auto; top: 68px; }
+.paseo-park.campus-dev-shortcut--recording { left: 96px; }
+.campus-dev-panel { position: absolute; left: 8px; right: 8px; top: 108px; bottom: 8px; }
+.campus-dev-recording-row { flex-direction: row; flex-wrap: wrap; }
+.campus-dev-recording-row .paseo-button { flex-grow: 1; flex-basis: 160px; margin-right: 6px; }
+.paseo--landscape .paseo-park.campus-dev-shortcut { left: 12px; top: 68px; }
+.paseo--landscape .campus-dev-panel { top: 108px; }
 
 /* Fondeo: a drawer on the right edge (PaseoAnchorGauge). Closed: a tab with a small anchor and the year. Out: the years
  * and the water, the anchor hanging in it; a tap outside puts it away. */
@@ -225,24 +238,27 @@
 
 /* Landscape (width above height): everything floats centred, 480 px at most, 16 px from the bottom. */
 .paseo--landscape .paseo-welcome__topo { left: 0; right: auto; top: 0; bottom: 0; width: 410px; height: auto; background-image: url("Marca/carta-coquimbo-horizontal.png"); }
-.paseo--landscape .paseo-welcome__content { padding: 12px 20px 10px 352px; }
+.paseo--landscape .paseo-welcome__content { padding: 10px 20px 10px 352px; }
 /* Landscape is short (390 points less the safe area): nothing may shrink, or the lines overlap. */
 .paseo--landscape .paseo-welcome__content > *, .paseo--landscape .paseo-welcome__main > * { flex-shrink: 0; }
-.paseo--landscape .paseo-welcome__main { margin-top: 8px; justify-content: center; }
-.paseo--landscape .paseo-welcome__spacer { flex-grow: 0; height: 8px; }
-.paseo--landscape .paseo-welcome__title { font-size: 26px; }
-.paseo--landscape .paseo-welcome__subtitle { margin-top: 6px; }
-.paseo--landscape .paseo-welcome__note { margin: 4px 0 4px 0; }
+.paseo--landscape .paseo-welcome__main { margin-top: 6px; justify-content: center; }
+.paseo--landscape .paseo-welcome__spacer { flex-grow: 1; min-height: 4px; }
+.paseo--landscape .paseo-welcome__title { font-size: 24px; }
+.paseo--landscape .paseo-welcome__subtitle { font-size: 18px; margin-top: 4px; }
+.paseo--landscape .paseo-welcome__note { font-size: 17px; margin: 4px 0 6px 0; }
+.paseo--landscape .campus-welcome-actions { flex-direction: row; align-items: stretch; }
+.paseo--landscape .campus-welcome-actions .paseo-button { flex-grow: 1; flex-basis: 0; margin-top: 0; height: 52px; }
+.paseo--landscape .campus-welcome-actions .paseo-button.campus-welcome-replay { margin-left: 8px; font-size: 16px; }
 /* Landscape: the UCN logo goes under the button, in the text column, off the chart. */
 .paseo--landscape .paseo-welcome__footer { margin-top: 8px; justify-content: flex-start; }
-.paseo--landscape .paseo-welcome__ucn { width: 34px; height: 34px; }
+.paseo--landscape .paseo-welcome__ucn { width: 32px; height: 32px; }
 .paseo--landscape .paseo-welcome__university-city { display: none; }
 
-.paseo--landscape .paseo-finder { left: 30%; right: 26%; top: 14%; bottom: 34%; }
+.paseo--landscape .paseo-finder { left: 26%; right: 26%; top: 20%; bottom: 32%; }
 .paseo--landscape .paseo-heading { top: 66px; }
 .paseo--landscape .paseo-heading__year { font-size: 44px; }
-.paseo--landscape .paseo-top { top: 70px; }
-.paseo--landscape .paseo-camera--team .paseo-top { top: 70px; left: auto; right: 84px; align-items: flex-end; }
+.paseo--landscape .paseo-top { left: 140px; right: 84px; top: 8px; align-items: center; }
+.paseo--landscape .paseo-camera--team .paseo-top { top: 8px; left: 140px; right: 84px; align-items: center; }
 .paseo--landscape .paseo-bottom { left: 12px; right: 84px; bottom: 12px; align-items: center; }
 .paseo--landscape .paseo-gauge__tab { top: 34%; }
 .paseo--landscape .paseo-bottom > * { width: 480px; max-width: 100%; }

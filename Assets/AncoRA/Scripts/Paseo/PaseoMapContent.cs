@@ -4,11 +4,8 @@ using UnityEngine;
 namespace AncorRA.AR
 {
     /// <summary>
-    /// The content of one building: its box, child of the building's XR Space (one space, one box and one pose filter per
-    /// building, with all its maps inside the space). The box pose is in the building frame, which is the frame of the
-    /// reference map (PaseoBuildingFrame). In campus mode all the buildings share one space: the box pose is then in the
-    /// campus frame and there is no reference map (<see cref="ReferenceMapId"/> is 0). The name and description are drawn
-    /// by the interface (PaseoUi). The class keeps its old name so the scene's script reference stays valid.
+    /// The content of one building: its box, child of the shared campus anchor (AnclaCampus).
+    /// The name and description are drawn by CampusOfflineUi. Keeps its class name so scene references stay valid.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class PaseoMapContent : MonoBehaviour
@@ -237,32 +234,6 @@ namespace AncorRA.AR
             renderer.SetPropertyBlock(revealBlock);
         }
 
-#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
-        Mesh periodMesh;
-        Material periodFinish;
-
-        // Campus Offline can attach the model after the era was selected. Resolve it on first display.
-        void PrepareStreetFront(Transform model)
-        {
-            if (!Application.isPlaying || !PaseoDebug.Enabled || model != OwnEpochModel(PaseoEpoch.Y1950)
-                || !model.TryGetComponent<MeshFilter>(out var filter) || !model.TryGetComponent<MeshRenderer>(out var renderer))
-                return;
-            // Never replace an authored PBR model (e.g. Barrio Ingles Blender export) with the legacy procedural fallback.
-            if (HasAuthoredPbr(renderer))
-                return;
-            if (periodMesh == null)
-            {
-                Vector3 size = model.localScale;
-                var source = PaseoPeriodBuilding.Create(buildingId, size.x, size.y, size.z);
-                if (source == null) return;
-                periodMesh = PaseoPeriodRenderer.Upload(source, $"Fachada 1950 {buildingId}", size);
-                periodFinish = PaseoPeriodRenderer.Finish(size, PaseoPeriodRenderer.Surface.Plaster);
-            }
-            if (filter.sharedMesh == periodMesh) return;
-            filter.sharedMesh = periodMesh;
-            renderer.sharedMaterials = new[] { periodFinish };
-        }
-
         public static bool HasAuthoredPbr(MeshRenderer renderer)
         {
             var mats = renderer.sharedMaterials;
@@ -273,13 +244,6 @@ namespace AncorRA.AR
             return false;
         }
 
-        void OnDestroy()
-        {
-            if (periodMesh != null) Destroy(periodMesh);
-            if (periodFinish != null) Destroy(periodFinish);
-        }
-#endif
-
         void ApplyModels()
         {
             var current = ModelFor(epoch);
@@ -287,9 +251,6 @@ namespace AncorRA.AR
             foreach (var model in AllModels())
             {
                 bool on = shown && !boxHidden && (model == current || model == outgoing);
-#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
-                if (on) PrepareStreetFront(model);
-#endif
                 model.gameObject.SetActive(on);
                 if (!changing)
                     SetReveal(model, 1f);

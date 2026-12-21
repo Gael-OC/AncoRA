@@ -141,7 +141,7 @@ def stage(args):
     settings.write_text(re.sub(r"^.*com\.unity\.xr\.openxr.*\n", "", settings.read_text(), flags=re.M))
     (project / "Packages").mkdir()
     dependencies = json.loads((ROOT / "Packages/manifest.json").read_text())["dependencies"]
-    dependencies.pop("com.immersal.core")
+    dependencies.pop("com.immersal.core", None)
     dependencies["com.unity.ugui"] = "2.6.0"
     (project / "Packages/manifest.json").write_text(json.dumps({"dependencies": dependencies}, indent=2))
     lock = json.loads((ROOT / "Packages/packages-lock.json").read_text())

@@ -60,11 +60,11 @@ namespace AncorRA.Editor
             return Place(parent, $"Edificio low poly {id}", mesh, size, materials);
         }
 
-        /// <summary>The 1950 or 1980 model of a building: same box, same normalization, its own mesh asset.</summary>
+        /// <summary>The 1950, 1980 or 2000 authored PBR model of a building: same box, same normalization, its own mesh asset.</summary>
         public static Transform BuildEpoch(Transform parent, string id, PaseoEpoch epoch, Vector3 size, string folder, Material[] materials)
         {
             Directory.CreateDirectory(folder);
-            var mesh = CreateEpochMesh(epoch, PaseoEpochModelImporter.HasCustomModel(id, epoch) ? id : null);
+            var mesh = CreateEpochMesh(epoch, id);
             mesh.name = $"Edificio {PaseoEpochs.Key(epoch)} {id}";
             AssetDatabase.CreateAsset(mesh, $"{folder}/{id}-{PaseoEpochs.Key(epoch)}.asset");
             return Place(parent, $"Edificio {PaseoEpochs.Key(epoch)} {id}", mesh, size, materials);

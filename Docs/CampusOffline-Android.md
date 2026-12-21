@@ -155,3 +155,36 @@ done
 ```
 
 Se aprobaron 38 pruebas Python en procesos separados y las ocho pruebas EditMode del APK corregido.
+
+## Arquitectura integrada sin Immersal (20-dic-2026, rama `feat/sin-immersal`)
+
+El proyecto principal (`Assets/Scenes/PaseoIngenieria.unity`) arranca ahora directamente con `CampusOfflineTour` y `CampusOfflineUi` bajo `AnclaCampus` (sin `com.immersal.core`, sin `.bytes` y sin modelos heredados `building.max` / `Rv_Building_3.obj`). Los plugins Java (`MobileLocalizer.java`, `CampusCalibrationFileProvider.java`), `CampusOfflineBuild.cs` y `CampusOfflineTests.cs` viven en `Assets/`; los binarios locales (`opencv.aar`, `onnxruntime-android.aar`, `Assets/StreamingAssets/CampusOffline/`, `Assets/CampusData/`) permanecen ignorados en Git. `Tools/LocalizacionOffline/Android/preparar.py` se conserva como auditor (`auditar`) y utilidad opcional.
+
+Compilación ARM64 DEV del proyecto integrado (20–21 dic 2026, mapa `refuerzo/mapa-reforzado` con `TeologiaLateral.bin` + `nuevas-poses-sift.json`):
+- **EditMode:** `148/148` aprobadas (`0` fallos, `0` omitidas).
+- **APK DEV:** `Builds/Android/Dev/AncoRA-Campus-Offline-SinImmersal-DEV.apk` (`80 MB`, SHA-256 `2241a35d54456fe8d545bf99714ebb121644fb4002d915db12b91b82c4cf9ceb`).
+- **Auditoría:** `preparar.py auditar` OK (4 sectores + `TeologiaLateral.bin`, XFeat, ONNX Runtime, OpenCV, ARCore, **0 firmas de Immersal**, **0 `.bytes`**); `aapt` confirma `arm64-v8a`, `minSdk 26`, `targetSdk 36`, **sin `INTERNET` ni `ACCESS_NETWORK_STATE`**.
+- **Contenido PBR verificado en el build report:** `CampusModelos/{CienciasBasicas,EIC,Teologia,X1}.prefab` y **164 texturas PBR** (incluidas las **46** de `EIC`).
+- **Nota:** sigue siendo un APK **DEV** (`cl.ancora.campusoffline`), no un release NORMAL.
+
+## Pruebas visuales en emulador Android (20–21 dic 2026)
+
+Probado en `Medium_Phone_API_37.0` (`arm64-v8a`, Android 17, SwiftShader GLES 3.1). Capturas locales (fuera de Git) en `Logs/emu-ui/` (detección inicial), `Logs/emu-ui-fix/` (verificación tras corrección) y `Logs/ui-preview/` (`PaseoUiPreview.RenderAll`). **Límite obligatorio:** el emulador **no** prueba localización real, cámara ARCore ni rendimiento/alineación física en terreno.
+
+| Perfil | Resolución / DPI | Vertical | Horizontal |
+| --- | --- | --- | --- |
+| Compacto (Galaxy A50) | `720×1600` / `320 dpi` | Bienvenida limpia | Inicialmente recortaba «Coquimbo»/UCN; corregido con botón compacto «Reproducir pose» en fila |
+| Estándar alto (Xiaomi 15T) | `1080×2400` / `440 dpi` | Bienvenida, Ayuda y cajón del ancla OK. Corregidos `Prueba` vs `? Ayuda`, píldora `Reproducción` vs `┌`/año grande y `1980` vs `┘` | Corregidos bienvenida, píldora centrada y fila de grabación en `Prueba` |
+| QHD+ (Galaxy S25) | `1440×3120` / `560 dpi` | Bienvenida limpia (`390×390 Expand`) | Mismo ajuste de bienvenida horizontal |
+| 16:9 bajo (peor caso) | `1080×1920` / `420 dpi` | Inicialmente UCN sobre botones; corregido con `paseo-welcome--short` | Inicialmente UCN recortado; corregido con fila horizontal + «Reproducir pose» |
+
+Hallazgos corregidos y verificados (20–21 dic 2026, `Paseo.uss`, `PaseoWelcomeView.cs`, `CampusOfflineUi.cs`):
+1. **`Prueba` vs `? Ayuda`:** en vertical, `Prueba` pasa a `top: 68px; left: 12px` y `campus-dev-panel` a `top: 108px`, sin solapar `? Ayuda`.
+2. **Bienvenida en 16:9 vertical y todos los horizontales:** clase `paseo-welcome--short` para pantallas bajas (`< 760 pt`) y acción DEV compacta **«Reproducir pose»** (en fila junto a «Comenzar» en horizontal vía `.campus-welcome-actions`); el bloque UCN cabe completo en `1080×1920`, `1600×720`, `1920×1080`, `2400×1080` y `3120×1440`.
+3. **Permiso de cámara denegado:** `CampusOfflineUi` usa ahora `PaseoPermissionFlow`; espera la caída del ancla y, si `CAMERA` se deniega, mantiene la bienvenida visible con aviso rojo y salida para reintentar o abrir Ajustes (verificado en emulador con `pm revoke`).
+4. **Píldora de estado y visor:** `.paseo-camera--team .paseo-top` se ubica en la barra superior (`left: 140px; right: 12px; top: 8px; align-items: flex-end` en vertical; centrado en horizontal) y `.paseo-camera--drawer .paseo-finder { opacity: 0; }` oculta las esquinas del visor al abrir el cajón del ancla. Verificado con `PaseoUiPreview.RenderAll` (`1080×2400` / `2400×1080`, 28 PNG en `Logs/ui-preview/`).
+5. **Fila de grabación en `Prueba`:** `campus-dev-recording-row` con `flex-wrap: wrap` y `flex-basis: 160px` para repartir ancho entre `Grabar recorrido` y `Compartir último ZIP`.
+
+Pendiente en teléfonos físicos:
+- En Android 17 emulador, `dumpsys activity activities` reportó `overrideOrientation=SCREEN_ORIENTATION_PORTRAIT` / `requestedOrientation=SCREEN_ORIENTATION_PORTRAIT` pese a `android:screenOrientation=0xd` (`FULL_USER`) en el manifiesto (se usó `wm set-ignore-orientation-request true` para las capturas horizontales). Revalidar rotación automática en teléfonos físicos Android 16/17.
+- Sin excepciones C# ni errores de shader `EdificioPBR`; `android.permission.INTERNET not available?` confirmó modo offline; memoria Unity pico `81,6–82 MiB` en reproducción (`1–3 FPS` esperables por renderizado CPU SwiftShader en emulador).

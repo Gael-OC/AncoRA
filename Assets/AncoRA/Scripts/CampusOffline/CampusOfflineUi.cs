@@ -24,6 +24,28 @@ namespace AncorRA.AR
         PaseoMapContent visibleBuilding;
         Button replay, live, fixture, calibrate, record, stopRecording, shareRecording;
         float nextPanelUpdate;
+        PaseoPermissionFlow permissions;
+        bool waitingForAnchor, askingPermissions, appFocused = true;
+        float startRequestedAt;
+
+        sealed class AndroidPermissionSystem : IPaseoPermissionSystem
+        {
+            public bool Has(string permission)
+            {
+#if UNITY_ANDROID && !UNITY_EDITOR
+                return UnityEngine.Android.Permission.HasUserAuthorizedPermission(permission);
+#else
+                return true;
+#endif
+            }
+
+            public void Request(params string[] requested)
+            {
+#if UNITY_ANDROID && !UNITY_EDITOR
+                UnityEngine.Android.Permission.RequestUserPermissions(requested);
+#endif
+            }
+        }
 
         public void Configure(CampusOfflineTour controller, StyleSheet sheet, Font regular, Font strong)
         {
@@ -86,14 +108,12 @@ namespace AncorRA.AR
             diagnostic = PaseoUiKit.Text("", "paseo-sheet__hint");
             developerPanel.Add(diagnostic);
             var recordingControls = new VisualElement();
-            recordingControls.style.flexDirection = FlexDirection.Row;
+            recordingControls.AddToClassList("campus-dev-recording-row");
             record = Control("Grabar recorrido", () =>
             {
                 if (tour.StartRecording()) PaseoUiKit.SetHidden(developerPanel, true);
             });
             shareRecording = Control("Compartir último ZIP", tour.ShareWalk);
-            record.style.flexGrow = 1;
-            shareRecording.style.flexGrow = 1;
             recordingControls.Add(record);
             recordingControls.Add(shareRecording);
             developerPanel.Add(recordingControls);
@@ -124,13 +144,25 @@ namespace AncorRA.AR
             root.Add(helpView.Root);
             welcome = new PaseoWelcomeView();
             welcome.ShowMessage("La cámara localiza las fachadas sin conexión. La ubicación es opcional.");
-            welcome.Started += () =>
-            {
-                tour.Begin();
-                welcome.Hide();
-            };
+            welcome.Started += OnStartPressed;
             if (tour.HasReplay)
-                welcome.Root.Q("bienvenida-principal").Add(Control("Ver una pose reproducida", () => { welcome.Hide(); tour.ReplayNext(); }));
+            {
+                var main = welcome.Root.Q("bienvenida-principal");
+                var startButton = welcome.Root.Q<Button>("comenzar");
+                var actions = new VisualElement { name = "bienvenida-acciones" };
+                actions.AddToClassList("campus-welcome-actions");
+                if (startButton != null)
+                {
+                    main.Remove(startButton);
+                    actions.Add(startButton);
+                }
+                var replayStart = new Button(() => { welcome.Hide(); tour.ReplayNext(); }) { text = "Reproducir pose" };
+                replayStart.name = "ver-pose-reproducida";
+                replayStart.AddToClassList("paseo-button");
+                replayStart.AddToClassList("campus-welcome-replay");
+                actions.Add(replayStart);
+                main.Add(actions);
+            }
             root.Add(welcome.Root);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             train = new PaseoTrainEvent(tour.Buildings, root);
@@ -157,9 +189,51 @@ namespace AncorRA.AR
             infoView.Show(building.BuildingName, building.BuiltYear, building.Description, building.Photo);
         }
 
+        void OnStartPressed()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (waitingForAnchor || askingPermissions) return;
+            waitingForAnchor = true;
+            startRequestedAt = Time.realtimeSinceStartup;
+            welcome.ShowMessage("Responde el permiso de cámara para comenzar.");
+#else
+            tour.Begin();
+            welcome.Hide();
+#endif
+        }
+
+        void OnApplicationFocus(bool focused) => appFocused = focused;
+
+        void UpdatePermissions()
+        {
+            if (waitingForAnchor)
+            {
+                if (!welcome.AnchorGone && Time.realtimeSinceStartup - startRequestedAt < PaseoWelcomeView.FallSeconds)
+                    return;
+                waitingForAnchor = false;
+                askingPermissions = true;
+                permissions ??= new PaseoPermissionFlow(new AndroidPermissionSystem());
+                permissions.Begin(Time.realtimeSinceStartup);
+            }
+            if (!askingPermissions) return;
+            permissions.Update(Time.realtimeSinceStartup, appFocused);
+            if (!permissions.Done) return;
+            askingPermissions = false;
+            if (permissions.CameraGranted)
+            {
+                tour.Begin();
+                welcome.Hide();
+            }
+            else
+            {
+                welcome.ShowError("Sin permiso de cámara no podemos reconocer edificios. Toca Comenzar para reintentar o actívalo en Ajustes.");
+            }
+        }
+
         void LateUpdate()
         {
             if (cameraView == null) return;
+            UpdatePermissions();
             var root = GetComponent<UIDocument>().rootVisualElement;
             if (root.panel == null) return;
             var reserved = Screen.safeArea;

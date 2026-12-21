@@ -25,7 +25,7 @@ namespace AncorRA.AR
         public readonly PaseoCardKind Kind;
         public readonly string Title;
         public readonly string Subtitle;
-        // A building shown on its first localization only, until a second one agrees (PaseoPoseFilter).
+        // A building shown on its first localization only, until a second one agrees.
         public readonly bool Confirmed;
         // The building has a description: the card offers the button that opens its info sheet.
         public readonly bool HasInfo;

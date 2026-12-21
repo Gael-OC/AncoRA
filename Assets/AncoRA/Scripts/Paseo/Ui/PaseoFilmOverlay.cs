@@ -35,7 +35,7 @@ namespace AncorRA.AR
                 scratchX[i] = Next();
         }
 
-        /// <summary>Called every frame by PaseoUi.</summary>
+        /// <summary>Called every frame by the active camera UI.</summary>
         public void Tick(float scratchStrength, float flickerStrength, float deltaTime)
         {
             scratches = Mathf.Clamp01(scratchStrength);
