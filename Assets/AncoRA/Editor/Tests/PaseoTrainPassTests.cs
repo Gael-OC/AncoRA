@@ -19,6 +19,19 @@ namespace AncorRA.Tests
 
 #if !ANCORA_CAPTURE
         [Test]
+        public void HistoricWindowsAreUprightAndFramedInWood()
+        {
+            foreach (var id in new[] { "CienciasBasicas", "Teologia", "X1" })
+            {
+                var old = PaseoPeriodBuilding.Create(id, 21, id == "X1" ? 4.81f : 8.79f, 10);
+                Assert.IsTrue(old.Windows.Count > 0);
+                Assert.IsTrue(old.Windows.TrueForAll(w => w.height > 1.35f * w.width));
+                Assert.IsTrue(old.Colors.Exists(c => (c & PaseoPeriodBuilding.WoodFlag) != 0));
+                Assert.IsTrue(old.Colors.Exists(c => (c & PaseoPeriodBuilding.MetalFlag) != 0));
+            }
+        }
+
+        [Test]
         public void StreetFrontsFitTheCalibratedHeightsAndUse16BitIndices()
         {
             void Check(string id, float width, float height, float depth)
@@ -35,7 +48,12 @@ namespace AncorRA.Tests
                         continue;
                     }
                     CheckMesh(building);
-                    Assert.IsFalse(building.Positions.Exists(p => System.Math.Abs(p.Y) > height / 2 + 0.001f
+                    CheckOpenings(building);
+                    float baseY = -height / 2;
+                    float roofY = height / 2 + (id == "EIC" ? 0f : 0.25f);
+                    Assert.IsTrue(building.Positions.Exists(p => System.Math.Abs(p.Y - baseY) < 0.001f));
+                    Assert.IsTrue(building.Positions.Exists(p => System.Math.Abs(p.Y - roofY) < 0.001f));
+                    Assert.IsFalse(building.Positions.Exists(p => p.Y < baseY - 0.001f || p.Y > roofY + 0.001f
                         || System.Math.Abs(p.X) > width / 2 + 1.55f || System.Math.Abs(p.Z) > depth / 2 + 1.55f));
                     Assert.IsTrue(building.Colors.Exists(c => (c & PaseoPeriodMesh.GlassFlag) != 0));
                     bool brick = epoch == PaseoEpoch.Y1980 && id != "Teologia"
@@ -49,6 +67,24 @@ namespace AncorRA.Tests
             Check("EIC", 42.8f, 12.5f, 21.5f);
             Check("X1", 27.16f, 4.41f, 9.10f);
             Assert.IsTrue(PaseoPeriodBuilding.Create("unknown", 12, 4, 7) == null);
+        }
+
+        static void CheckOpenings(PaseoPeriodBuilding facade)
+        {
+            var coords = facade.RoomCoordinates();
+            Assert.AreEqual(facade.Positions.Count, coords.Length);
+            Assert.IsTrue(facade.Windows.Count > 0);
+            foreach (var opening in facade.Windows)
+            {
+                for (int i = opening.first; i < opening.first + 24; i++)
+                {
+                    var uv = coords[i];
+                    Assert.AreEqual(PaseoPeriodMesh.GlassFlag, facade.Colors[i] & unchecked((int)0xFF000000));
+                    Assert.AreEqual(opening.width * 0.5f, System.Math.Abs(uv.X), 0.0001);
+                    Assert.AreEqual(opening.height * 0.5f, System.Math.Abs(uv.Y - uv.W * 0.5f), 0.0001);
+                    Assert.IsTrue(uv.Z > 0 && uv.W > 0);
+                }
+            }
         }
 #endif
 

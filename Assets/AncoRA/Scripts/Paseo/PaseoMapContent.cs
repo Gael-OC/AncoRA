@@ -86,6 +86,10 @@ namespace AncorRA.AR
             if (value == PaseoEpoch.Actualidad)
                 return null;
             var own = epochModels != null && (int)value < epochModels.Length ? epochModels[(int)value] : null;
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+            // A lazily loaded X1 must never show the 2000 pavilion while waiting for its 1950 slot.
+            if (value == PaseoEpoch.Y1950 && buildingId == "X1" && PaseoDebug.Enabled) return own;
+#endif
             return own != null ? own : buildingModel;
         }
 
@@ -238,6 +242,36 @@ namespace AncorRA.AR
         }
 
 #if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+        [SerializeField] Shader facadeShader;
+        [SerializeField] Texture2D[] facadeTextures;
+
+#if UNITY_EDITOR
+        public void SetFacadeAssets(Shader shader, Texture2D[] textures)
+        {
+            facadeShader = shader;
+            facadeTextures = textures;
+        }
+#endif
+
+        bool DetailedFacade => facadeShader && facadeShader.isSupported && facadeTextures != null &&
+            facadeTextures.Length == PaseoPeriodBuilding.Samples.Length * PaseoPeriodBuilding.Channels.Length;
+
+        Material FacadeMaterial(Vector3 size, PaseoEpoch era)
+        {
+            if (!DetailedFacade)
+                return PaseoPeriodRenderer.Finish(size, era switch
+                {
+                    PaseoEpoch.Y1950 => PaseoPeriodRenderer.Surface.Plaster,
+                    PaseoEpoch.Y1980 => PaseoPeriodRenderer.Surface.Gallery,
+                    _ => PaseoPeriodRenderer.Surface.Campus
+                });
+            var material = new Material(facadeShader);
+            material.SetVector("_Meters", new Vector4(size.x, size.y, size.z, (int)era));
+            for (int i = 0; i < facadeTextures.Length; i++)
+                material.SetTexture("_Map" + i, facadeTextures[i]);
+            return material;
+        }
+
         // Resolve each era independently: during a transition both meshes can be visible.
         readonly (Mesh mesh, Material finish)[] facades = new (Mesh, Material)[PaseoEpochs.Count];
 
@@ -256,13 +290,8 @@ namespace AncorRA.AR
                 Vector3 size = model.localScale;
                 var source = PaseoPeriodBuilding.Create(buildingId, size.x, size.y, size.z, era);
                 if (source == null) return;
-                facade.mesh = PaseoPeriodRenderer.Upload(source, $"Fachada {PaseoEpochs.Key(era)} {buildingId}", size);
-                facade.finish = PaseoPeriodRenderer.Finish(size, era switch
-                {
-                    PaseoEpoch.Y1950 => PaseoPeriodRenderer.Surface.Plaster,
-                    PaseoEpoch.Y1980 => PaseoPeriodRenderer.Surface.Gallery,
-                    _ => PaseoPeriodRenderer.Surface.Campus
-                });
+                facade.mesh = PaseoPeriodRenderer.Upload(source, $"Fachada {PaseoEpochs.Key(era)} {buildingId}", size, DetailedFacade);
+                facade.finish = FacadeMaterial(size, era);
             }
             if (filter.sharedMesh == facade.mesh) return;
             filter.sharedMesh = facade.mesh;
