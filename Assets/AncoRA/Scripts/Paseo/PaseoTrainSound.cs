@@ -107,10 +107,10 @@ namespace AncorRA.AR
             var steel = new Band(735 * pitch, 241);
             var flange = new Band(1240 * pitch, 62);
             double mid = 0, air = 0, drift = 0;
-            float previous = 0;
+            float previous = PaseoTrainPass.RearAt(0);
             int first = car * 2, end = engine ? PaseoTrainPass.Axles.Length : first + 2;
             const int block = 64;
-            float from = 0, to = 0;
+            float from = previous, to = previous;
             double level = 0, bend = 0;
             for (int i = 0; i < count; i++)
             {
@@ -119,9 +119,11 @@ namespace AncorRA.AR
                 {
                     double seconds = (double)i / Rate;
                     from = to;
-                    to = PaseoTrainPass.DistanceAt((float)(seconds + (double)block / Rate));
+                    to = PaseoTrainPass.RearAt((float)(seconds + (double)block / Rate));
                     double speed = (to - from) * Rate / block;
-                    level = Math.Sqrt(Math.Clamp(speed / 2.7, 0, 1));
+                    // The whistle carries ahead of the train. Wheel noise builds as each vehicle arrives.
+                    level = Math.Sqrt(Math.Clamp(speed / 2.7, 0, 1))
+                        * PaseoTrainPass.Visibility(from + PaseoTrainPass.Axles[end - 1]);
                     double position = PaseoTrainPath.Station(from + PaseoTrainPass.Centres[car]);
                     bend = Math.Clamp(Math.Min(position - PaseoTrainPath.Approach, PaseoTrainPath.BendEnd - position) / 3, 0, 1);
                 }
@@ -145,6 +147,7 @@ namespace AncorRA.AR
                 for (int axle = first; axle < end; axle++)
                 {
                     float offset = PaseoTrainPass.Axles[axle];
+                    if (d + offset < 0) continue;
                     int joint = (int)((d + offset) / JointSpacing);
                     if (joint == (int)((previous + offset) / JointSpacing)) continue;
                     var wave = hits[rng.Next(hits.Length)];

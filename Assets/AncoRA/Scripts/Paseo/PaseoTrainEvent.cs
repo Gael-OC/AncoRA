@@ -87,7 +87,7 @@ namespace AncorRA.AR
                 model ??= new PaseoTrainModel(campus);
             if (pass.Running)
             {
-                model.Move(pass.Distance, pass.Seconds);
+                model.Move(pass.Rear, pass.Seconds);
             }
             else model?.Hide();
         }

@@ -81,7 +81,7 @@ namespace AncorRA.AR
 
     public sealed class PaseoTrainPass
     {
-        public const float Hold = 2f, Duration = 21f, Cooldown = 30f;
+        public const float Hold = 2f, Duration = 27f, Cooldown = 30f;
         public const float Scale = 1.95f;
         public static readonly float TrackLength = PaseoTrainPath.RailLength;
         public const float TrainLength = 9.48f * Scale;
@@ -90,7 +90,15 @@ namespace AncorRA.AR
         // Leave space between inner corners on the 10.5 m bend.
         internal static readonly float[] Centres = { 1.24f * Scale, 4.21f * Scale, 7.65f * Scale };
         internal static readonly float[] Axles = { 0.43f * Scale, 2.05f * Scale, 3.40f * Scale, 5.02f * Scale, 6.80f * Scale, 7.65f * Scale, 8.50f * Scale };
-        public static readonly float Travel = TrackLength - TrainLength;
+        // The nose starts at the lower end of the existing rails. The rest of the train
+        // follows the unseen continuation of the tangent until it reaches the same point.
+        public const float EntranceLength = 4.8f;
+        public static float RearAt(float seconds) => DistanceAt(seconds) - TrainLength;
+        public static float Visibility(float station)
+        {
+            float t = Math.Clamp(station / EntranceLength, 0, 1);
+            return t * t * (3 - 2 * t);
+        }
         // Horizontal ellipse fitted to the yellow area. The AR camera is above the ground.
         public const float ViewEast = 4.9f, ViewNorth = 15.1f;
         public static bool InZone(float east, float north)
@@ -103,7 +111,7 @@ namespace AncorRA.AR
         public float Progress => (float)(held / Hold);
         public bool Running { get; private set; }
         public bool Ready => !Running && cooldown <= 0 && !needsExit;
-        public float Distance => DistanceAt((float)elapsed);
+        public float Rear => RearAt((float)elapsed);
         public float Seconds => (float)elapsed;
         double held, elapsed, cooldown;
         bool needsExit;
@@ -111,13 +119,13 @@ namespace AncorRA.AR
         // Integrate a smooth velocity ramp at both ends; cruise through the bend.
         public static float DistanceAt(float seconds)
         {
-            const double ramp = 3;
+            const double ramp = 1.5;
             double time = Math.Min(Duration, Math.Max(0, seconds));
             double edge = Math.Min(time, Duration - time);
             double u = edge / ramp;
             double area = edge < ramp ? ramp * u * u * u * (1 - u / 2) : edge - ramp / 2;
-            double distance = Travel * area / (Duration - ramp);
-            return (float)(time <= Duration / 2 ? distance : Travel - distance);
+            double distance = TrackLength * area / (Duration - ramp);
+            return (float)(time <= Duration / 2 ? distance : TrackLength - distance);
         }
 
         public void Tick(bool available, bool inZone, bool aimed, float dt)

@@ -254,6 +254,14 @@ namespace AncorRA.AR
             }
         }
 
+        // Unit stock for rods and couplers, sharing the engine's entry mask and metal finish.
+        public static PaseoSteamMesh Bar(int color)
+        {
+            var mesh = new PaseoSteamMesh();
+            mesh.Box(color, 0, 0, 0, 1, 1, 1);
+            return mesh;
+        }
+
         public const float AxleWidthScale = PaseoStreetTrack.RailOffset / 0.39f;
 
         // The body origin sits on the running surface. Axles have their own pivot.
