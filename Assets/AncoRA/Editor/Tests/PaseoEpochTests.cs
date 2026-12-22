@@ -198,6 +198,68 @@ namespace AncorRA.Tests
                 Object.DestroyImmediate(go);
             }
         }
+#if !ANCORA_CAPTURE
+        [Test]
+        public void FacadeMaterialUsesColourTexturesAndLinearSurfaceData()
+        {
+            const string folder = "Assets/AncoRA/Paseo/_Materiales/Fachadas/";
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(folder + "PaseoFacade.shader");
+            Assert.IsNotNull(shader);
+            Assert.IsFalse(ShaderUtil.ShaderHasError(shader));
+            int slot = 0;
+            foreach (var sample in PaseoPeriodBuilding.Samples)
+            foreach (var channel in PaseoPeriodBuilding.Channels)
+            {
+                string path = $"{folder}{sample}_{channel}_1k.jpg";
+                var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                Assert.IsNotNull(importer, path);
+                Assert.AreEqual(channel == "diff", importer.sRGBTexture, path);
+                Assert.IsTrue(importer.mipmapEnabled, path);
+                Assert.AreEqual(TextureWrapMode.Repeat, importer.wrapModeU, path);
+                Assert.AreEqual(TextureWrapMode.Repeat, importer.wrapModeV, path);
+                Assert.GreaterOrEqual(shader.FindPropertyIndex("_Map" + slot++), 0);
+            }
+            var interiors = AssetDatabase.LoadAssetAtPath<Texture2D>(folder + "Interiores.jpg");
+            Assert.IsNotNull(interiors);
+            Assert.GreaterOrEqual(shader.FindPropertyIndex("_Map" + slot), 0);
+            Assert.AreEqual(slot + 1, PaseoPeriodBuilding.TextureCount);
+            var surface = new Material(shader);
+            try
+            {
+                Assert.GreaterOrEqual(surface.FindPass("FacadeDepth"), 0);
+                Assert.AreEqual(1f, surface.GetFloat("_WriteDepth"));
+            }
+            finally { Object.DestroyImmediate(surface); }
+        }
+
+        [Test]
+        public void X1WaitsForItsHistoricFacadeBeforeReplacingThePavilion()
+        {
+            var host = new GameObject("X1");
+            try
+            {
+                var frame = host.AddComponent<EdificioFacadeFrame>();
+                frame.Configure(27.16f, 4.41f, 9.1f, null, null, null, false);
+                var content = host.AddComponent<PaseoMapContent>();
+                content.Configure(new[] { 152198 }, 0, "X1", "X1", "", frame);
+                var pavilion = new GameObject("2000").transform;
+                pavilion.SetParent(host.transform, false);
+                content.SetBuildingModel(pavilion, "pabellon");
+                content.SetVisible(true);
+                content.SetEpoch(PaseoEpoch.Y1950, false);
+                Assert.IsFalse(pavilion.gameObject.activeSelf);
+                var historic = new GameObject("1950").transform;
+                historic.SetParent(host.transform, false);
+                content.SetEpochModel(PaseoEpoch.Y1950, historic);
+                Assert.IsTrue(historic.gameObject.activeSelf);
+                content.SetEpoch(PaseoEpoch.Y2000, false);
+                Assert.IsTrue(pavilion.gameObject.activeSelf && !historic.gameObject.activeSelf);
+                content.SetEpoch(PaseoEpoch.Actualidad, false);
+                Assert.IsFalse(pavilion.gameObject.activeSelf || historic.gameObject.activeSelf);
+            }
+            finally { Object.DestroyImmediate(host); }
+        }
+#endif
 
         [Test]
         public void HiddenBuildingChangesEraWithoutAnimation()
