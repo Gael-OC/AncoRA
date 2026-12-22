@@ -37,8 +37,6 @@ namespace AncorRA.Editor
         const string UiStyleSheet = UiFolder + "/Paseo.uss";
         const string UiTheme = UiFolder + "/PaseoTema.tss";
         const string UiPanelSettings = UiFolder + "/PaseoPanel.asset";
-        const string UiFontRegular = UiFolder + "/Fuentes/Inter-Regular.ttf";
-        const string UiFontStrong = UiFolder + "/Fuentes/Inter-SemiBold.ttf";
         const string BoxShaderPath = "Assets/AncoRA/Paseo/_Materiales/PaseoCaja.shader";
         const string BlocksShaderPath = "Assets/AncoRA/Paseo/_Materiales/PaseoBloques.shader";
         const string PbrBuildingShaderPath = "Assets/AncoRA/Paseo/_Materiales/PaseoEdificioPBR.shader";
@@ -213,10 +211,7 @@ namespace AncorRA.Editor
             var doc = uiObj.GetComponent<UIDocument>();
             doc.panelSettings = panelSettings;
             var ui = GetOrAdd<CampusOfflineUi>(uiObj.gameObject);
-            ui.Configure(controller,
-                AssetDatabase.LoadAssetAtPath<StyleSheet>(UiStyleSheet),
-                AssetDatabase.LoadAssetAtPath<Font>(UiFontRegular),
-                AssetDatabase.LoadAssetAtPath<Font>(UiFontStrong));
+            ui.Configure(controller, AssetDatabase.LoadAssetAtPath<StyleSheet>(UiStyleSheet));
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);

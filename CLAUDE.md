@@ -10,8 +10,9 @@ compilación normal. Las notas históricas de demo que siguen no habilitan conte
 provisional en el producto final.
 
 **Diseño de la interfaz y logo:** leer [Docs/DISENO-INTERFAZ.md](Docs/DISENO-INTERFAZ.md) antes de tocar pantallas.
-Público mayor: un mensaje a la vez, letra ≥ 19 px, botones de 56–64 px, nada técnico fuera de DEV; esquinas de 2–8 px,
-azul `#0062CC`; logo «5E» (ancla en visor de cámara) dibujado con `PaseoLogo` / `PaseoLogoShape`.
+Diseño «Enlozado» (21-dic-2026): público mayor, un mensaje a la vez, textos que no se tapan, botones de 56–64 px, nada
+técnico fuera de DEV; placas azules `#15447C` con crema; imágenes y logo (ancla) desde `Tools/GenerarEnlozado.py`. Las
+notas «Fondeo», v3 y «5E» de más abajo son históricas.
 
 **Propósito y contexto de producto (20-dic-2026):** AncoRA busca ofrecerse a la **Municipalidad de Coquimbo** (y futuros
 proyectos patrimoniales) para mostrar en realidad aumentada cómo ha cambiado la ciudad a lo largo del tiempo, reconstruyendo

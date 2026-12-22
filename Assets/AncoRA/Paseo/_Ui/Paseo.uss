@@ -1,278 +1,314 @@
-.paseo-root { flex-grow: 1; }
-.is-hidden { display: none; }
-.paseo-safe { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
-
 /*
- * Design «Fondeo» (Docs/DISENO-INTERFAZ.md): navy of the bay #0B3C5D, signal yellow #F2B705, lime white #F5F2EA, brass
- * anchor. Moderate radii: buttons 10, bottom bar 12, sheets 16, chips 6. Text 19 px or more for the visitor; buttons 56 px.
- * The Fondeo control is a drawer on the right edge: a 62 px tab, and once out 140 px (the years and the water). The camera
- * overlay covers the whole screen; its content keeps to the safe area (.paseo-camera__content). No shadows (UI Toolkit draws
- * none): the anchor's shadow is baked in its picture. Landscape rules hang from .paseo--landscape on the root.
+ * Design «Enlozado» (Docs/DISENO-INTERFAZ.md): enamel street signs of the port. Blue #15447C, cream #F6F1E4, ink #14263D,
+ * signal yellow #F2B705, red #8A2F28. Signs use Barlow Condensed, reading text Barlow, the team screens Inter (orange
+ * #FF9D4D on #141A22). Positions come from PaseoScreen in code; this file holds colours, type and sizes. A point is an
+ * Android dp (PaseoScreen.Scale). The enamel pictures are drawn at 3 px per point, hence the slice scale.
  */
 
-/* Welcome: the bay at night, the anchor hanging large, one sentence, the start button and the UCN logo. */
-.paseo-welcome { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgb(11, 60, 93); }
-.paseo-welcome__sea { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
-/* The Coquimbo peninsula as a simple chart (Tools/CartaCoquimbo.py): coast, two hilltops and depth lines. Portrait: a band
- * behind the anchor that fades out above the title, so no text or logo ever sits on it. */
-.paseo-welcome__topo { position: absolute; left: 0; right: 0; top: 24px; height: 350px; background-image: url("Marca/carta-coquimbo-vertical.png"); -unity-background-scale-mode: scale-and-crop; }
-.paseo-anchor__image { background-image: url("Marca/ancla-bronce.png"); -unity-background-scale-mode: stretch-to-fill; }
-.paseo-anchor__link { background-image: url("Marca/eslabon.png"); -unity-background-scale-mode: stretch-to-fill; }
-.paseo-welcome__content { flex-grow: 1; padding: 20px 24px 18px 24px; }
-.paseo-welcome__head { flex-shrink: 0; }
-.paseo-welcome__brand { flex-direction: row; align-items: center; }
-.paseo-logo { width: 72px; height: 72px; margin-top: 24px; margin-bottom: 4px; flex-shrink: 0; }
-.paseo-welcome__brand .paseo-logo { width: 28px; height: 28px; margin: 0 8px 0 0; }
-.paseo-welcome__kicker { margin: 0; padding: 0; font-size: 15px; letter-spacing: 2px; color: rgba(245, 242, 234, 0.75); }
-.paseo-welcome__main { flex-grow: 1; flex-shrink: 1; margin-top: 290px; }
-.paseo-welcome--short .paseo-welcome__topo { height: 245px; top: 8px; }
-.paseo-welcome--short .paseo-welcome__main { margin-top: 205px; }
-.paseo-welcome--short .paseo-welcome__title { font-size: 28px; }
-.paseo-welcome--short .paseo-welcome__subtitle { font-size: 19px; margin-top: 8px; }
-.paseo-welcome--short .paseo-welcome__note { margin: 6px 0 6px 0; }
-.paseo-welcome--short .paseo-welcome__footer { margin-top: 10px; }
-.campus-welcome-actions { flex-direction: column; flex-shrink: 0; }
-.paseo-button.campus-welcome-replay { height: 42px; margin-top: 8px; border-width: 1px; border-color: rgba(245, 242, 234, 0.35); border-radius: 10px; background-color: rgba(6, 26, 41, 0.55); color: rgba(245, 242, 234, 0.92); font-size: 17px; }
-.paseo-button.campus-welcome-replay:hover { background-color: rgba(6, 26, 41, 0.72); }
-.paseo-button.campus-welcome-replay:active { background-color: rgba(6, 26, 41, 0.9); }
-.paseo-welcome__title { margin: 0; padding: 0; font-size: 34px; color: rgb(245, 242, 234); white-space: normal; -unity-paragraph-spacing: 0; }
-.paseo-welcome__subtitle { font-size: 19px; color: rgba(245, 242, 234, 0.8); margin: 12px 0 0 0; padding: 0; white-space: normal; }
-.paseo-welcome__spacer { flex-grow: 1; }
-.paseo-welcome__note { font-size: 19px; color: rgba(245, 242, 234, 0.7); -unity-text-align: middle-center; white-space: normal; margin: 10px 0 10px 0; padding: 0; }
-.paseo-welcome__note--error { color: rgb(255, 138, 128); }
-.paseo-welcome__footer { flex-direction: row; align-items: center; justify-content: center; margin-top: 18px; }
-.paseo-welcome__ucn { width: 46px; height: 46px; flex-shrink: 0; margin-right: 12px; background-image: url("Marca/ucn-blanco.png"); -unity-background-scale-mode: scale-to-fit; }
-.paseo-welcome__university { flex-shrink: 1; }
-.paseo-welcome__university-name { font-size: 19px; color: rgb(245, 242, 234); white-space: normal; margin: 0; padding: 0; }
-.paseo-welcome__university-city { font-size: 17px; color: rgba(245, 242, 234, 0.65); margin: 0; padding: 0; }
+.paseo-root { flex-grow: 1; -unity-font-definition: url("Fuentes/BarlowCondensed-SemiBold.ttf"); }
+.t-title { -unity-font-definition: url("Fuentes/BarlowCondensed-Bold.ttf"); }
+.t-cond { -unity-font-definition: url("Fuentes/BarlowCondensed-SemiBold.ttf"); }
+.t-text { -unity-font-definition: url("Fuentes/Barlow-Medium.ttf"); }
+.t-strong { -unity-font-definition: url("Fuentes/Barlow-SemiBold.ttf"); }
+.t-ui { -unity-font-definition: url("Fuentes/Inter-Regular.ttf"); }
+.t-ui-strong { -unity-font-definition: url("Fuentes/Inter-SemiBold.ttf"); }
 
-/* Buttons (the default theme styles buttons too: hover and active are restated). */
-.paseo-button { height: 56px; margin: 6px 0 0 0; border-width: 0; border-radius: 10px; font-size: 19px; background-color: rgb(229, 229, 234); color: rgb(11, 60, 93); }
-.paseo-button:hover { background-color: rgb(229, 229, 234); }
-.paseo-button:active { background-color: rgb(209, 209, 214); }
-.paseo-button--primary, .paseo-button--primary:hover { background-color: rgb(242, 183, 5); color: rgb(11, 42, 64); }
-.paseo-button--primary:active { background-color: rgb(214, 160, 0); }
-/* Secondary action: outlined, transparent. */
-.paseo-button--outline, .paseo-button--outline:hover { border-width: 1.5px; border-color: rgba(11, 60, 93, 0.45); background-color: rgba(0, 0, 0, 0); color: rgb(11, 60, 93); }
-.paseo-button--outline:active { background-color: rgba(11, 60, 93, 0.1); }
-/* The team sheet keeps its compact buttons. */
-.paseo-sheet .paseo-button { height: 48px; border-radius: 4px; font-size: 16px; }
+.is-hidden { display: none; }
+.fill { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+Label { margin: 0; padding: 0; white-space: normal; }
 
-/* Camera overlay */
-.paseo-camera { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
-.paseo-camera__shade { position: absolute; left: 0; top: 0; right: 0; height: 230px; }
-.paseo-camera__content { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+/* The theme styles buttons too: everything is restated. */
+.btn { margin: 0; padding: 0; border-width: 0; background-color: rgba(0, 0, 0, 0); -unity-text-align: middle-center; transition-property: scale, opacity; transition-duration: 0.12s; transition-timing-function: ease-out; }
+.btn:hover { background-color: rgba(0, 0, 0, 0); }
+.btn:active { scale: 0.95 0.95; opacity: 0.85; }
+.btn:focus { border-color: rgb(124, 196, 255); }
+.btn:disabled { opacity: 0.45; }
 
-/* Viewfinder: the corners of the logo. White while searching, half white while confirming, yellow once located. */
-.paseo-finder { position: absolute; left: 20px; right: 84px; top: 27%; bottom: 34%; transition-property: opacity; transition-duration: 0.2s; }
-.paseo-camera--drawer .paseo-finder { opacity: 0; }
-.paseo-finder__corner { position: absolute; width: 36px; height: 36px; border-color: rgb(255, 255, 255); transition-property: border-color; transition-duration: 0.25s; }
-.paseo-finder__corner--tl { left: 0; top: 0; border-top-width: 4px; border-left-width: 4px; border-top-left-radius: 4px; }
-.paseo-finder__corner--tr { right: 0; top: 0; border-top-width: 4px; border-right-width: 4px; border-top-right-radius: 4px; }
-.paseo-finder__corner--br { right: 0; bottom: 0; border-bottom-width: 4px; border-right-width: 4px; border-bottom-right-radius: 4px; }
-.paseo-finder__corner--bl { left: 0; bottom: 0; border-bottom-width: 4px; border-left-width: 4px; border-bottom-left-radius: 4px; }
-.paseo-finder--searching .paseo-finder__corner { border-color: rgb(255, 255, 255); }
-.paseo-finder--confirming .paseo-finder__corner { border-color: rgba(255, 255, 255, 0.55); }
-.paseo-finder--located .paseo-finder__corner { border-color: rgb(242, 183, 5); }
+/* Pictures */
+.anchor { background-image: url("Enlozado/ancla.png"); -unity-background-scale-mode: scale-to-fit; -unity-background-image-tint-color: rgb(246, 241, 228); flex-shrink: 0; }
+.anchor--blue { -unity-background-image-tint-color: rgb(21, 68, 124); }
+.anchor--brass { -unity-background-image-tint-color: rgb(216, 181, 106); }
+.icon { -unity-background-scale-mode: scale-to-fit; -unity-background-image-tint-color: rgb(246, 241, 228); flex-shrink: 0; }
+.icon--arriba { background-image: url("Enlozado/icono-arriba.png"); }
+.icon--abajo { background-image: url("Enlozado/icono-abajo.png"); }
+.icon--izquierda { background-image: url("Enlozado/icono-izquierda.png"); }
+.icon--derecha { background-image: url("Enlozado/icono-derecha.png"); }
+.icon--cerrar { background-image: url("Enlozado/icono-cerrar.png"); }
+.icon--listo { background-image: url("Enlozado/icono-listo.png"); }
+.icon--flecha-arriba { background-image: url("Enlozado/icono-flecha-arriba.png"); }
+.icon--camara { background-image: url("Enlozado/icono-camara.png"); }
+.icon--ubicacion { background-image: url("Enlozado/icono-ubicacion.png"); }
+.icon--sol { background-image: url("Enlozado/icono-sol.png"); }
+.shadow { position: absolute; left: -20px; right: -20px; top: -12px; bottom: -28px; background-image: url("Enlozado/sombra.png"); -unity-slice-left: 96; -unity-slice-right: 96; -unity-slice-top: 96; -unity-slice-bottom: 96; -unity-slice-scale: 0.3333px; }
+.screw { position: absolute; width: 10px; height: 10px; background-image: url("Enlozado/tornillo.png"); }
+.screw--left { left: 9px; top: 50%; margin-top: -5px; }
+.screw--right { right: 9px; top: 50%; margin-top: -5px; }
+.screw--tl { left: 16px; top: 16px; }
+.screw--tr { right: 16px; top: 16px; }
+.screw--bl { left: 16px; bottom: 16px; }
+.screw--br { right: 16px; bottom: 16px; }
 
-/* Top left, under the help button: the year on show (the counter while the anchor moves) and the chip. */
-.paseo-heading { position: absolute; left: 16px; right: 84px; top: 72px; align-items: flex-start; }
-.paseo-heading__yearbox { flex-direction: row; }
-.paseo-heading__year { margin: 0; padding: 0; font-size: 56px; color: rgb(255, 255, 255); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45); transition-property: scale; transition-duration: 0.18s; transition-timing-function: ease-out-back; transform-origin: left bottom; }
-.paseo-heading__year--pop { scale: 1.08 1.08; }
-.paseo-era-chip { height: 32px; margin: 10px 0 0 0; padding: 0 10px; border-radius: 6px; border-width: 1px; border-color: rgba(255, 255, 255, 0.18); background-color: rgba(4, 20, 33, 0.72); color: rgb(245, 242, 234); font-size: 15px; -unity-text-align: middle-center; }
+/* Buttons */
+.cream-btn { height: 64px; flex-shrink: 0; border-radius: 12px; background-color: rgb(246, 241, 228); color: rgb(21, 68, 124); font-size: 30px; letter-spacing: 2px; }
+.cream-btn:hover { background-color: rgb(246, 241, 228); }
+.cream-btn__rule { position: absolute; left: 4px; right: 4px; top: 4px; bottom: 4px; border-width: 2px; border-color: rgb(21, 68, 124); border-radius: 8px; }
+.blue-btn { height: 56px; flex-shrink: 0; padding: 0 20px; border-radius: 10px; background-color: rgb(21, 68, 124); color: rgb(246, 241, 228); font-size: 24px; letter-spacing: 1px; white-space: nowrap; }
+.blue-btn:hover { background-color: rgb(21, 68, 124); }
+.blue-btn__rule { position: absolute; left: 3px; right: 3px; top: 3px; bottom: 3px; border-width: 2px; border-color: rgb(246, 241, 228); border-radius: 7px; }
+.link-btn { height: 48px; flex-shrink: 0; padding: 0 14px; font-size: 21px; letter-spacing: 1px; color: rgb(21, 68, 124); border-bottom-width: 0; }
+.link-btn--light { color: rgb(246, 241, 228); }
 
-/* Status pill: what the app is doing before a building shows (and errors, always). Clear of Help and Prueba. */
-.paseo-top { position: absolute; left: 12px; right: 84px; top: 108px; align-items: flex-start; }
-.paseo-camera--team .paseo-top { left: 140px; right: 12px; top: 8px; align-items: flex-end; }
-.paseo-pill { flex-direction: row; align-items: center; max-width: 100%; padding: 10px 14px; border-radius: 10px; border-width: 1px; border-color: rgba(255, 255, 255, 0.14); background-color: rgba(6, 26, 41, 0.88); }
-.paseo-pill__dot { width: 8px; height: 8px; border-radius: 4px; flex-shrink: 0; margin-right: 10px; background-color: rgb(242, 183, 5); }
-.paseo-pill--ok .paseo-pill__dot { background-color: rgb(124, 224, 160); }
-.paseo-pill--error .paseo-pill__dot { background-color: rgb(255, 99, 90); }
-.paseo-pill__text { font-size: 19px; color: rgb(255, 255, 255); white-space: normal; flex-shrink: 1; }
+/* Arrival: the drawing, the sign and what hangs from them. */
+.arrival { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; background-color: rgb(21, 68, 124); }
+.arrival--dark { background-color: rgb(11, 26, 44); }
+.arrival__art { position: absolute; background-image: url("Enlozado/fondo-vertical.jpg"); -unity-background-scale-mode: stretch-to-fill; }
+.arrival__art--land { background-image: url("Enlozado/fondo-horizontal.jpg"); }
+.arrival__shade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.arrival__foot { position: absolute; left: 0; right: 0; bottom: 0; background-image: url("Enlozado/degradado.png"); -unity-background-scale-mode: stretch-to-fill; }
+.arrival__bottom { position: absolute; }
+.arrival__bottom > .btn { margin-bottom: 8px; }
+.plaque { position: absolute; padding: 7px; background-image: url("Enlozado/placa-grande.png"); -unity-slice-left: 72; -unity-slice-right: 72; -unity-slice-top: 72; -unity-slice-bottom: 72; -unity-slice-scale: 0.3333px; }
+.plaque > .shadow { z-index: -1; }
+.plaque__inner { align-items: center; padding-left: 16px; padding-right: 16px; }
+.plaque__anchor { margin-bottom: 4px; }
+.plaque__camera { margin-bottom: 6px; }
+.plaque__big { color: rgb(246, 241, 228); letter-spacing: 3px; -unity-text-align: middle-center; margin-bottom: 2px; }
+.plaque__line { align-self: stretch; height: 2px; margin: 0 4px 4px 4px; background-color: rgb(246, 241, 228); }
+.plaque__small { color: rgb(246, 241, 228); letter-spacing: 2px; -unity-text-align: middle-center; }
+.plaque__head { color: rgb(246, 241, 228); letter-spacing: 1px; -unity-text-align: middle-center; }
+.plaque__para { color: rgb(246, 241, 228); -unity-text-align: middle-center; margin-top: 8px; }
+.ucn { flex-direction: row; align-items: center; justify-content: center; min-height: 32px; }
+.ucn__logo { width: 30px; height: 30px; margin-right: 10px; flex-shrink: 0; background-image: url("Marca/ucn-blanco.png"); -unity-background-scale-mode: scale-to-fit; }
+.ucn__name { font-size: 19px; color: rgb(246, 241, 228); white-space: nowrap; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
+.hang { position: absolute; left: 0; right: 0; top: 0; align-items: center; }
+.hang__swing { align-items: center; transform-origin: 50% 0; }
+.hang__anchor { width: 76px; height: 96px; }
+.chain { width: 6px; flex-shrink: 0; }
 
-/* «Ayuda»: a «?» in a circle plus the word, top left. The plain text button of the recorder reuses the class. */
-.paseo-help { position: absolute; left: 12px; top: 8px; height: 52px; margin: 0; padding: 0 14px 0 10px; flex-direction: row; align-items: center; border-width: 1px; border-color: rgba(255, 255, 255, 0.16); border-radius: 10px; background-color: rgba(6, 26, 41, 0.78); color: rgb(255, 255, 255); font-size: 19px; -unity-text-align: middle-center; }
-.paseo-help:hover { background-color: rgba(6, 26, 41, 0.78); }
-.paseo-help:active { background-color: rgba(6, 26, 41, 0.95); }
-.paseo-help__circle { width: 26px; height: 26px; margin-right: 8px; border-radius: 13px; align-items: center; justify-content: center; background-color: rgb(242, 183, 5); }
-.paseo-help__mark { margin: 0; padding: 0; font-size: 17px; color: rgb(11, 42, 64); -unity-text-align: middle-center; }
-.paseo-help__text { margin: 0; padding: 0; font-size: 19px; color: rgb(255, 255, 255); }
-/* Campus Offline (team): small shortcut buttons next to the help button. */
-.paseo-park { position: absolute; left: 130px; top: 18px; height: 32px; margin: 0; padding: 0 12px; border-width: 1px; border-color: rgba(255, 255, 255, 0.16); border-radius: 6px; background-color: rgba(6, 26, 41, 0.78); color: rgb(242, 183, 5); font-size: 14px; -unity-text-align: middle-center; }
-.paseo-park:hover { background-color: rgba(6, 26, 41, 0.78); }
-.paseo-park:active { background-color: rgba(6, 26, 41, 0.95); }
-.paseo-park.campus-dev-shortcut { left: 12px; right: auto; top: 68px; }
-.paseo-park.campus-dev-shortcut--recording { left: 96px; }
-.campus-dev-panel { position: absolute; left: 8px; right: 8px; top: 108px; bottom: 8px; }
-.campus-dev-recording-row { flex-direction: row; flex-wrap: wrap; }
-.campus-dev-recording-row .paseo-button { flex-grow: 1; flex-basis: 160px; margin-right: 6px; }
-.paseo--landscape .paseo-park.campus-dev-shortcut { left: 12px; top: 68px; }
-.paseo--landscape .campus-dev-panel { top: 108px; }
+/* Cream cards */
+.card-holder { position: absolute; align-items: center; justify-content: center; }
+.card { padding: 20px; border-radius: 16px; background-color: rgb(246, 241, 228); flex-shrink: 0; }
+.card--low { padding: 10px 20px; }
+.card__anchor { align-self: center; margin-bottom: 8px; }
+.card__title { font-size: 34px; color: rgb(21, 68, 124); -unity-text-align: middle-center; letter-spacing: 1px; margin-bottom: 14px; }
+.card--low .card__title { font-size: 29px; margin-bottom: 6px; }
+.card__text { font-size: 18px; color: rgb(20, 38, 61); -unity-text-align: middle-center; margin-bottom: 16px; }
+.card--low .card__text { margin-bottom: 8px; }
+.card__note { font-size: 16px; color: rgb(66, 85, 114); -unity-text-align: middle-center; margin: 0 0 14px 0; }
+.card--low .card__note { margin-bottom: 8px; }
+.perm-rows > .perm { margin-bottom: 14px; }
+.perm-rows--two { flex-direction: row; }
+.perm-rows--two > .perm { flex-grow: 1; flex-basis: 0; flex-direction: column; align-items: center; margin: 0 8px 8px 8px; }
+.perm-rows--two .perm__square { margin: 0 0 4px 0; }
+.perm-rows--two .perm__words { flex-grow: 0; }
+.perm-rows--two .perm__head, .perm-rows--two .perm__text { -unity-text-align: middle-center; }
+.perm { flex-direction: row; align-items: flex-start; }
+.perm__square { width: 46px; height: 46px; margin-right: 14px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 10px; background-color: rgb(21, 68, 124); }
+.perm__icon { width: 28px; height: 28px; }
+.perm__words { flex-shrink: 1; flex-grow: 1; }
+.perm__head { font-size: 25px; color: rgb(20, 38, 61); }
+.perm__text { font-size: 17px; color: rgb(20, 38, 61); }
 
-/* Fondeo: a drawer on the right edge (PaseoAnchorGauge). Closed: a tab with a small anchor and the year. Out: the years
- * and the water, the anchor hanging in it; a tap outside puts it away. */
-.paseo-gauge { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
-.paseo-gauge__catcher { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(4, 20, 33, 0.12); }
-.paseo-gauge__drawer { position: absolute; right: 0; top: 0; bottom: 0; width: 140px; translate: 100% 0; opacity: 0; transition-property: translate, opacity; transition-duration: 0.32s, 0.2s; transition-timing-function: ease-out-cubic, linear; }
-.paseo-gauge--open .paseo-gauge__drawer { translate: 0 0; opacity: 1; }
-/* The shade behind the years reaches past the drawer and fades out along an irregular edge (PaseoSeaDraw.Fade). */
-.paseo-gauge__shade { position: absolute; left: -90px; top: 0; right: 0; bottom: 0; }
-.paseo-gauge__tab { position: absolute; right: 0; top: 44%; width: 62px; padding: 12px 0 10px 4px; align-items: center; border-width: 1px 0 1px 1px; border-color: rgba(255, 255, 255, 0.16); border-top-left-radius: 10px; border-bottom-left-radius: 10px; background-color: rgba(6, 26, 41, 0.88); transition-property: opacity, border-color; transition-duration: 0.25s, 0.25s; }
-.paseo-gauge--open .paseo-gauge__tab { opacity: 0; }
-.paseo-gauge--idle .paseo-gauge__tab { opacity: 0.5; }
-.paseo-gauge__tab--invite { border-color: rgb(242, 183, 5); }
-.paseo-gauge__tab-anchor { width: 34px; height: 39px; }
-.paseo-gauge__tab-year { margin: 6px 0 0 0; padding: 0; font-size: 19px; color: rgb(242, 183, 5); -unity-text-align: middle-center; }
-.paseo-gauge__water { position: absolute; right: 0; top: 0; bottom: 0; width: 64px; }
-.paseo-gauge__mark { position: absolute; right: 72px; height: 44px; margin: 0; padding: 0 2px 0 12px; font-size: 19px; color: rgb(255, 255, 255); -unity-text-align: middle-right; text-shadow: 0 1px 5px rgba(0, 0, 0, 0.75); transition-property: color, opacity; transition-duration: 0.2s, 0.4s; }
-.paseo-gauge__mark--on { color: rgb(242, 183, 5); }
-.paseo-gauge--idle .paseo-gauge__mark { opacity: 0.75; }
-.paseo-gauge--idle .paseo-anchor { opacity: 0.8; }
-.paseo-gauge__ring { position: absolute; left: 76px; width: 64px; height: 64px; border-width: 1.5px; border-radius: 32px; border-color: rgb(242, 183, 5); }
+/* Camera: help, corners and the two bottom signs. */
+.help { position: absolute; flex-direction: row; align-items: center; padding: 0 16px 0 11px; border-radius: 12px; background-color: rgb(246, 241, 228); }
+.help:hover { background-color: rgb(246, 241, 228); }
+.help__circle { width: 30px; height: 30px; margin-right: 8px; border-radius: 15px; align-items: center; justify-content: center; background-color: rgb(21, 68, 124); }
+.help__mark { font-size: 22px; color: rgb(246, 241, 228); -unity-text-align: middle-center; }
+.help__text { font-size: 22px; letter-spacing: 1px; color: rgb(21, 68, 124); white-space: nowrap; }
+.corner { position: absolute; width: 46px; height: 46px; border-color: rgb(255, 255, 255); }
+.corner--tl { border-top-width: 5px; border-left-width: 5px; border-top-left-radius: 16px; }
+.corner--tr { border-top-width: 5px; border-right-width: 5px; border-top-right-radius: 16px; }
+.corner--br { border-bottom-width: 5px; border-right-width: 5px; border-bottom-right-radius: 16px; }
+.corner--bl { border-bottom-width: 5px; border-left-width: 5px; border-bottom-left-radius: 16px; }
+.corner--found { border-color: rgb(242, 183, 5); }
 
-/* One dark bar at the bottom: the hint, or the building and its «Historia ›». Clear of the water. */
-.paseo-bottom { position: absolute; left: 12px; right: 12px; bottom: 20px; transition-property: right, opacity; transition-duration: 0.3s, 0.2s; transition-timing-function: ease-out-cubic, linear; }
-/* While the era drawer is out the bar gives way (the water is translucent and would show it through): in portrait it
- * fades out, there is no room beside the water; in landscape it steps aside. */
-.paseo-camera--drawer .paseo-bottom { opacity: 0; }
-.paseo-panel { min-height: 64px; justify-content: center; padding: 10px 8px 10px 16px; border-radius: 12px; border-width: 1px; border-color: rgba(255, 255, 255, 0.12); background-color: rgba(6, 26, 41, 0.9); transition-property: translate, opacity; transition-duration: 0.28s, 0.28s; transition-timing-function: ease-out-cubic, ease-out-cubic; }
-.paseo-panel--entering { translate: 0 28px; opacity: 0; }
-.paseo-card__row { flex-direction: row; align-items: center; }
-.paseo-card__title { flex-grow: 1; flex-shrink: 1; margin: 0; padding: 0; font-size: 20px; color: rgb(255, 255, 255); white-space: normal; }
-.paseo-panel--hint .paseo-card__title { font-size: 20px; }
-.paseo-panel--confirming .paseo-card__title { font-size: 20px; }
-.paseo-card__subtitle { margin: 4px 0 0 0; padding: 0; font-size: 19px; color: rgba(255, 255, 255, 0.72); white-space: normal; }
-.paseo-card__info { flex-shrink: 0; height: 56px; margin: -6px 0 -6px 8px; padding: 0 10px; border-width: 0; border-radius: 10px; background-color: rgba(0, 0, 0, 0); color: rgb(242, 183, 5); font-size: 19px; -unity-text-align: middle-center; }
-.paseo-card__info:hover { background-color: rgba(0, 0, 0, 0); }
-.paseo-card__info:active { background-color: rgba(242, 183, 5, 0.15); }
-/* Round status mark left of the title: yellow = located, white = confirming. */
-.paseo-mark { width: 10px; height: 10px; flex-shrink: 0; margin-right: 12px; border-radius: 5px; background-color: rgb(242, 183, 5); }
-.paseo-mark--pending { background-color: rgb(255, 255, 255); }
+.plate { flex-direction: row; align-items: center; background-image: url("Enlozado/placa-azul.png"); -unity-slice-left: 48; -unity-slice-right: 48; -unity-slice-top: 48; -unity-slice-bottom: 48; -unity-slice-scale: 0.3333px; }
+.plate:hover { background-color: rgba(0, 0, 0, 0); }
+.plate--red { background-image: url("Enlozado/placa-roja.png"); }
+.plate--name { position: absolute; padding: 0 26px 0 24px; }
+.plate--message { min-height: 90px; flex-shrink: 0; padding: 12px 26px 12px 24px; }
+.plate__anchor { width: 32px; height: 40px; margin-right: 12px; transform-origin: 50% 0; }
+.plate__check { width: 46px; height: 46px; margin-right: 12px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 23px; background-color: rgb(242, 183, 5); }
+.plate__check-icon { width: 30px; height: 30px; -unity-background-image-tint-color: rgb(20, 38, 61); }
+.plate__spinner { width: 46px; height: 46px; margin-right: 12px; flex-shrink: 0; align-items: center; justify-content: center; }
+.spinner { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.plate__spinner-anchor { width: 22px; height: 28px; }
+.plate__words { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+.plate__name { font-size: 30px; letter-spacing: 1px; color: rgb(246, 241, 228); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -unity-text-align: middle-left; }
+.plate--narrow .plate__name { font-size: 25px; }
+.plate__head { font-size: 29px; letter-spacing: 1px; color: rgb(246, 241, 228); -unity-text-align: middle-left; }
+.plate__line { font-size: 20px; color: rgb(207, 224, 245); -unity-text-align: middle-left; }
+.plate--name .plate__line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plate--red .plate__line { color: rgb(255, 225, 220); }
+.plate__chevron { width: 28px; height: 28px; margin-left: 8px; }
+.msg { position: absolute; }
+.msg__map { height: 56px; font-size: 26px; margin-top: 10px; }
 
-/* Search activity under the pill: what is searched, images without a match, each match. */
-.paseo-activity { flex-direction: row; align-items: center; max-width: 86%; margin-top: 6px; padding: 5px 12px; border-radius: 4px; background-color: rgba(28, 28, 30, 0.62); transition-property: scale, background-color; transition-duration: 0.25s, 0.25s; transition-timing-function: ease-out-back, ease-out-cubic; }
-.paseo-activity__dot { width: 6px; height: 6px; border-radius: 0; flex-shrink: 0; margin-right: 7px; background-color: rgb(255, 214, 10); }
-.paseo-activity__text { font-size: 13px; color: rgb(255, 255, 255); white-space: normal; flex-shrink: 1; }
-.paseo-activity--match { background-color: rgba(36, 138, 61, 0.9); }
-.paseo-activity--match .paseo-activity__dot { background-color: rgb(255, 255, 255); }
-.paseo-activity--discarded { background-color: rgba(178, 98, 0, 0.9); }
-.paseo-activity--discarded .paseo-activity__dot { background-color: rgb(255, 255, 255); }
-.paseo-activity--pop { scale: 1.12 1.12; }
-.paseo-recording { margin-top: 6px; padding: 5px 12px; border-radius: 4px; max-width: 92%; font-size: 13px; color: rgb(255, 255, 255); white-space: normal; background-color: rgba(200, 40, 30, 0.9); }
-.paseo-recording--warning { background-color: rgba(178, 98, 0, 0.92); }
-/* Five taps open the team sheet; top right, clear of the help button. */
-.paseo-team-corner { position: absolute; right: 0; top: 0; width: 56px; height: 56px; }
+.toast-row { position: absolute; align-items: center; }
+.toast { padding: 9px 16px; border-radius: 10px; background-color: rgba(6, 19, 31, 0.88); color: rgb(246, 241, 228); font-size: 20px; -unity-text-align: middle-center; }
 
-/* Name labels over the boxes: full screen, outside the safe area. */
-.paseo-labels { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
-.paseo-label { position: absolute; translate: -50% -100%; padding: 6px 12px; border-radius: 8px; border-width: 1px; border-color: rgba(255, 255, 255, 0.14); background-color: rgba(6, 26, 41, 0.86); color: rgb(255, 255, 255); font-size: 19px; }
+.hint { position: absolute; align-items: center; }
+.hint__bubble { padding: 10px 16px; border-radius: 10px; background-color: rgb(242, 183, 5); }
+.hint__tip { position: absolute; left: 50%; margin-left: -8px; bottom: -7px; width: 16px; height: 16px; rotate: 45deg; background-color: rgb(242, 183, 5); }
+.hint__text { font-size: 22px; color: rgb(20, 38, 61); -unity-text-align: middle-center; }
 
-/* Team sheet */
-.paseo-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 80%; padding: 8px 14px 14px 14px; border-top-left-radius: 8px; border-top-right-radius: 8px; background-color: rgb(242, 242, 247); transition-property: translate; transition-duration: 0.3s; transition-timing-function: ease-out-cubic; }
-.paseo-sheet--closed { translate: 0 110%; }
-.paseo-sheet__grabber { width: 36px; height: 4px; border-radius: 2px; align-self: center; margin-bottom: 8px; background-color: rgb(199, 199, 204); }
-.paseo-sheet__header { flex-direction: row; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.paseo-sheet__title { font-size: 20px; color: rgb(29, 29, 31); }
-.paseo-sheet__scroll { flex-shrink: 1; }
-.paseo-sheet__summary { font-size: 12px; color: rgb(110, 110, 115); white-space: normal; margin-bottom: 6px; }
-.paseo-sheet__target { font-size: 15px; color: rgb(29, 29, 31); white-space: normal; margin-bottom: 8px; }
-.paseo-sheet__hint { font-size: 14px; color: rgb(110, 110, 115); white-space: normal; }
-.paseo-sheet__footer { margin-top: 4px; }
-.paseo-section { padding: 10px 12px; margin-bottom: 10px; border-radius: 4px; background-color: rgb(255, 255, 255); }
-.paseo-section__title { font-size: 13px; color: rgb(110, 110, 115); margin-bottom: 6px; }
-.paseo-row { flex-direction: row; justify-content: space-between; padding: 6px 0; border-bottom-width: 1px; border-bottom-color: rgb(236, 236, 240); }
-.paseo-row__title { font-size: 14px; color: rgb(29, 29, 31); flex-shrink: 0; }
-.paseo-row__detail { font-size: 12px; color: rgb(110, 110, 115); white-space: normal; flex-shrink: 1; margin-left: 8px; -unity-text-align: middle-right; }
-.tone-ok { color: rgb(30, 130, 60); }
-.tone-neutral { color: rgb(110, 110, 115); }
-.tone-warning { color: rgb(190, 120, 0); }
-.tone-error { color: rgb(200, 40, 30); }
-.paseo-nudges { flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
-.paseo-nudge { width: 49%; height: 40px; margin: 0 0 6px 0; border-width: 0; border-radius: 4px; background-color: rgb(239, 239, 244); color: rgb(0, 98, 204); font-size: 14px; }
-.paseo-nudge:hover { background-color: rgb(239, 239, 244); }
-.paseo-nudge:active { background-color: rgb(225, 225, 232); }
-.paseo-nudge--wide { width: 100%; }
-.paseo-picks { flex-direction: row; flex-wrap: wrap; margin-bottom: 2px; }
-.paseo-pick { height: 40px; min-width: 52px; margin: 0 6px 6px 0; padding: 0 12px; border-width: 0; border-radius: 4px; background-color: rgb(239, 239, 244); color: rgb(0, 98, 204); font-size: 15px; }
-.paseo-pick:hover { background-color: rgb(239, 239, 244); }
-.paseo-pick:active { background-color: rgb(225, 225, 232); }
-.paseo-pick--on, .paseo-pick--on:hover { background-color: rgb(0, 98, 204); color: rgb(255, 255, 255); }
-.paseo-button--recording, .paseo-button--recording:hover { background-color: rgb(200, 40, 30); color: rgb(255, 255, 255); }
-.paseo-capture .unity-base-field { flex-direction: column; align-items: stretch; margin-top: 12px; margin-bottom: 4px; font-size: 16px; color: rgb(29, 29, 31); }
-.paseo-capture .unity-base-field__label { min-width: 0; margin-bottom: 4px; white-space: normal; color: rgb(29, 29, 31); }
-.paseo-capture .unity-base-popup-field__text { color: rgb(29, 29, 31); }
-.paseo-capture .unity-base-popup-field__input { min-height: 44px; padding-left: 12px; border-radius: 4px; background-color: rgb(255, 255, 255); color: rgb(29, 29, 31); }
-.paseo-capture .unity-text-field__input { min-height: 60px; white-space: normal; background-color: rgb(255, 255, 255); color: rgb(29, 29, 31); }
-.paseo-capture .unity-toggle { flex-direction: row; flex-wrap: wrap; min-height: 44px; }
-.paseo-capture .unity-toggle__label { flex-shrink: 1; }
-.paseo-link { margin: 0; padding: 4px 8px; border-width: 0; background-color: rgba(0, 0, 0, 0); color: rgb(0, 98, 204); font-size: 16px; }
-.paseo-link:hover, .paseo-link:active { background-color: rgba(0, 0, 0, 0); }
-.paseo-toast { font-size: 13px; color: rgb(110, 110, 115); -unity-text-align: middle-center; white-space: normal; margin-top: 6px; }
+.up { position: absolute; left: 0; right: 0; align-items: center; }
+.up__circle { width: 96px; height: 96px; border-radius: 48px; align-items: center; justify-content: center; background-color: rgb(21, 68, 124); }
+.up__icon { width: 54px; height: 54px; }
 
-/* Building info sheet: floats over the camera, the top of the screen stays visible. */
-.paseo-info { position: absolute; left: 8px; right: 8px; bottom: 8px; top: 24%; padding: 18px; border-radius: 16px; border-width: 0; background-color: rgb(245, 242, 234); transition-property: translate; transition-duration: 0.3s; transition-timing-function: ease-out-cubic; }
-.paseo-info--closed { translate: 0 120%; }
-.paseo-info__body { flex-grow: 1; flex-shrink: 1; }
-.paseo-info__photo { height: 180px; flex-shrink: 0; margin-bottom: 14px; border-radius: 8px; background-color: rgb(229, 229, 234); -unity-background-scale-mode: scale-and-crop; }
-.paseo-info__scroll { flex-grow: 1; flex-shrink: 1; }
-.paseo-info__row { flex-direction: row; align-items: center; margin-bottom: 4px; }
-.paseo-info__mark { width: 10px; height: 10px; flex-shrink: 0; margin-right: 12px; border-radius: 5px; background-color: rgb(242, 183, 5); }
-.paseo-info__title { font-size: 26px; color: rgb(11, 60, 93); white-space: normal; flex-shrink: 1; }
-.paseo-info__built { font-size: 19px; color: rgb(63, 63, 70); margin-bottom: 8px; }
-.paseo-info__text { font-size: 20px; color: rgb(20, 20, 22); white-space: normal; margin-top: 8px; margin-bottom: 12px; }
-.paseo-info > .paseo-button { margin-top: 12px; }
+.side { position: absolute; flex-direction: row; align-items: center; padding: 12px 14px; border-radius: 12px; border-width: 2px; border-color: rgb(246, 241, 228); background-color: rgb(21, 68, 124); }
+.side__name { font-size: 24px; letter-spacing: 1px; color: rgb(246, 241, 228); margin: 0 6px; white-space: nowrap; }
+.side__icon { width: 30px; height: 30px; -unity-background-image-tint-color: rgb(242, 183, 5); }
 
-/* Help sheet: dark scrim and a white card with three numbered steps and one tip. */
-.paseo-helpsheet { position: absolute; left: 0; top: 0; right: 0; bottom: 0; justify-content: flex-end; background-color: rgba(4, 20, 33, 0.6); }
-.paseo-helpcard { margin: 8px; padding: 20px; border-radius: 16px; flex-shrink: 1; background-color: rgb(245, 242, 234); }
-.paseo-helpcard__scroll { flex-grow: 0; flex-shrink: 1; }
-.paseo-helpcard__title { margin: 0 0 16px 0; padding: 0; font-size: 26px; color: rgb(11, 60, 93); white-space: normal; }
-.paseo-helpstep { flex-direction: row; align-items: center; margin-bottom: 14px; }
-.paseo-helpstep__number { width: 40px; height: 40px; flex-shrink: 0; margin: 0 14px 0 0; padding: 0; border-radius: 8px; background-color: rgb(11, 60, 93); color: rgb(255, 255, 255); font-size: 21px; -unity-text-align: middle-center; }
-.paseo-helpstep__text { flex-shrink: 1; margin: 0; padding: 0; font-size: 21px; color: rgb(20, 20, 22); white-space: normal; }
-.paseo-helptip { margin-bottom: 4px; padding: 14px 16px; border-radius: 8px; background-color: rgb(234, 228, 214); }
-.paseo-helptip__lead { margin: 0; padding: 0; font-size: 19px; color: rgb(20, 20, 22); }
-.paseo-helptip__text { margin: 2px 0 0 0; padding: 0; font-size: 19px; color: rgb(63, 63, 70); white-space: normal; }
-.paseo-helpcard > .paseo-button { margin-top: 12px; }
+.tag { position: absolute; border-radius: 10px; background-color: rgb(21, 68, 124); color: rgb(246, 241, 228); font-size: 20px; letter-spacing: 1px; white-space: nowrap; overflow: hidden; }
+.tag:hover { background-color: rgb(21, 68, 124); }
+.tag--on, .tag--on:hover { background-color: rgb(242, 183, 5); color: rgb(20, 38, 61); }
+.tag__rule { position: absolute; left: 1px; right: 1px; top: 1px; bottom: 1px; border-width: 2px; border-color: rgb(246, 241, 228); border-radius: 9px; }
 
-/* Landscape (width above height): everything floats centred, 480 px at most, 16 px from the bottom. */
-.paseo--landscape .paseo-welcome__topo { left: 0; right: auto; top: 0; bottom: 0; width: 410px; height: auto; background-image: url("Marca/carta-coquimbo-horizontal.png"); }
-.paseo--landscape .paseo-welcome__content { padding: 10px 20px 10px 352px; }
-/* Landscape is short (390 points less the safe area): nothing may shrink, or the lines overlap. */
-.paseo--landscape .paseo-welcome__content > *, .paseo--landscape .paseo-welcome__main > * { flex-shrink: 0; }
-.paseo--landscape .paseo-welcome__main { margin-top: 6px; justify-content: center; }
-.paseo--landscape .paseo-welcome__spacer { flex-grow: 1; min-height: 4px; }
-.paseo--landscape .paseo-welcome__title { font-size: 24px; }
-.paseo--landscape .paseo-welcome__subtitle { font-size: 18px; margin-top: 4px; }
-.paseo--landscape .paseo-welcome__note { font-size: 17px; margin: 4px 0 6px 0; }
-.paseo--landscape .campus-welcome-actions { flex-direction: row; align-items: stretch; }
-.paseo--landscape .campus-welcome-actions .paseo-button { flex-grow: 1; flex-basis: 0; margin-top: 0; height: 52px; }
-.paseo--landscape .campus-welcome-actions .paseo-button.campus-welcome-replay { margin-left: 8px; font-size: 16px; }
-/* Landscape: the UCN logo goes under the button, in the text column, off the chart. */
-.paseo--landscape .paseo-welcome__footer { margin-top: 8px; justify-content: flex-start; }
-.paseo--landscape .paseo-welcome__ucn { width: 32px; height: 32px; }
-.paseo--landscape .paseo-welcome__university-city { display: none; }
+/* Choosing the year: the signpost. */
+.chooser { background-color: rgba(4, 14, 26, 0.45); }
+.signs { position: absolute; align-items: stretch; }
+.signs__pole { position: absolute; width: 10px; border-radius: 5px; background-color: rgb(180, 185, 192); border-left-width: 3px; border-right-width: 3px; border-color: rgb(120, 128, 138); }
+.sign { position: relative; flex-shrink: 0; align-items: center; justify-content: center; }
+.sign__year { font-size: 40px; letter-spacing: 2px; color: rgb(246, 241, 228); -unity-text-align: middle-center; }
+.sign__year--current { color: rgb(21, 68, 124); }
+.sign__anchor { position: absolute; width: 26px; height: 33px; top: 50%; margin-top: -16px; -unity-background-image-tint-color: rgb(21, 68, 124); }
+.sign__anchor--right { right: 22px; }
+.sign__anchor--left { left: 22px; }
+.history-btn { position: absolute; font-size: 23px; }
 
-.paseo--landscape .paseo-finder { left: 26%; right: 26%; top: 20%; bottom: 32%; }
-.paseo--landscape .paseo-heading { top: 66px; }
-.paseo--landscape .paseo-heading__year { font-size: 44px; }
-.paseo--landscape .paseo-top { left: 140px; right: 84px; top: 8px; align-items: center; }
-.paseo--landscape .paseo-camera--team .paseo-top { top: 8px; left: 140px; right: 84px; align-items: center; }
-.paseo--landscape .paseo-bottom { left: 12px; right: 84px; bottom: 12px; align-items: center; }
-.paseo--landscape .paseo-gauge__tab { top: 34%; }
-.paseo--landscape .paseo-bottom > * { width: 480px; max-width: 100%; }
-.paseo--landscape .paseo-info { top: 12px; bottom: 16px; }
-.paseo--landscape .paseo-info__body { flex-direction: row; }
-.paseo--landscape .paseo-info__photo { width: 260px; height: auto; margin: 0 16px 0 0; }
-.paseo--landscape .paseo-helpsheet { justify-content: center; }
-.paseo--landscape .paseo-helpcard { margin: 8px 12px 8px 12px; padding: 14px 18px 14px 18px; }
-.paseo--landscape .paseo-helpcard__title { margin-bottom: 8px; }
-.paseo--landscape .paseo-helpcard__steps { flex-direction: row; }
-.paseo--landscape .paseo-helpstep { flex-direction: column; align-items: flex-start; flex-grow: 1; flex-basis: 0; margin: 0 8px 0 0; }
-.paseo--landscape .paseo-helpstep__number { margin: 0 0 6px 0; }
-.paseo--landscape .paseo-helptip { flex-direction: row; align-items: flex-start; margin-top: 8px; padding: 10px 16px; }
-.paseo--landscape .paseo-helptip__lead { margin-right: 8px; }
-.paseo--landscape .paseo-helptip__text { flex-shrink: 1; margin-top: 0; }
-.paseo--landscape .paseo-helpcard > .paseo-button { margin-top: 8px; }
-.paseo--landscape .paseo-camera--drawer .paseo-bottom { right: 150px; opacity: 1; }
+/* Travelling: the counting year and the anchor going down. */
+.travel__box { position: absolute; align-items: center; }
+.travel__year { padding: 0 28px; border-radius: 16px; border-width: 3px; border-color: rgb(246, 241, 228); background-color: rgb(21, 68, 124); color: rgb(246, 241, 228); font-size: 80px; letter-spacing: 4px; -unity-text-align: middle-center; }
+.travel__year--low { font-size: 56px; }
+.travel__drop { position: absolute; align-items: center; }
+.travel__anchor { width: 56px; height: 71px; }
+
+/* Cream sheets */
+.scrim { background-color: rgba(4, 14, 26, 0.5); }
+.scrim--centred { align-items: center; justify-content: center; }
+.paper { position: absolute; border-radius: 16px; overflow: hidden; background-color: rgb(246, 241, 228); }
+.paper--card { position: relative; }
+.paper__head { flex-direction: row; align-items: center; flex-shrink: 0; padding: 12px 10px 12px 18px; background-image: url("Enlozado/esmalte-azul.png"); -unity-background-scale-mode: stretch-to-fill; }
+.paper__title { flex-grow: 1; flex-shrink: 1; font-size: 30px; letter-spacing: 1px; color: rgb(246, 241, 228); -unity-text-align: middle-left; }
+.paper__close { width: 48px; height: 48px; flex-shrink: 0; margin-left: 10px; align-items: center; justify-content: center; border-width: 2px; border-color: rgb(246, 241, 228); border-radius: 10px; }
+.paper__close-icon { width: 28px; height: 28px; }
+.paper__body { flex-grow: 1; flex-shrink: 1; padding: 14px 18px 6px 18px; }
+.paper__foot { flex-shrink: 0; padding: 10px 16px 14px 16px; }
+.paper__foot > .btn { margin-bottom: 4px; }
+.paper__foot--row { flex-direction: row; align-items: center; }
+.paper__foot--row > .btn { flex-grow: 1; flex-basis: 0; margin: 0 4px; }
+.paper-side { justify-content: center; }
+.paper--low .paper__head { padding-top: 6px; padding-bottom: 6px; }
+.paper--low .paper__body { padding-top: 8px; }
+.paper--low .paper__foot { padding-top: 4px; padding-bottom: 8px; }
+.step { flex-direction: row; align-items: center; margin-bottom: 14px; }
+.step__circle { width: 38px; height: 38px; flex-shrink: 0; margin-right: 12px; border-radius: 19px; align-items: center; justify-content: center; background-color: rgb(21, 68, 124); }
+.step__number { font-size: 24px; color: rgb(246, 241, 228); -unity-text-align: middle-center; }
+.step__text { flex-shrink: 1; font-size: 19px; color: rgb(20, 38, 61); }
+.paper--low .step { margin-bottom: 6px; }
+.paper--low .step__text { font-size: 17px; }
+.tip { flex-direction: row; align-items: center; padding: 10px 14px; border-radius: 10px; margin-bottom: 8px; background-color: rgb(233, 226, 208); }
+.tip__icon { width: 26px; height: 26px; margin-right: 10px; -unity-background-image-tint-color: rgb(21, 68, 124); }
+.tip__text { flex-shrink: 1; font-size: 17px; color: rgb(20, 38, 61); }
+.history__photo { flex-shrink: 0; margin-bottom: 12px; border-radius: 12px; -unity-background-scale-mode: scale-and-crop; }
+.history__built { font-size: 24px; letter-spacing: 1px; color: rgb(21, 68, 124); margin-bottom: 6px; }
+.history__text { font-size: 19px; color: rgb(20, 38, 61); margin-bottom: 10px; }
+.history__note { font-size: 16px; color: rgb(81, 96, 121); margin-bottom: 8px; }
+.plan { flex-shrink: 0; border-radius: 12px; background-color: rgb(233, 226, 208); }
+.plan__name { position: absolute; padding: 0; margin: 0; font-size: 19px; color: rgb(20, 38, 61); -unity-text-align: middle-center; white-space: nowrap; }
+.plan__north { position: absolute; right: 16px; bottom: 6px; width: 16px; font-size: 17px; color: rgb(20, 38, 61); -unity-text-align: middle-center; }
+.map__note { font-size: 17px; color: rgb(20, 38, 61); margin: 10px 0 6px 0; }
+.map__row { flex-direction: row; align-items: center; }
+.map__side { width: 196px; flex-shrink: 0; margin-left: 14px; }
+
+/* Team (DEV only) */
+.team-tag { position: absolute; width: 56px; height: 52px; align-items: flex-start; justify-content: center; }
+.team-tag__chip { padding: 4px 8px; border-radius: 6px; background-color: rgb(20, 26, 34); color: rgb(255, 157, 77); font-size: 14px; letter-spacing: 1px; }
+.team-pill-row { position: absolute; left: 0; right: 0; align-items: center; }
+.team-pill { flex-direction: row; align-items: center; max-width: 92%; padding: 8px 14px; border-radius: 10px; background-color: rgba(20, 26, 34, 0.94); }
+.team-pill__dot { width: 9px; height: 9px; border-radius: 5px; margin-right: 8px; flex-shrink: 0; background-color: rgb(255, 157, 77); }
+.team-pill__dot--good { background-color: rgb(89, 208, 138); }
+.team-pill__text { font-size: 14px; color: rgb(238, 243, 248); flex-shrink: 1; }
+.dock { position: absolute; overflow: hidden; background-color: rgb(20, 26, 34); }
+.dock--sheet { border-top-left-radius: 18px; border-top-right-radius: 18px; }
+.dock--side { border-top-left-radius: 16px; border-bottom-left-radius: 16px; }
+.dock__head { flex-direction: row; align-items: center; flex-shrink: 0; padding: 8px 14px; border-bottom-width: 1px; border-color: rgb(43, 53, 65); }
+.dock__titles { flex-grow: 1; flex-shrink: 1; }
+.dock__title { font-size: 19px; color: rgb(238, 243, 248); -unity-text-align: middle-left; }
+.dock__sub { font-size: 13px; color: rgb(159, 176, 195); -unity-text-align: middle-left; }
+.dock__body { flex-grow: 1; flex-shrink: 1; padding: 8px 14px; }
+.dock__foot { flex-shrink: 0; padding: 8px 14px; border-top-width: 1px; border-color: rgb(43, 53, 65); }
+.dock__columns { flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
+.dock__columns > .block { width: 48.5%; }
+.block { flex-shrink: 0; margin-bottom: 10px; }
+.block__name { font-size: 13px; letter-spacing: 1px; color: rgb(159, 176, 195); margin-bottom: 6px; }
+.team-btn { height: 48px; flex-shrink: 0; padding: 0 10px; border-width: 1px; border-color: rgb(58, 71, 86); border-radius: 10px; background-color: rgb(34, 44, 56); color: rgb(238, 243, 248); font-size: 15px; white-space: nowrap; overflow: hidden; }
+.team-btn:hover { background-color: rgb(34, 44, 56); }
+.team-btn--primary, .team-btn--primary:hover { border-color: rgb(255, 157, 77); background-color: rgb(255, 157, 77); color: rgb(26, 18, 6); }
+.team-btn--stop, .team-btn--stop:hover { border-color: rgb(192, 43, 43); background-color: rgb(192, 43, 43); color: rgb(255, 255, 255); height: 56px; font-size: 17px; }
+.team-row { flex-direction: row; }
+.team-row > .team-btn { flex-grow: 1; flex-basis: 0; margin-right: 8px; }
+.team-row > .team-btn--last { margin-right: 0; }
+.team-row--steps { margin-bottom: 6px; }
+.segmented { flex-direction: row; flex-shrink: 0; padding: 4px; border-radius: 10px; background-color: rgb(13, 18, 24); margin-bottom: 6px; }
+.segmented > .seg { flex-grow: 1; flex-basis: 0; height: 44px; border-radius: 8px; color: rgb(238, 243, 248); font-size: 15px; }
+.segmented > .seg--on, .segmented > .seg--on:hover { background-color: rgb(255, 157, 77); color: rgb(26, 18, 6); }
+.team-status { flex-direction: row; align-items: center; flex-shrink: 0; padding: 10px 12px; margin-bottom: 10px; border-radius: 10px; background-color: rgb(13, 18, 24); }
+.team-status__text { flex-grow: 1; flex-shrink: 1; font-size: 14px; color: rgb(238, 243, 248); }
+.team-note { font-size: 13px; color: rgb(159, 176, 195); margin-top: 4px; }
+.team-line { flex-direction: row; justify-content: space-between; padding: 6px 0; border-bottom-width: 1px; border-color: rgb(43, 53, 65); }
+.team-line__name { font-size: 14px; color: rgb(159, 176, 195); flex-shrink: 0; margin-right: 10px; }
+.team-line__value { font-size: 14px; color: rgb(238, 243, 248); flex-shrink: 1; -unity-text-align: middle-right; }
+.team-close { width: 48px; height: 48px; flex-shrink: 0; margin-left: 8px; align-items: center; justify-content: center; border-width: 1px; border-color: rgb(58, 71, 86); border-radius: 10px; }
+.team-close__icon { width: 24px; height: 24px; -unity-background-image-tint-color: rgb(238, 243, 248); }
+.team-bar { position: absolute; padding: 10px; border-radius: 14px; background-color: rgb(20, 26, 34); }
+.team-bar__text { font-size: 14px; color: rgb(238, 243, 248); margin-bottom: 8px; }
+.team-rec { position: absolute; flex-direction: row; align-items: center; height: 40px; padding: 0 12px; border-radius: 10px; background-color: rgba(20, 26, 34, 0.94); }
+.team-rec__dot { width: 11px; height: 11px; margin-right: 8px; border-radius: 6px; background-color: rgb(255, 75, 75); }
+.team-rec__text { font-size: 14px; color: rgb(238, 243, 248); }
+.calib-pick { flex-grow: 1; flex-shrink: 1; flex-direction: row; align-items: center; height: 48px; }
+.calib-pick__name { font-size: 17px; color: rgb(238, 243, 248); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -unity-text-align: middle-left; }
+.calib-pick__icon { width: 20px; height: 20px; margin-left: 8px; -unity-background-image-tint-color: rgb(159, 176, 195); }
+.calib-row { flex-direction: row; align-items: center; margin-bottom: 6px; }
+.calib-row__name { width: 76px; flex-shrink: 0; font-size: 14px; color: rgb(159, 176, 195); }
+.calib-row > .team-btn { flex-grow: 1; flex-basis: 0; margin-left: 8px; }
+.calib-dialog { position: absolute; padding: 16px; border-radius: 14px; background-color: rgb(20, 26, 34); }
+.calib-dialog__title { font-size: 18px; color: rgb(238, 243, 248); margin-bottom: 4px; }
+.calib-dialog .unity-text-field { margin: 8px 0 12px 0; }
+.calib-dialog .unity-text-field__input { min-height: 48px; padding: 0 12px; border-width: 2px; border-color: rgb(255, 157, 77); border-radius: 10px; background-color: rgb(13, 18, 24); color: rgb(238, 243, 248); font-size: 16px; }
+
+.team-stop { position: absolute; }
+
+/* A thin scroll bar without arrows where a sheet may not fit its text. */
+.paper__body .unity-scroller--vertical { width: 8px; min-width: 8px; border-width: 0; background-color: rgba(0, 0, 0, 0); }
+.paper__body .unity-scroller__low-button, .paper__body .unity-scroller__high-button { display: none; }
+.paper__body .unity-scroller__slider { margin: 0; min-width: 8px; }
+.paper__body .unity-base-slider__tracker { border-width: 0; background-color: rgba(0, 0, 0, 0); }
+.paper__body .unity-base-slider__dragger { width: 4px; left: 2px; margin-left: 0; border-width: 0; border-radius: 2px; background-color: rgba(21, 68, 124, 0.45); }
+
+/* A phone lying down: the calibration rows have to fit without scrolling. */
+.dock--low .dock__head { padding-top: 4px; padding-bottom: 4px; }
+.dock--low .dock__body { padding-top: 4px; padding-bottom: 0; }
+.dock--low .dock__foot { padding-top: 4px; padding-bottom: 4px; }
+.dock--low .team-btn { height: 40px; }
+.dock--low .calib-row { margin-bottom: 4px; }
+.dock--low .team-row--steps { margin-bottom: 4px; }
+.dock--low .team-note { font-size: 12px; margin-top: 2px; }
+
+/* A message stands in the middle of its plate, so both sides weigh the same. */
+.plate--message, .plate--centred { justify-content: center; }
+.plate--message .plate__words, .plate--centred .plate__words { flex-grow: 0; }
+/* A name keeps its whole width when it is centred: shrinking would cut it short. */
+.plate--centred .plate__words { flex-shrink: 0; max-width: 272px; }
+/* Spaced letters are left out when a label measures itself, which would cut a centred name short. */
+.plate--centred .plate__name { letter-spacing: 0; }
+.map__note { -unity-text-align: middle-center; }
+
+/* Soft changes (PaseoUiKit.SetHidden): what appears rises a little and fades in, what leaves fades out faster. */
+.fx { transition-property: opacity, translate, scale; transition-duration: 0.24s; transition-timing-function: ease-out-cubic; }
+.fx--off { opacity: 0; translate: 0 16px; }
+.fx.is-leaving { opacity: 0; translate: 0 10px; transition-duration: 0.16s; transition-timing-function: ease-in; }
+.fx-side.fx--off, .fx-side.is-leaving { translate: 28px 0; }
+.fx-fade.fx--off, .fx-fade.is-leaving { translate: 0 0; }
+.btn.fx:active { transition-duration: 0.12s; }

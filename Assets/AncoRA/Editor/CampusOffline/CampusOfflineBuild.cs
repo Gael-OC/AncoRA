@@ -18,6 +18,26 @@ using Object = UnityEngine.Object;
 
 namespace AncorRA.Editor
 {
+    public enum CampusBuildProfile { Dev, Normal }
+
+    public readonly struct CampusProfileSpec
+    {
+        public readonly CampusBuildProfile Profile;
+        public readonly string ProductName;
+        public readonly string ApplicationId;
+        public readonly string OutputApk;
+        public readonly BuildOptions Options;
+
+        public CampusProfileSpec(CampusBuildProfile profile, string productName, string applicationId, string outputApk, BuildOptions options)
+        {
+            Profile = profile;
+            ProductName = productName;
+            ApplicationId = applicationId;
+            OutputApk = outputApk;
+            Options = options;
+        }
+    }
+
     public static class CampusOfflineBuild
     {
         const string ScenePath = "Assets/Scenes/PaseoIngenieria.unity";
@@ -25,6 +45,24 @@ namespace AncorRA.Editor
         const string Ui = "Assets/AncoRA/Paseo/_Ui/";
         const string Data = "Assets/CampusData/";
         static readonly string[] Expected = { "CienciasBasicas", "EIC", "Teologia", "X1" };
+        internal static CampusBuildProfile? ActiveBuildProfile;
+
+        public static CampusProfileSpec SpecFor(CampusBuildProfile profile) => profile switch
+        {
+            CampusBuildProfile.Dev => new CampusProfileSpec(
+                CampusBuildProfile.Dev,
+                "AncoRA Paseo DEV",
+                "com.ancora.ucnar.paseo.dev",
+                "Builds/Android/Dev/AncoRA-Paseo-Dev.apk",
+                BuildOptions.Development | BuildOptions.StrictMode),
+            CampusBuildProfile.Normal => new CampusProfileSpec(
+                CampusBuildProfile.Normal,
+                "AncoRA Paseo",
+                "com.ancora.ucnar.paseo",
+                "Builds/Android/Release/AncoRA-Paseo.apk",
+                BuildOptions.None),
+            _ => throw new ArgumentOutOfRangeException(nameof(profile), profile, null),
+        };
 
         [Serializable]
         sealed class BoxAdjustments { public BoxAdjustment[] cajas; }
@@ -73,9 +111,7 @@ namespace AncorRA.Editor
             var document = all.Single(t => t.GetComponent<UIDocument>() != null);
             document.GetComponent<UIDocument>().panelSettings = PaseoSetup.LoadOrCreatePanelSettings();
             GetOrAdd<CampusOfflineUi>(document.gameObject).Configure(controller,
-                AssetDatabase.LoadAssetAtPath<StyleSheet>(Ui + "Paseo.uss"),
-                AssetDatabase.LoadAssetAtPath<Font>(Ui + "Fuentes/Inter-Regular.ttf"),
-                AssetDatabase.LoadAssetAtPath<Font>(Ui + "Fuentes/Inter-SemiBold.ttf"));
+                AssetDatabase.LoadAssetAtPath<StyleSheet>(Ui + "Paseo.uss"));
             ApplyBoxAdjustments(buildings);
             Directory.CreateDirectory(ModelPath);
             foreach (var b in buildings)
@@ -189,48 +225,126 @@ namespace AncorRA.Editor
             foreach (var model in models.Where(m => m != null).Distinct()) Object.DestroyImmediate(model.gameObject);
         }
 
-        public static void Android()
+        [MenuItem("AncoRA/Paseo/Compilar APK DEV")]
+        public static void BuildDevAndroid() => BuildProfile(CampusBuildProfile.Dev, Environment.GetEnvironmentVariable("ANCORA_OFFLINE_APK"));
+
+        [MenuItem("AncoRA/Paseo/Compilar APK NORMAL (Release)")]
+        public static void BuildNormalAndroid() => BuildProfile(CampusBuildProfile.Normal, Environment.GetEnvironmentVariable("ANCORA_RELEASE_APK"));
+
+        // Habitual DEV entry point: never turns silently into a release build.
+        public static void Android() => BuildDevAndroid();
+
+        internal static void BuildProfile(CampusBuildProfile profile, string apkOverride = null)
         {
+            var spec = SpecFor(profile);
+            var apk = string.IsNullOrEmpty(apkOverride) ? spec.OutputApk : apkOverride;
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(apk)));
             Prepare();
             PaseoIcon.Apply();
-            var apk = Environment.GetEnvironmentVariable("ANCORA_OFFLINE_APK");
-            if (string.IsNullOrEmpty(apk)) throw new InvalidOperationException("Falta ANCORA_OFFLINE_APK.");
-            PlayerSettings.productName = "AncoRA Campus Offline DEV";
-            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "cl.ancora.campusoffline");
-            PlayerSettings.bundleVersion = "0.6.6";
-            PlayerSettings.Android.bundleVersionCode = 13;
-            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
-            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
-            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
-            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
-            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
-            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3 });
-            PlayerSettings.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
-            PlayerSettings.Android.useCustomKeystore = false;
-            EditorUserBuildSettings.buildAppBundle = false;
-            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+
+            var prevName = PlayerSettings.productName;
+            var prevId = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
+            var prevVersion = PlayerSettings.bundleVersion;
+            var prevCode = PlayerSettings.Android.bundleVersionCode;
+            var prevCustomKey = PlayerSettings.Android.useCustomKeystore;
+            var prevBundle = EditorUserBuildSettings.buildAppBundle;
+            var prevDefines = PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Android);
+            var tour = Object.FindAnyObjectByType<CampusOfflineTour>();
+            var prevReplay = tour != null ? new SerializedObject(tour).FindProperty("bundledReplay")?.objectReferenceValue : null;
+            var prevReplayPath = prevReplay != null ? AssetDatabase.GetAssetPath(prevReplay) : null;
+
+            try
             {
-                scenes = new[] { ScenePath }, target = BuildTarget.Android, locationPathName = apk,
-                options = BuildOptions.Development | BuildOptions.StrictMode
-            });
-            if (report.summary.result != BuildResult.Succeeded)
-                throw new InvalidOperationException($"Build Android: {report.summary.result}.");
-            Debug.Log($"[AncoRA Offline] Android ARM64: {report.summary.totalSize} bytes.");
+                CampusOfflineManifest.ValidateProfile(profile, BuildTarget.Android, spec.Options, prevDefines);
+                ActiveBuildProfile = profile;
+                if (profile == CampusBuildProfile.Normal && tour != null)
+                {
+                    var so = new SerializedObject(tour);
+                    var prop = so.FindProperty("bundledReplay");
+                    if (prop != null) { prop.objectReferenceValue = null; so.ApplyModifiedPropertiesWithoutUndo(); }
+                    EditorSceneManager.SaveScene(tour.gameObject.scene);
+                }
+
+                PlayerSettings.productName = spec.ProductName;
+                PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, spec.ApplicationId);
+                PlayerSettings.bundleVersion = "0.7.0";
+                PlayerSettings.Android.bundleVersionCode = 34;
+                PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+                PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
+                PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+                PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+                PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+                PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3 });
+                PlayerSettings.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
+                PlayerSettings.Android.useCustomKeystore = false;
+                EditorUserBuildSettings.buildAppBundle = false;
+                var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+                {
+                    scenes = new[] { ScenePath }, target = BuildTarget.Android, locationPathName = apk,
+                    options = spec.Options
+                });
+                if (report.summary.result != BuildResult.Succeeded)
+                    throw new InvalidOperationException($"Build Android ({profile}): {report.summary.result}.");
+                Debug.Log($"[AncoRA] Android {profile} ({spec.ApplicationId}): {apk} ({report.summary.totalSize} bytes).");
+            }
+            finally
+            {
+                ActiveBuildProfile = null;
+                if (profile == CampusBuildProfile.Normal && !string.IsNullOrEmpty(prevReplayPath))
+                {
+                    var reopened = EditorSceneManager.OpenScene(ScenePath);
+                    var restoredTour = Object.FindAnyObjectByType<CampusOfflineTour>();
+                    if (restoredTour != null)
+                    {
+                        var so = new SerializedObject(restoredTour);
+                        var prop = so.FindProperty("bundledReplay");
+                        if (prop != null)
+                        {
+                            prop.objectReferenceValue = AssetDatabase.LoadAssetAtPath<Object>(prevReplayPath);
+                            so.ApplyModifiedPropertiesWithoutUndo();
+                            EditorSceneManager.SaveScene(reopened);
+                        }
+                    }
+                }
+                PlayerSettings.productName = prevName;
+                PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, prevId);
+                PlayerSettings.bundleVersion = prevVersion;
+                PlayerSettings.Android.bundleVersionCode = prevCode;
+                PlayerSettings.Android.useCustomKeystore = prevCustomKey;
+                EditorUserBuildSettings.buildAppBundle = prevBundle;
+                PlayerSettings.SetScriptingDefineSymbols(NamedBuildTarget.Android, prevDefines);
+            }
         }
     }
-    // Keep the development player offline even if Unity or another Android library adds INTERNET.
+    // Strip INTERNET/ACCESS_NETWORK_STATE on all profiles and enforce DEV/NORMAL build guards.
     public sealed class CampusOfflineManifest : IPreprocessBuildWithReport, IPostGenerateGradleAndroidProject
     {
         public int callbackOrder => 1000;
 
-        internal static void RequireDev(BuildTarget target, BuildOptions options)
+        internal static void ValidateProfile(CampusBuildProfile profile, BuildTarget target, BuildOptions options, string defineSymbols)
         {
-            if (target != BuildTarget.Android || (options & BuildOptions.Development) == 0)
-                throw new BuildFailedException("Campus Offline se compila como Android DEV.");
+            if (target != BuildTarget.Android)
+                throw new BuildFailedException($"El perfil {profile} solo admite Android.");
+            if (profile == CampusBuildProfile.Dev)
+            {
+                if ((options & BuildOptions.Development) == 0)
+                    throw new BuildFailedException("El perfil DEV requiere BuildOptions.Development.");
+                return;
+            }
+            const BuildOptions forbidden = BuildOptions.Development | BuildOptions.AllowDebugging | BuildOptions.ConnectWithProfiler;
+            if ((options & forbidden) != 0)
+                throw new BuildFailedException($"El perfil NORMAL prohíbe opciones DEV: {options & forbidden}.");
+            if (!string.IsNullOrEmpty(defineSymbols) && defineSymbols.Split(';').Any(s => s.Trim() == "ANCORA_CAPTURE"))
+                throw new BuildFailedException("El perfil NORMAL prohíbe el símbolo ANCORA_CAPTURE.");
         }
 
-        public void OnPreprocessBuild(BuildReport report) =>
-            RequireDev(report.summary.platform, report.summary.options);
+        public void OnPreprocessBuild(BuildReport report)
+        {
+            var profile = CampusOfflineBuild.ActiveBuildProfile ??
+                ((report.summary.options & BuildOptions.Development) != 0 ? CampusBuildProfile.Dev : CampusBuildProfile.Normal);
+            ValidateProfile(profile, report.summary.platform, report.summary.options,
+                PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Android));
+        }
 
         public void OnPostGenerateGradleAndroidProject(string unityLibrary)
         {
@@ -252,7 +366,7 @@ namespace AncorRA.Editor
                             new XAttribute(tools + "node", "remove")));
                     }
                 }
-                if (path == library)
+                if (path == library && CampusOfflineBuild.ActiveBuildProfile != CampusBuildProfile.Normal)
                 {
                     var application = doc.Root.Element("application") ?? new XElement("application");
                     if (application.Parent == null) doc.Root.Add(application);

@@ -20,8 +20,8 @@ namespace AncorRA.AR
 
         string WalkDirectory => Path.Combine(Application.persistentDataPath, "CampusRecorridos");
         public bool IsRecording => recording?.Active == true;
-        public bool CanRecordWalk => begun && !paused && !replayMode && !calibrating && !exportingWalk;
-        public bool HasRecordedWalk => lastWalk != null;
+        public bool CanRecordWalk => PaseoDebug.Enabled && begun && !paused && !replayMode && !calibrating && !exportingWalk;
+        public bool HasRecordedWalk => PaseoDebug.Enabled && lastWalk != null;
         public int RecordedPhotos => recording?.Frames ?? 0;
         public string WalkMessage { get; private set; } = "";
 

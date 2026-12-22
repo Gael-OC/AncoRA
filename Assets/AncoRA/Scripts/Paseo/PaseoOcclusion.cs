@@ -27,8 +27,17 @@ namespace AncorRA.AR
         bool hasDisplay;
 
         PaseoOcclusionMode preferred;
-        bool suspended;
-        public PaseoOcclusionMode Mode => suspended ? PaseoOcclusionMode.Off : preferred;
+        bool suspended, replaying;
+        public PaseoOcclusionMode Mode => suspended || replaying ? PaseoOcclusionMode.Off : preferred;
+
+        // A replay has neither camera nor depth. With the depth still running, the whole screen ended up drawn in a corner,
+        // at the size of the depth picture (160×90).
+        internal void SuspendForReplay(bool value)
+        {
+            if (replaying == value) return;
+            replaying = value;
+            if (isActiveAndEnabled && manager != null) ApplyMode();
+        }
 
         // Temporarily disable both depth paths without overwriting the visitor's settings.
         internal void SuspendForStreet(bool value)
