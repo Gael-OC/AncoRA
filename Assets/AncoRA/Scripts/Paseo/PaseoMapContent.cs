@@ -91,6 +91,18 @@ namespace AncorRA.AR
             epochModels != null && (int)value < epochModels.Length ? epochModels[(int)value] : null;
         public bool DiagnosticBoxShown => showDiagnosticBox;
 
+        bool boxForTeamOnly;
+
+        /// <summary>
+        /// The box is a tool of the team: off, it is never drawn, not even standing in for a model that has not loaded.
+        /// The building still counts as drawn (its name and its choice do not depend on the box).
+        /// </summary>
+        public void SetTeamBox(bool allowed)
+        {
+            boxForTeamOnly = !allowed;
+            SetVisible(shown);
+        }
+
         public void SetDiagnosticBox(bool value)
         {
             showDiagnosticBox = value;
@@ -286,7 +298,7 @@ namespace AncorRA.AR
         public void SetVisible(bool visible)
         {
             shown = visible;
-            box.SetVisible(visible && !boxHidden && (!HasModels || showDiagnosticBox));
+            box.SetVisible(visible && !boxHidden && !boxForTeamOnly && (!HasModels || showDiagnosticBox));
             ApplyModels();
         }
     }

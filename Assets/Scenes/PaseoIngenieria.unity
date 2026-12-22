@@ -271,8 +271,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AncorRA.AR.CampusOfflineUi
   tour: {fileID: 1326531035}
   styleSheet: {fileID: 7433441132597879392, guid: 8f0c5d1809788ea4d9edd65a7c1c342d, type: 3}
-  regularFont: {fileID: 12800000, guid: 4786cdceb21939f4aa66fb7ad6eb84a9, type: 3}
-  strongFont: {fileID: 12800000, guid: 9b6cb5f9012638545ba21716be698167, type: 3}
 --- !u!1 &915302330
 GameObject:
   m_ObjectHideFlags: 0

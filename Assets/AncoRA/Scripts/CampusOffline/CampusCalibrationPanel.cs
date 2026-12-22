@@ -1,22 +1,25 @@
 using System;
 using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace AncorRA.AR
 {
+    /// <summary>
+    /// The team's box calibration (DEV only): move, resize and turn a building box while looking at it, check it without the
+    /// panel and save a view with a note. Laid out like the team panel (PaseoTeamView).
+    /// </summary>
     internal sealed class CampusCalibrationPanel
     {
         readonly CampusOfflineTour tour;
         readonly PaseoCameraView camera;
-        readonly Label target, values, positionMessage, previewMessage;
-        readonly PopupField<PaseoMapContent> buildings;
+        readonly Label buildingName, values, positionMessage, previewMessage;
+        readonly ScrollView body;
+        readonly VisualElement editor, list, preview, dialog, modes, controls;
         readonly TextField note;
-        readonly VisualElement editor, preview, modes, controls;
         readonly Button capture, undo, restore;
-        readonly Button[] tabs;
+        readonly Button[] tabs, steps;
         PaseoMapContent building;
         PaseoEpoch previousEpoch;
         bool saving, sharing, previewing;
@@ -30,97 +33,129 @@ namespace AncorRA.AR
         {
             this.tour = tour;
             this.camera = camera;
-            Root = new VisualElement { name = "calibrar-cajas" };
-            Root.style.position = Position.Absolute;
-            Root.style.left = 6;
-            Root.style.right = 6;
-            Root.style.bottom = 3;
-            Root.style.maxHeight = Length.Percent(63);
-            editor = new ScrollView { name = "muestra-de-calibracion" };
-            editor.AddToClassList("paseo-section");
-            Root.Add(editor);
-            preview = new VisualElement();
-            preview.AddToClassList("paseo-section");
-            var shortcuts = Row();
-            shortcuts.Add(Button("Volver a ajustar", () => Preview(false)));
-            shortcuts.Add(Button("Guardar vista", Save));
-            preview.Add(shortcuts);
-            previewMessage = PaseoUiKit.Text("", "paseo-sheet__hint");
-            preview.Add(previewMessage);
-            Root.Add(preview);
-            Preview(false);
+            Root = PaseoUiKit.Box("fill team t-ui-strong", "calibrar-cajas");
 
-            var header = Row();
-            target = PaseoUiKit.Text("Calibrar caja", "paseo-section__title", true);
-            target.style.flexGrow = 1;
-            header.Add(target);
-            header.Add(Button("Ver caja", () => Preview(true)));
-            header.Add(Button("Cerrar", Close));
+            editor = PaseoUiKit.Box("dock", "muestra-de-calibracion", blocks: true);
+            PaseoUiKit.Fades(Root);
+            Root.AddToClassList("fx-fade");
+            var header = PaseoUiKit.Box("dock__head");
+            var pick = PaseoUiKit.Button(() => PaseoUiKit.SetHidden(list, !PaseoUiKit.IsHidden(list)), "calib-pick", "edificio-a-calibrar");
+            var titles = PaseoUiKit.Box("dock__titles");
+            buildingName = PaseoUiKit.Text("", "calib-pick__name");
+            values = PaseoUiKit.Text("", "dock__sub t-ui");
+            titles.Add(buildingName);
+            titles.Add(values);
+            pick.Add(titles);
+            pick.Add(PaseoUiKit.Icon("abajo", "calib-pick__icon"));
+            header.Add(pick);
+            var close = PaseoUiKit.Button(Close, "team-close", "cerrar-calibracion");
+            close.Add(PaseoUiKit.Icon("cerrar", "team-close__icon"));
+            header.Add(close);
             editor.Add(header);
 
-            var options = tour.Buildings.ToList();
-            buildings = new PopupField<PaseoMapContent>(options, 0, b => b?.BuildingName, b => b?.BuildingName)
-                { name = "edificio-a-calibrar" };
-            buildings.RegisterValueChangedCallback(e => Select(e.newValue));
-            editor.Add(buildings);
-            values = PaseoUiKit.Text("", "paseo-section__title");
-            editor.Add(values);
-            modes = Row();
-            tabs = new[] { Button("Mover", () => SetMode(0)), Button("Tamaño", () => SetMode(1)), Button("Giro", () => SetMode(2)) };
-            foreach (var button in tabs) modes.Add(button);
-            editor.Add(modes);
-            var steps = Row();
-            foreach (float amount in new[] { .05f, .25f, 1f })
+            body = new ScrollView(ScrollViewMode.Vertical);
+            body.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            body.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+            body.AddToClassList("dock__body");
+            list = PaseoUiKit.Box("block");
+            foreach (var option in tour.Buildings)
             {
-                float next = amount;
-                var button = Button(amount < 1 ? $"{amount * 100:F0} cm" : "1 m", () =>
+                var chosen = option;
+                var button = PaseoTeamView.Team(option.BuildingName, () =>
                 {
-                    step = next;
-                    foreach (var child in steps.Children()) child.EnableInClassList("paseo-pick--on", child.userData is float f && f == step);
+                    Select(chosen);
+                    PaseoUiKit.SetHidden(list, true);
                 });
-                button.userData = amount;
-                button.EnableInClassList("paseo-pick--on", amount == step);
-                steps.Add(button);
+                button.style.marginBottom = 6;
+                list.Add(button);
             }
-            editor.Add(steps);
+            body.Add(list);
+            tabs = new[]
+            {
+                PaseoTeamView.Team("Mover", () => SetMode(0)), PaseoTeamView.Team("Tamaño", () => SetMode(1)),
+                PaseoTeamView.Team("Giro", () => SetMode(2))
+            };
+            modes = PaseoTeamView.Row(tabs);
+            modes.AddToClassList("team-row--steps");
+            body.Add(modes);
+            var amounts = new[] { .05f, .25f, 1f };
+            steps = new Button[amounts.Length];
+            for (int i = 0; i < amounts.Length; i++)
+            {
+                float next = amounts[i];
+                steps[i] = PaseoTeamView.Team(next < 1 ? $"{next * 100:F0} cm" : "1 m", () => SetStep(next));
+                steps[i].userData = next;
+            }
+            var stepRow = PaseoTeamView.Row(steps);
+            stepRow.AddToClassList("team-row--steps");
+            body.Add(stepRow);
             controls = new VisualElement();
-            editor.Add(controls);
-            note = new TextField { label = "Desde dónde", maxLength = 160, name = "nota-de-vista",
-                tooltip = "Ej.: desde la rampa, mirando la esquina norte" };
-            editor.Add(note);
-            var recover = Row();
-            undo = Button("Deshacer cambios", () => SetBox(tour.Calibration.Saved(building.BuildingId)));
-            restore = Button("Usar caja original", () => SetBox(tour.Calibration.Original(building.BuildingId)));
-            recover.Add(undo);
-            recover.Add(restore);
-            editor.Add(recover);
-            capture = Button("Guardar vista con fotos", Save);
-            capture.AddToClassList("paseo-button--primary");
-            editor.Add(capture);
-            positionMessage = PaseoUiKit.Text("", "paseo-sheet__hint");
-            editor.Add(positionMessage);
+            body.Add(controls);
+            positionMessage = PaseoUiKit.Text("", "team-note");
+            body.Add(positionMessage);
+            editor.Add(body);
+
+            var foot = PaseoUiKit.Box("dock__foot");
+            undo = PaseoTeamView.Team("Deshacer", () => SetBox(tour.Calibration.Saved(building.BuildingId)));
+            restore = PaseoTeamView.Team("Original", () => SetBox(tour.Calibration.Original(building.BuildingId)));
+            capture = PaseoTeamView.Team("Guardar", AskNote, primary: true);
+            capture.name = "guardar-vista";
+            foot.Add(PaseoTeamView.Row(undo, restore, PaseoTeamView.Team("Ver caja", () => Preview(true)), capture));
+            editor.Add(foot);
+            Root.Add(editor);
+
+            preview = PaseoUiKit.Box("team-bar", "vista-de-caja", blocks: true);
+            previewMessage = PaseoUiKit.Text("Mira la caja sobre el edificio.", "team-bar__text");
+            preview.Add(previewMessage);
+            preview.Add(PaseoTeamView.Row(PaseoTeamView.Team("Volver a ajustar", () => Preview(false)),
+                PaseoTeamView.Team("Guardar vista", AskNote, primary: true)));
+            Root.Add(preview);
+
+            dialog = PaseoUiKit.Box("calib-dialog", "nota", blocks: true);
+            dialog.Add(PaseoUiKit.Text("¿Desde dónde miras?", "calib-dialog__title"));
+            dialog.Add(PaseoUiKit.Text("Sirve para comparar después. Ej.: desde la rampa, mirando la esquina norte.", "team-note"));
+            note = new TextField { maxLength = 160, name = "nota-de-vista" };
+            dialog.Add(note);
+            dialog.Add(PaseoTeamView.Row(PaseoTeamView.Team("Cancelar", () => PaseoUiKit.SetHidden(dialog, true)),
+                PaseoTeamView.Team("Guardar vista", Save, primary: true)));
+            Root.Add(dialog);
+
+            SetStep(step);
             SetMode(0);
+            Preview(false);
+            PaseoUiKit.SetHidden(list, true);
+            PaseoUiKit.SetHidden(dialog, true);
             PaseoUiKit.SetHidden(Root, true);
         }
 
-        static VisualElement Row()
+        public void Arrange(PaseoScreen s)
         {
-            var row = new VisualElement();
-            row.style.flexDirection = FlexDirection.Row;
-            return row;
-        }
-
-        static Button Button(string text, Action action)
-        {
-            var button = new Button(action) { text = text };
-            button.AddToClassList("paseo-button");
-            button.style.flexGrow = 1;
-            button.style.flexBasis = 0;
-            button.style.minHeight = 38;
-            button.style.height = 38;
-            button.style.marginRight = 3;
-            button.style.fontSize = 14;
-            return button;
+            bool side = s.Land;
+            editor.EnableInClassList("dock--side", side);
+            editor.EnableInClassList("dock--sheet", !side);
+            editor.EnableInClassList("dock--low", s.ShortLand);
+            float aside = side ? Mathf.Max(s.Right, 12f) : 0f;
+            editor.style.paddingBottom = Mathf.Max(s.Bottom, s.ShortLand ? 10f : 14f);
+            editor.style.paddingRight = aside;
+            editor.style.paddingTop = side ? Mathf.Max(s.Top, 10f) : 0f;
+            float width;
+            if (side)
+            {
+                width = Mathf.Min(360f, s.Width * 0.55f);
+                PaseoUiKit.Place(editor, right: 0f, top: 0f, bottom: 0f, width: width + aside);
+                editor.style.maxHeight = StyleKeyword.None;
+                PaseoUiKit.Place(preview, right: s.EdgeRight, bottom: s.EdgeBottom, width: width);
+            }
+            else
+            {
+                width = Mathf.Min(s.Width, 480f);
+                PaseoUiKit.Place(editor, left: (s.Width - width) * 0.5f, bottom: 0f, width: width);
+                editor.style.maxHeight = s.Height * 0.62f;
+                PaseoUiKit.Place(preview, left: (s.Width - width) * 0.5f + PaseoScreen.Margin, bottom: s.EdgeBottom,
+                    width: width - 2f * PaseoScreen.Margin);
+            }
+            float dialogWidth = Mathf.Min(360f, s.Width - 32f);
+            PaseoUiKit.Place(dialog, left: (s.Width - dialogWidth) * 0.5f, top: s.EdgeTop + (s.ShortLand ? 0f : 80f), width: dialogWidth);
         }
 
         public bool Open(PaseoMapContent suggested)
@@ -147,6 +182,8 @@ namespace AncorRA.AR
             tour.SetCalibrationMode(false);
             tour.SetEpoch(previousEpoch);
             camera.SetEpoch(previousEpoch);
+            PaseoUiKit.SetHidden(list, true);
+            PaseoUiKit.SetHidden(dialog, true);
             PaseoUiKit.SetHidden(Root, true);
         }
 
@@ -159,7 +196,7 @@ namespace AncorRA.AR
                 building.SetDiagnosticBox(true);
             }
             building = selected;
-            buildings.SetValueWithoutNotify(selected);
+            buildingName.text = selected.BuildingName;
             note.SetValueWithoutNotify("");
             building.Box.SetOutlineOnly(true);
             RefreshValues();
@@ -183,10 +220,17 @@ namespace AncorRA.AR
             }
         }
 
+        void SetStep(float amount)
+        {
+            step = amount;
+            foreach (var button in steps)
+                button.EnableInClassList("team-btn--primary", button.userData is float f && f == step);
+        }
+
         void SetMode(int next)
         {
             mode = next;
-            for (int i = 0; i < tabs.Length; i++) tabs[i].EnableInClassList("paseo-button--primary", next == i);
+            for (int i = 0; i < tabs.Length; i++) tabs[i].EnableInClassList("team-btn--primary", next == i);
             controls.Clear();
             if (mode == 2)
             {
@@ -208,13 +252,10 @@ namespace AncorRA.AR
 
         void AddSteppers(string label, string less, string more, Action<int> action)
         {
-            var row = Row();
-            var caption = PaseoUiKit.Text(label, "paseo-section__title");
-            caption.style.width = 72;
-            caption.style.alignSelf = Align.Center;
-            row.Add(caption);
-            row.Add(Button(less, () => action(-1)));
-            row.Add(Button(more, () => action(1)));
+            var row = PaseoUiKit.Box("calib-row");
+            row.Add(PaseoUiKit.Text(label, "calib-row__name"));
+            row.Add(PaseoTeamView.Team(less, () => action(-1)));
+            row.Add(PaseoTeamView.Team(more, () => action(1)));
             controls.Add(row);
         }
 
@@ -257,17 +298,23 @@ namespace AncorRA.AR
             values.text = $"{s.x:F2} × {s.y:F2} × {s.z:F2} m · {building.LocalYaw:F0}°";
         }
 
+        void AskNote()
+        {
+            if (!Active || saving) return;
+            PaseoUiKit.SetHidden(dialog, false);
+            note.Focus();
+        }
+
         void Save()
         {
             string view = note.value.Trim();
             if (string.IsNullOrWhiteSpace(view))
             {
-                Preview(false);
-                positionMessage.text = "Escribe desde dónde estás mirando la caja.";
                 note.Focus();
                 return;
             }
             note.Blur();
+            PaseoUiKit.SetHidden(dialog, true);
             var sample = new CampusBoxObservation
             {
                 vista = view, firma_campus = tour.Calibration.Signature,
@@ -287,12 +334,12 @@ namespace AncorRA.AR
             });
         }
 
-        public async void Export(Label message)
+        public async void Export(Action<string> report)
         {
             if (saving || sharing) return;
             if (tour.Calibration.Count == 0)
             {
-                message.text = "Guarda al menos una vista antes de exportar.";
+                report("Guarda al menos una vista antes de exportar.");
                 return;
             }
             sharing = true;
@@ -304,12 +351,12 @@ namespace AncorRA.AR
                 var write = log.PrepareExport();
                 await Task.Run(() => write(path));
                 CampusBoxCalibration.Share(path);
-                message.text = $"ZIP listo · {Path.GetFileName(path)}";
+                report($"ZIP listo · {Path.GetFileName(path)}");
             }
             catch (Exception error)
             {
                 Debug.LogException(error);
-                message.text = $"Error al exportar. {error.Message}";
+                report($"Error al exportar. {error.Message}");
             }
             finally { sharing = false; }
         }

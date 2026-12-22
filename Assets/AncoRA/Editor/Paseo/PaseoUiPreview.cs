@@ -12,108 +12,285 @@ using Object = UnityEngine.Object;
 namespace AncorRA.Editor
 {
     /// <summary>
-    /// Renders the public screens (welcome, camera in each state, help, info sheet) to PNG files in <c>Logs/ui-preview</c> at
-    /// a 1080 × 2400 phone screen in both orientations, scaled by PaseoPanel.asset as on the phone, so a design change can be reviewed without a phone. The views are built
-    /// with the real classes and style sheet in a runtime panel that draws into a RenderTexture; the camera behind them is a
-    /// flat mock, or the photos Logs/ui-preview/fondo-vertical.jpg and fondo-horizontal.jpg when they are there. Needs a graphics device: run Unity in batch mode WITHOUT <c>-nographics</c>:
-    /// <c>Unity.exe -batchmode -projectPath … -executeMethod AncorRA.Editor.PaseoUiPreview.RenderAll -quit</c>.
+    /// Renders every screen of design «Enlozado» to PNG files in <c>Logs/ui-preview</c>, scaled as on a phone
+    /// (PaseoScreen.Scale), upright and lying down, so a change can be reviewed without a phone: all of them on the team's
+    /// phone and the main ones on a small phone and a tablet. The views are the real classes and style sheet in a runtime
+    /// panel that draws into a RenderTexture; the camera behind them is a flat mock, or the photos
+    /// Logs/ui-preview/fondo-vertical.jpg and fondo-horizontal.jpg when they are there. Needs a graphics device: run Unity
+    /// in batch mode WITHOUT <c>-nographics</c>:
+    /// <c>Unity -batchmode -projectPath … -executeMethod AncorRA.Editor.PaseoUiPreview.RenderAll -quit</c>.
     /// </summary>
     public static class PaseoUiPreview
     {
         const string OutFolder = "Logs/ui-preview";
         const string PanelPath = "Assets/AncoRA/Paseo/_Ui/PaseoPanel.asset";
         const string SheetPath = "Assets/AncoRA/Paseo/_Ui/Paseo.uss";
-        const string RegularFontPath = "Assets/AncoRA/Paseo/_Ui/Fuentes/Inter-Regular.ttf";
-        const string StrongFontPath = "Assets/AncoRA/Paseo/_Ui/Fuentes/Inter-SemiBold.ttf";
         const string Tag = "[AncoRA Paseo]";
+
+        /// <summary>A screen in pixels (upright) with its Android dp density.</summary>
+        readonly struct Device
+        {
+            public readonly string Name;
+            public readonly int Width, Height;
+            public readonly float Density;
+            public readonly bool Everything;
+            // Height of the camera cut-out in pixels: the only inset a full-screen app gets.
+            public readonly int Cutout;
+            // Radius of the rounded corners in pixels: painted black over the picture to see what would fall in the curve.
+            public readonly int Corner;
+
+            public Device(string name, int width, int height, float density, bool everything, int cutout, int corner)
+            {
+                Name = name;
+                Width = width;
+                Height = height;
+                Density = density;
+                Everything = everything;
+                Cutout = cutout;
+                Corner = corner;
+            }
+        }
+
+        static readonly Device[] Devices =
+        {
+            // The team's Xiaomi 15T (as it reports itself), a small square-cornered phone and a tablet.
+            new("telefono", 1280, 2772, 3.25f, true, 152, 156),
+            new("chico", 720, 1280, 2f, false, 0, 0),
+            new("tablet", 1600, 2560, 2f, false, 0, 32)
+        };
 
         sealed class Shot
         {
             public string Name;
-            public Action<VisualElement, bool> Build;
+            public bool Main;
+            public Action<VisualElement, PaseoScreen> Build;
         }
 
-        // Optional photos of the campus behind the camera screens (not in Git): Logs/ui-preview/fondo-vertical.jpg / -horizontal.jpg.
+        // Stand-ins a shot needs in the hierarchy; destroyed after it is drawn.
+        static readonly List<GameObject> Holders = new();
+        // Optional photos of the campus behind the camera screens (not in Git).
         static readonly Dictionary<bool, Texture2D> Photos = new();
-        // Animated elements made by the shot, stepped between the pumps so they are drawn as they look after a moment.
-        static readonly List<Action<float>> Steppers = new();
 
         [MenuItem("AncoRA/Paseo/Vista previa de la interfaz (PNG)")]
         public static void RenderAll()
         {
+            // The pictures are still: anything fading would be caught half way.
+            PaseoUiKit.Animate = false;
             Directory.CreateDirectory(OutFolder);
+            foreach (var old in Directory.GetFiles(OutFolder, "*.png"))
+                File.Delete(old);
             var panelAsset = AssetDatabase.LoadAssetAtPath<PanelSettings>(PanelPath);
             var sheet = AssetDatabase.LoadAssetAtPath<StyleSheet>(SheetPath);
-            var regular = AssetDatabase.LoadAssetAtPath<Font>(RegularFontPath);
-            var strong = AssetDatabase.LoadAssetAtPath<Font>(StrongFontPath);
-            if (panelAsset == null || sheet == null || regular == null || strong == null)
-                throw new InvalidOperationException("Faltan el panel, la hoja de estilos o las fuentes de la interfaz.");
+            if (panelAsset == null || sheet == null)
+                throw new InvalidOperationException("Faltan el panel o la hoja de estilos de la interfaz.");
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
                 throw new InvalidOperationException("Sin dispositivo gráfico: correr Unity sin -nographics.");
 
-            int written = 0;
-            // A common phone screen in pixels (1080 × 2400), in both orientations; the panel scales it as on the phone.
-            foreach (var size in new[] { new Vector2Int(1080, 2400), new Vector2Int(2400, 1080) })
-            {
-                bool landscape = size.x > size.y;
-                foreach (var shot in Shots())
-                {
-                    string path = Path.Combine(OutFolder, $"{shot.Name}-{(landscape ? "horizontal" : "vertical")}.png");
-                    if (Render(panelAsset, sheet, regular, strong, size, landscape, shot, path))
-                        written++;
-                }
-            }
+            int written = 0, expected = 0;
+            foreach (var device in Devices)
+                foreach (bool land in new[] { false, true })
+                    foreach (var shot in Shots())
+                    {
+                        if (!device.Everything && !shot.Main)
+                            continue;
+                        expected++;
+                        var size = land ? new Vector2Int(device.Height, device.Width) : new Vector2Int(device.Width, device.Height);
+                        string path = Path.Combine(OutFolder,
+                            $"{device.Name}-{shot.Name}-{(land ? "horizontal" : "vertical")}.png");
+                        if (Render(panelAsset, sheet, size, device, shot, path))
+                            written++;
+                    }
             foreach (var photo in Photos.Values)
                 if (photo != null)
                     Object.DestroyImmediate(photo);
             Photos.Clear();
-            Debug.Log($"{Tag} VISTA_PREVIA {written} imágenes en {Path.GetFullPath(OutFolder)}");
+            Debug.Log($"{Tag} VISTA_PREVIA {written} de {expected} imágenes en {Path.GetFullPath(OutFolder)}");
         }
+
+        static Shot Make(string name, Action<VisualElement, PaseoScreen> build, bool main = false) =>
+            new() { Name = name, Build = build, Main = main };
 
         static IEnumerable<Shot> Shots()
         {
-            yield return new Shot { Name = "01-bienvenida", Build = (root, landscape) => AddWelcome(root, landscape, error: false) };
-            yield return new Shot { Name = "02-bienvenida-camara-denegada", Build = (root, landscape) => AddWelcome(root, landscape, error: true) };
-            yield return new Shot { Name = "03-camara-busca", Build = (root, landscape) => AddCamera(root, landscape, PaseoCard.Hint(PaseoCard.HintTitle, PaseoCard.HintSubtitle), PaseoEpoch.Actualidad) };
-            yield return new Shot { Name = "04-camara-reconociendo", Build = (root, landscape) => AddCamera(root, landscape, PaseoCard.Building("Teología", hasInfo: true, confirmed: false), PaseoEpoch.Actualidad) };
-            yield return new Shot { Name = "05-camara-ubicado-hoy", Build = (root, landscape) => AddCamera(root, landscape, PaseoCard.Building("Ciencias Básicas", hasInfo: true), PaseoEpoch.Actualidad) };
-            yield return new Shot { Name = "06-camara-ubicado-1950", Build = (root, landscape) => AddCamera(root, landscape, PaseoCard.Building("Ciencias Básicas", hasInfo: true), PaseoEpoch.Y1950, flash: true) };
-            yield return new Shot { Name = "07-camara-sin-ficha", Build = (root, landscape) => AddCamera(root, landscape, PaseoCard.Building("X1"), PaseoEpoch.Y1980) };
-            yield return new Shot { Name = "08-camara-error", Build = (root, landscape) => AddCamera(root, landscape, PaseoCard.None, PaseoEpoch.Y1950, error: "Error: no se pudo iniciar la cámara.") };
-            yield return new Shot { Name = "09-ayuda", Build = (root, landscape) => AddHelp(root, landscape) };
-            yield return new Shot { Name = "10-ficha", Build = (root, landscape) => AddInfo(root, landscape, withPhoto: true) };
-            yield return new Shot { Name = "11-ficha-sin-foto", Build = (root, landscape) => AddInfo(root, landscape, withPhoto: false) };
-            yield return new Shot { Name = "12-camara-equipo", Build = (root, landscape) => AddCamera(root, landscape, PaseoCard.Building("Teología", hasInfo: true), PaseoEpoch.Y2000, team: true) };
-            yield return new Shot { Name = "13-camara-bajando-ancla", Build = (root, landscape) =>
+            yield return Make("01-inicio", (r, s) => Arrival(r, s, PaseoArrivalPage.Home), true);
+            yield return Make("02-permisos", (r, s) => Arrival(r, s, PaseoArrivalPage.Permissions), true);
+            yield return Make("03-sin-camara", (r, s) => Arrival(r, s, PaseoArrivalPage.Denied), true);
+            yield return Make("04-preparando", (r, s) => Arrival(r, s, PaseoArrivalPage.Preparing));
+            yield return Make("05-sin-arcore", (r, s) => Arrival(r, s, PaseoArrivalPage.Unsupported));
+            yield return Make("06-no-se-pudo", (r, s) => Arrival(r, s, PaseoArrivalPage.Failed));
+            yield return Make("10-buscando", (r, s) => Camera(r, s, PaseoGuideState.Searching), true);
+            yield return Make("11-no-aparece", (r, s) => Camera(r, s, PaseoGuideState.TakingLong), true);
+            yield return Make("12-levanta", (r, s) => Camera(r, s, PaseoGuideState.LookUp));
+            yield return Make("13-reconociendo", (r, s) => Camera(r, s, PaseoGuideState.Recognizing));
+            yield return Make("14-lo-reconocimos", (r, s) => Camera(r, s, PaseoGuideState.Found));
+            yield return Make("15-ubicado-pista", (r, s) => Camera(r, s, PaseoGuideState.Located).SetHint(true), true);
+            yield return Make("16-dos-edificios", (r, s) =>
             {
-                var camera = AddCamera(root, landscape, PaseoCard.Building("Teología", hasInfo: true), PaseoEpoch.Y2000);
-                // The drawer out, already in place (its slide is a USS transition the still picture would catch halfway).
-                camera.Gauge.Open();
-                var drawer = camera.Root.Q("fondeo-cajon");
-                drawer.style.translate = new Translate(0, 0);
-                drawer.style.opacity = 1f;
-                camera.Gauge.Tab.style.opacity = 0f;
-                var bar = camera.Root.Q(className: "paseo-bottom");
-                if (landscape)
-                    bar.style.right = 150f;
-                else
-                    bar.style.opacity = 0f;
-                Steppers.Add(_ => camera.Gauge.Hold(PaseoFondeo.DepthOfYear(1963)));
-            } };
-            yield return new Shot { Name = "14-camara-se-perdio", Build = (root, landscape) =>
-            {
-                var camera = AddCamera(root, landscape, PaseoCard.Building("Teología", hasInfo: true), PaseoEpoch.Y1980);
-                bool lost = false;
-                Steppers.Add(_ =>
+                var camera = Camera(r, s, PaseoGuideState.Located, "Teología");
+                camera.SetPicking(true);
+                camera.SetTags(new[]
                 {
-                    if (lost) return;
-                    lost = true;
-                    camera.SetCard(PaseoCard.Hint(PaseoCard.HintTitle, PaseoCard.HintSubtitle));
+                    new PaseoTag("Teologia", "Teología", new Vector2(s.Width * 0.3f, s.Height * 0.42f), true),
+                    new PaseoTag("CienciasBasicas", "Ciencias Básicas", new Vector2(s.Width * 0.72f, s.Height * 0.34f), false)
                 });
-            } };
+            });
+            yield return Make("17-elegir-ano", (r, s) => Camera(r, s, PaseoGuideState.Located).OpenChooser(), true);
+            yield return Make("18-viajando", (r, s) =>
+            {
+                var camera = Camera(r, s, PaseoGuideState.Located);
+                camera.SetEpoch(PaseoEpoch.Y1950);
+                camera.Travel(PaseoEpoch.Actualidad, PaseoEpoch.Y1950, 2f);
+                System.Threading.Thread.Sleep(1100);
+                camera.Tick();
+            });
+            yield return Make("19-en-1950", (r, s) => Camera(r, s, PaseoGuideState.Located).SetEpoch(PaseoEpoch.Y1950), true);
+            yield return Make("20-alejate", (r, s) => Camera(r, s, PaseoGuideState.StepBack));
+            yield return Make("21-fuera-de-vista", (r, s) => Camera(r, s, PaseoGuideState.OffScreen));
+            yield return Make("22-se-perdio", (r, s) => Camera(r, s, PaseoGuideState.Lost));
+            yield return Make("23-sin-ubicacion", (r, s) =>
+                Camera(r, s, PaseoGuideState.Searching).Toast("Sin ubicación: puede tardar un poco más.", 600f));
+            yield return Make("30-ayuda", (r, s) => Sheet(r, s).ShowHelp(), true);
+            yield return Make("31-donde-mirar", (r, s) => Sheet(r, s).ShowMap(Plan()), true);
+            yield return Make("32-historia", (r, s) => Sheet(r, s).ShowHistory("Ciencias Básicas", "1958",
+                "Texto de ejemplo para revisar cómo se ve una historia larga en la hoja, con varias líneas de lectura y el " +
+                "botón para volver a la cámara siempre a la vista. No es un dato del edificio.", null), true);
+            yield return Make("33-salir", (r, s) => Sheet(r, s).ShowLeave());
+            yield return Make("40-equipo-camara", (r, s) =>
+            {
+                Camera(r, s, PaseoGuideState.Searching);
+                Team(r, s, "Pocas coincidencias · 12 de 24", false);
+            });
+            yield return Make("41-equipo-panel", (r, s) =>
+            {
+                Camera(r, s, PaseoGuideState.Located).SetSuppressed(true);
+                Team(r, s, "Ubicado · Ciencias Básicas", true).Open();
+            }, true);
+            yield return Make("42-diagnostico", (r, s) =>
+            {
+                Camera(r, s, PaseoGuideState.Located).SetSuppressed(true);
+                var team = Team(r, s, "Ubicado · Ciencias Básicas", true);
+                team.SetDiagnostics(new (string, string, string)[]
+                {
+                    ("Último intento", "Candidata", "Ciencias Básicas"), ("Último intento", "Coinciden", "58 de 112"),
+                    ("Último intento", "Confianza", "0,41"), ("Último intento", "Inclinación", "1,2°"),
+                    ("Tiempos (ms)", "Captura · XFeat", "12 · 85"), ("Tiempos (ms)", "Intento", "190"),
+                    ("Teléfono", "Cuadros por segundo", "30")
+                });
+                team.OpenDiagnostics();
+            });
+            yield return Make("43-grabando", (r, s) =>
+            {
+                Camera(r, s, PaseoGuideState.Located);
+                var team = Team(r, s, "Ubicado", true);
+                team.Refresh(new PaseoTeamStatus { Recording = true, Photos = 24, ElapsedSeconds = 83, Confirmed = true });
+            });
+            yield return Make("44-calibrar", Calibration, true);
         }
 
-        static bool Render(PanelSettings template, StyleSheet sheet, Font regular, Font strong, Vector2Int size, bool landscape, Shot shot, string path)
+        // The box calibration only opens on the campus. It is internal to the app and, to be drawn, needs no more than
+        // the buildings' names, so it is built here by reflection with stand-ins.
+        static void Calibration(VisualElement root, PaseoScreen screen)
+        {
+            var camera = Camera(root, screen, PaseoGuideState.Located);
+            camera.SetSuppressed(true);
+            var holder = Holder();
+            var tour = holder.AddComponent<CampusOfflineTour>();
+            var buildings = new List<PaseoMapContent>();
+            foreach (var block in Plan())
+            {
+                var building = Holder().AddComponent<PaseoMapContent>();
+                building.Configure(Array.Empty<int>(), 0, block.Name, block.Name, "", null);
+                buildings.Add(building);
+            }
+            tour.Configure(holder.transform, holder.transform, holder.AddComponent<Camera>(), null, buildings.ToArray(),
+                null, null, null);
+            var type = typeof(CampusOfflineTour).Assembly.GetType("AncorRA.AR.CampusCalibrationPanel", true);
+            var panel = Activator.CreateInstance(type, tour, camera);
+            type.GetMethod("Arrange").Invoke(panel, new object[] { screen });
+            var view = (VisualElement)type.GetProperty("Root").GetValue(panel);
+            view.Q<Label>(className: "calib-pick__name").text = "Ciencias Básicas";
+            view.Q<Label>(className: "dock__sub").text = "19,90 × 8,40 × 10,70 m · 216°";
+            PaseoUiKit.SetHidden(view, false);
+            root.Add(view);
+        }
+
+        static GameObject Holder()
+        {
+            var holder = new GameObject("PaseoUiPreviewStandIn") { hideFlags = HideFlags.HideAndDontSave };
+            Holders.Add(holder);
+            return holder;
+        }
+
+        static void Arrival(VisualElement root, PaseoScreen screen, PaseoArrivalPage page)
+        {
+            var view = new PaseoArrivalView();
+            view.Arrange(screen);
+            view.Show(page);
+            root.Add(view.Root);
+        }
+
+        static PaseoCameraView Camera(VisualElement root, PaseoScreen screen, PaseoGuideState state, string building = "Ciencias Básicas")
+        {
+            Backdrop(root, screen.Land);
+            var view = new PaseoCameraView();
+            root.Add(view.Root);
+            view.Arrange(screen);
+            view.SetEpoch(PaseoEpoch.Actualidad);
+            view.SetHistoryAvailable(true);
+            view.Show(state, state is PaseoGuideState.Searching or PaseoGuideState.TakingLong or PaseoGuideState.LookUp
+                or PaseoGuideState.Recognizing or PaseoGuideState.Lost ? "" : building);
+            return view;
+        }
+
+        static void RoundCorners(Texture2D image, int radius)
+        {
+            var black = new Color32(0, 0, 0, 255);
+            for (int y = 0; y < radius; y++)
+                for (int x = 0; x < radius; x++)
+                {
+                    float dx = radius - x - 0.5f, dy = radius - y - 0.5f;
+                    if (dx * dx + dy * dy <= (float)radius * radius)
+                        continue;
+                    int right = image.width - 1 - x, top = image.height - 1 - y;
+                    image.SetPixel(x, y, black);
+                    image.SetPixel(right, y, black);
+                    image.SetPixel(x, top, black);
+                    image.SetPixel(right, top, black);
+                }
+        }
+
+        static PaseoSheetView Sheet(VisualElement root, PaseoScreen screen)
+        {
+            Camera(root, screen, PaseoGuideState.Located).SetSuppressed(true);
+            var sheet = new PaseoSheetView();
+            root.Add(sheet.Root);
+            sheet.Arrange(screen);
+            return sheet;
+        }
+
+        static PaseoTeamView Team(VisualElement root, PaseoScreen screen, string headline, bool confirmed)
+        {
+            var team = new PaseoTeamView();
+            root.Add(team.Root);
+            team.Arrange(screen);
+            team.Refresh(new PaseoTeamStatus
+            {
+                Confirmed = confirmed, CanRecord = confirmed, HasZip = true, CanCalibrate = true, HasReplay = true,
+                HasFixture = true, HasOcclusion = true, Occlusion = 1, Headline = headline, Detail = "30 FPS · intento 190 ms"
+            });
+            return team;
+        }
+
+        // The four boxes the app shows, in the campus frame (east, north), as it reads them from the scene.
+        public static IReadOnlyList<PaseoPlan.Block> Plan() => new[]
+        {
+            new PaseoPlan.Block("Teología", new Vector2(7.04f, -6.33f), new Vector2(23.24f, 10.92f), 303.16f),
+            new PaseoPlan.Block("X1", new Vector2(-14.05f, 2.68f), new Vector2(27.16f, 9.1f), 123.25f),
+            new PaseoPlan.Block("Ciencias Básicas", new Vector2(22.17f, 17.4f), new Vector2(19.9f, 9.15f), 213.43f),
+            new PaseoPlan.Block("EIC", new Vector2(-17.02f, -39.73f), new Vector2(42.8f, 21.5f), 334.39f)
+        };
+
+        static bool Render(PanelSettings template, StyleSheet sheet, Vector2Int size, in Device device, Shot shot, string path)
         {
             var settings = Object.Instantiate(template);
             var texture = new RenderTexture(size.x, size.y, 24, RenderTextureFormat.ARGB32);
@@ -122,7 +299,9 @@ namespace AncorRA.Editor
             {
                 texture.Create();
                 settings.targetTexture = texture;
-                // The panel keeps the scale mode of PaseoPanel.asset, so the preview shows the size the phone shows.
+                settings.scaleMode = PanelScaleMode.ConstantPixelSize;
+                float scale = PaseoScreen.Scale(Mathf.Min(size.x, size.y), device.Density);
+                settings.scale = scale;
                 settings.clearColor = true;
                 settings.colorClearValue = new Color(0.18f, 0.2f, 0.22f, 1f);
                 var document = host.AddComponent<UIDocument>();
@@ -130,32 +309,23 @@ namespace AncorRA.Editor
                 var root = document.rootVisualElement;
                 root.styleSheets.Add(sheet);
                 root.AddToClassList("paseo-root");
-                PaseoOrientation.Apply(root, size.x, size.y);
                 Pump(root.panel);
-                PaseoOrientation.Apply(root, root.layout.width, root.layout.height);
-                Steppers.Clear();
-                shot.Build(root, landscape);
-                PaseoUiKit.ApplyFonts(root, regular, strong);
-                for (int i = 0; i < 4; i++)
+                float width = size.x / scale, height = size.y / scale;
+                float cutout = device.Cutout / scale;
+                var screen = width > height
+                    ? new PaseoScreen(width, height, cutout, 0f, 0f, 0f, device.Corner / scale)
+                    : new PaseoScreen(width, height, 0f, cutout, 0f, 0f, device.Corner / scale);
+                shot.Build(root, screen);
+                for (int i = 0; i < 8; i++)
                     Pump(root.panel);
-                // Let the animations run ~0.6 s (the anchor settles, bubbles rise), then draw again.
-                for (int i = 0; i < 18; i++)
-                {
-                    foreach (var step in Steppers)
-                        step(1f / 30f);
-                    foreach (var gauge in root.Query(name: "fondeo").ToList())
-                        StepGauge(gauge, 1f / 30f);
-                    foreach (var welcome in root.Query(name: "bienvenida").ToList())
-                        StepWelcome(welcome, 1f / 30f);
-                    Pump(root.panel);
-                }
 
                 if (shot.Name.StartsWith("01"))
-                    Debug.Log($"{Tag} VISTA_PREVIA {size.x}x{size.y} px = {root.layout.width:F0}x{root.layout.height:F0} puntos");
+                    Debug.Log($"{Tag} VISTA_PREVIA {size.x}x{size.y} px = {width:F0}x{height:F0} puntos");
                 var previous = RenderTexture.active;
                 RenderTexture.active = texture;
                 var image = new Texture2D(texture.width, texture.height, TextureFormat.RGBA32, false);
                 image.ReadPixels(new Rect(0, 0, texture.width, texture.height), 0, 0);
+                RoundCorners(image, device.Corner);
                 image.Apply();
                 RenderTexture.active = previous;
                 File.WriteAllBytes(path, image.EncodeToPNG());
@@ -170,6 +340,9 @@ namespace AncorRA.Editor
             finally
             {
                 Object.DestroyImmediate(host);
+                foreach (var holder in Holders)
+                    Object.DestroyImmediate(holder);
+                Holders.Clear();
                 texture.Release();
                 Object.DestroyImmediate(texture);
                 Object.DestroyImmediate(settings);
@@ -201,26 +374,11 @@ namespace AncorRA.Editor
             return null;
         }
 
-        static object[] DefaultArguments(MethodInfo method)
+        static Texture2D Photo(bool land)
         {
-            var parameters = method.GetParameters();
-            var values = new object[parameters.Length];
-            for (int i = 0; i < values.Length; i++)
-                values[i] = parameters[i].HasDefaultValue ? parameters[i].DefaultValue
-                    : parameters[i].ParameterType.IsValueType ? Activator.CreateInstance(parameters[i].ParameterType) : null;
-            return values;
-        }
-
-        // The views keep their controller in a closure; the preview reaches it through userData set by AddCamera / AddWelcome.
-        static void StepGauge(VisualElement element, float dt) => (element.userData as PaseoAnchorGauge)?.Step(dt);
-
-        static void StepWelcome(VisualElement element, float dt) => (element.userData as PaseoWelcomeView)?.Step(dt);
-
-        static Texture2D Photo(bool landscape)
-        {
-            if (Photos.TryGetValue(landscape, out var cached))
+            if (Photos.TryGetValue(land, out var cached))
                 return cached;
-            string path = Path.Combine(OutFolder, landscape ? "fondo-horizontal.jpg" : "fondo-vertical.jpg");
+            string path = Path.Combine(OutFolder, land ? "fondo-horizontal.jpg" : "fondo-vertical.jpg");
             Texture2D photo = null;
             if (File.Exists(path))
             {
@@ -231,130 +389,38 @@ namespace AncorRA.Editor
                     photo = null;
                 }
             }
-            Photos[landscape] = photo;
+            Photos[land] = photo;
             return photo;
         }
 
-        static VisualElement Backdrop(VisualElement root, bool landscape = false)
+        static void Backdrop(VisualElement root, bool land)
         {
-            var photo = Photo(landscape);
+            VisualElement Block(Color colour)
+            {
+                var block = new VisualElement { pickingMode = PickingMode.Ignore };
+                block.style.position = Position.Absolute;
+                block.style.left = block.style.right = block.style.bottom = 0;
+                block.style.backgroundColor = colour;
+                root.Add(block);
+                return block;
+            }
+
+            var photo = Photo(land);
             if (photo != null)
             {
-                var picture = new VisualElement { pickingMode = PickingMode.Ignore };
-                picture.style.position = Position.Absolute;
-                picture.style.left = picture.style.top = picture.style.right = picture.style.bottom = 0;
+                var picture = Block(Color.black);
+                picture.style.top = 0;
                 picture.style.backgroundImage = photo;
                 picture.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
-                root.Add(picture);
-                return picture;
+                return;
             }
             // Flat mock of the camera: sky, a pale building, ground.
-            var sky = new VisualElement { pickingMode = PickingMode.Ignore };
-            sky.style.position = Position.Absolute;
-            sky.style.left = sky.style.top = sky.style.right = sky.style.bottom = 0;
-            sky.style.backgroundColor = (Color)new Color32(120, 150, 180, 255);
-            root.Add(sky);
-            var building = new VisualElement { pickingMode = PickingMode.Ignore };
-            building.style.position = Position.Absolute;
-            building.style.left = new Length(18, LengthUnit.Percent);
-            building.style.right = new Length(18, LengthUnit.Percent);
+            Block(new Color32(120, 150, 180, 255)).style.top = 0;
+            var building = Block(new Color32(214, 204, 188, 255));
+            building.style.left = building.style.right = new Length(18, LengthUnit.Percent);
             building.style.top = new Length(30, LengthUnit.Percent);
             building.style.bottom = new Length(36, LengthUnit.Percent);
-            building.style.backgroundColor = (Color)new Color32(214, 204, 188, 255);
-            root.Add(building);
-            var ground = new VisualElement { pickingMode = PickingMode.Ignore };
-            ground.style.position = Position.Absolute;
-            ground.style.left = ground.style.right = ground.style.bottom = 0;
-            ground.style.height = new Length(36, LengthUnit.Percent);
-            ground.style.backgroundColor = (Color)new Color32(96, 104, 92, 255);
-            root.Add(ground);
-            return sky;
-        }
-
-        static VisualElement Safe(VisualElement root, bool landscape)
-        {
-            var safe = new VisualElement { name = "area-segura", pickingMode = PickingMode.Ignore };
-            safe.AddToClassList("paseo-safe");
-            // A notch and a gesture bar, roughly: top 24 / bottom 16 in portrait, 24 on each side in landscape.
-            safe.style.left = landscape ? 48 : 0;
-            safe.style.right = landscape ? 24 : 0;
-            safe.style.top = landscape ? 0 : 24;
-            safe.style.bottom = landscape ? 8 : 16;
-            root.Add(safe);
-            return safe;
-        }
-
-        static void AddWelcome(VisualElement root, bool landscape, bool error)
-        {
-            Backdrop(root);
-            var welcome = new PaseoWelcomeView();
-            welcome.Root.userData = welcome;
-            if (landscape)
-                welcome.SetSafeInsets(48, 0, 24, 8);
-            else
-                welcome.SetSafeInsets(0, 24, 0, 16);
-            if (error)
-                welcome.ShowError("Sin la cámara la app no puede funcionar. Vuelve a tocar Comenzar, o actívala en Ajustes > Apps > AncoRA Paseo > Permisos.");
-            root.Add(welcome.Root);
-        }
-
-        static PaseoCameraView AddCamera(VisualElement root, bool landscape, PaseoCard card, PaseoEpoch epoch, string error = null,
-            bool team = false, bool flash = false)
-        {
-            Backdrop(root, landscape);
-            var safe = Safe(root, landscape);
-            var camera = new PaseoCameraView(team);
-            camera.Gauge.Root.userData = camera.Gauge;
-            camera.SetEpoch(epoch);
-            camera.SetStatus(error ?? "Buscando edificios", error != null ? PaseoStatusLevel.Error : PaseoStatusLevel.Waiting);
-            camera.SetCard(card);
-            if (flash)
-            {
-                camera.FlashEpoch(epoch);
-                camera.Root.Q("epoca-anuncio").style.opacity = 1;
-                camera.Root.Q("epoca-anuncio").style.scale = new Scale(Vector3.one);
-            }
-            // The card enters with a short transition; show it already in place.
-            camera.Root.Q("panel").RemoveFromClassList(PaseoCameraView.EnteringClass);
-            // Like the app: the camera covers the whole screen under the safe area, and keeps its content inside it.
-            root.Insert(root.IndexOf(safe), camera.Root);
-            if (landscape)
-                camera.SetSafeInsets(48, 0, 24, 8);
-            else
-                camera.SetSafeInsets(0, 24, 0, 16);
-            return camera;
-        }
-
-        static void AddHelp(VisualElement root, bool landscape)
-        {
-            AddCamera(root, landscape, PaseoCard.Building("Ciencias Básicas", hasInfo: true), PaseoEpoch.Actualidad);
-            var help = new PaseoHelpView();
-            help.Show();
-            if (landscape)
-                help.SetSafeInsets(48, 0, 24, 8);
-            else
-                help.SetSafeInsets(0, 24, 0, 16);
-            root.Add(help.Root);
-        }
-
-        static void AddInfo(VisualElement root, bool landscape, bool withPhoto)
-        {
-            var camera = AddCamera(root, landscape, PaseoCard.Building("Ciencias Básicas", hasInfo: true), PaseoEpoch.Actualidad);
-            var safe = root.Q("area-segura");
-            var info = new PaseoBuildingInfoView();
-            Texture2D photo = null;
-            if (withPhoto)
-            {
-                photo = new Texture2D(64, 64) { hideFlags = HideFlags.HideAndDontSave };
-                for (int y = 0; y < 64; y++)
-                    for (int x = 0; x < 64; x++)
-                        photo.SetPixel(x, y, Color.Lerp(new Color32(150, 170, 190, 255), new Color32(190, 170, 140, 255), (x + y) / 128f));
-                photo.Apply();
-            }
-            info.Show("Ciencias Básicas", "1958",
-                "Edificio de aulas y laboratorios de la Escuela de Ingeniería. Texto de ejemplo para revisar cómo se ve una descripción larga en la hoja, con varias líneas de lectura y el botón para volver a la cámara siempre a la vista.",
-                photo);
-            safe.Add(info.Root);
+            Block(new Color32(96, 104, 92, 255)).style.height = new Length(36, LengthUnit.Percent);
         }
     }
 }

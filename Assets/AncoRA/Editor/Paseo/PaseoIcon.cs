@@ -9,11 +9,11 @@ using UnityEngine;
 namespace AncorRA.Editor
 {
     /// <summary>
-    /// Assigns the Android launcher icon (the «5E» anchor-in-viewfinder logo, white on #0062CC; see Docs/DISENO-INTERFAZ.md)
-    /// from the PNGs in <c>Assets/AncoRA/Paseo/_Icono</c>, which <c>Tools/GenerarIcono.js</c> draws from the same geometry as
-    /// <c>PaseoLogoShape</c>. Only the adaptive kind is set (background + foreground): Unity 6 marks the round and legacy kinds
-    /// obsolete, and the app's minSdk is 26, where launchers use the adaptive icon. One source texture serves every size: Unity
-    /// scales it at build time. Idempotent; <c>PaseoSetup.BuildAndroidTo</c> calls it.
+    /// Assigns the Android launcher icon (design «Enlozado»: the cream anchor on a blue enamel plate; see
+    /// Docs/DISENO-INTERFAZ.md) from the two PNGs in <c>Assets/AncoRA/Paseo/_Icono</c>. Only the adaptive kind is set
+    /// (background + foreground): Unity 6 marks the round and legacy kinds obsolete, and the app's minSdk is 26, where
+    /// launchers use the adaptive icon. One source texture serves every size: Unity scales it at build time. Idempotent;
+    /// <c>PaseoSetup.BuildAndroidTo</c> and the campus build profiles call it.
     /// </summary>
     public static class PaseoIcon
     {
@@ -25,7 +25,7 @@ namespace AncorRA.Editor
         public static void Apply()
         {
             foreach (var path in new[] { Background, Foreground })
-                if (!File.Exists(path)) throw new FileNotFoundException($"Falta {path}. Genéralo con: node Tools/GenerarIcono.js");
+                if (!File.Exists(path)) throw new FileNotFoundException($"Falta {path}.");
             AssetDatabase.Refresh();
             var background = Import(Background);
             var foreground = Import(Foreground);

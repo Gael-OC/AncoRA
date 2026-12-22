@@ -46,9 +46,9 @@ esté completa y validada; no reutilizar por ello el flujo técnico del grabador
 
 ## Diseño de la interfaz
 
-Las pantallas del público siguen [Docs/DISENO-INTERFAZ.md](Docs/DISENO-INTERFAZ.md) (14-dic-2026): público
-mayor, un mensaje a la vez, letra y botones grandes, esquinas de 2–8 px, azul `#0062CC` y el logo «5E» (ancla en
-visor de cámara). Cualquier pantalla nueva o cambio de estilo debe respetarlo.
+Las pantallas del público siguen [Docs/DISENO-INTERFAZ.md](Docs/DISENO-INTERFAZ.md) (diseño «Enlozado»,
+21-dic-2026): público mayor, un mensaje a la vez, textos que no se tapan, botones grandes, placas azules `#15447C`
+con crema, y el ancla como logo. Cualquier pantalla nueva o cambio de estilo debe respetarlo.
 
 ## Reglas al implementar cambios
 

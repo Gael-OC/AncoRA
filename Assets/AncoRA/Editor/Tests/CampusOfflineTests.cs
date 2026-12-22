@@ -20,10 +20,26 @@ namespace AncorRA.Editor
         static readonly float[] CameraFromMap = { 1, 0, 0, -10, 0, 0, -1, 3, 0, 1, 0, -20, 0, 0, 0, 1 };
 
         [Test]
-        public void CampusPlayerRequiresTheAndroidDevelopmentProfile()
+        public void DevAndNormalProfilesAreExplicitlySeparatedAndValidated()
         {
-            Assert.Throws<BuildFailedException>(() => CampusOfflineManifest.RequireDev(BuildTarget.Android, BuildOptions.None));
-            Assert.DoesNotThrow(() => CampusOfflineManifest.RequireDev(BuildTarget.Android, BuildOptions.Development));
+            var dev = CampusOfflineBuild.SpecFor(CampusBuildProfile.Dev);
+            var normal = CampusOfflineBuild.SpecFor(CampusBuildProfile.Normal);
+            Assert.That(dev.ApplicationId, Is.EqualTo("com.ancora.ucnar.paseo.dev"));
+            Assert.That(normal.ApplicationId, Is.EqualTo("com.ancora.ucnar.paseo"));
+            Assert.That(dev.ApplicationId, Is.Not.EqualTo(normal.ApplicationId));
+            Assert.That(dev.ProductName, Is.EqualTo("AncoRA Paseo DEV"));
+            Assert.That(normal.ProductName, Is.EqualTo("AncoRA Paseo"));
+            Assert.That(dev.OutputApk, Is.EqualTo("Builds/Android/Dev/AncoRA-Paseo-Dev.apk"));
+            Assert.That(normal.OutputApk, Is.EqualTo("Builds/Android/Release/AncoRA-Paseo.apk"));
+
+            Assert.Throws<BuildFailedException>(() => CampusOfflineManifest.ValidateProfile(CampusBuildProfile.Dev, BuildTarget.Android, BuildOptions.None, ""));
+            Assert.DoesNotThrow(() => CampusOfflineManifest.ValidateProfile(CampusBuildProfile.Dev, BuildTarget.Android, dev.Options, ""));
+
+            Assert.DoesNotThrow(() => CampusOfflineManifest.ValidateProfile(CampusBuildProfile.Normal, BuildTarget.Android, BuildOptions.None, ""));
+            Assert.Throws<BuildFailedException>(() => CampusOfflineManifest.ValidateProfile(CampusBuildProfile.Normal, BuildTarget.Android, BuildOptions.Development, ""));
+            Assert.Throws<BuildFailedException>(() => CampusOfflineManifest.ValidateProfile(CampusBuildProfile.Normal, BuildTarget.Android, BuildOptions.AllowDebugging, ""));
+            Assert.Throws<BuildFailedException>(() => CampusOfflineManifest.ValidateProfile(CampusBuildProfile.Normal, BuildTarget.Android, BuildOptions.ConnectWithProfiler, ""));
+            Assert.Throws<BuildFailedException>(() => CampusOfflineManifest.ValidateProfile(CampusBuildProfile.Normal, BuildTarget.Android, BuildOptions.None, "ANCORA_CAPTURE"));
         }
 
         [Test]

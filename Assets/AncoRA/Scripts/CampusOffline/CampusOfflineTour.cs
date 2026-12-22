@@ -95,7 +95,7 @@ namespace AncorRA.AR
 
         public CampusBoxCalibration Calibration { get; private set; }
         public Transform CampusRoot => campusRoot;
-        public bool CanCalibrate => !IsRecording && !paused && !replayMode && Aligned && ARSession.state == ARSessionState.SessionTracking;
+        public bool CanCalibrate => PaseoDebug.Enabled && !IsRecording && !paused && !replayMode && Aligned && ARSession.state == ARSessionState.SessionTracking;
         bool calibrating;
         CampusBoxObservation requestedSample;
         Action<string> sampleFinished;
@@ -103,17 +103,44 @@ namespace AncorRA.AR
 
         public Camera Camera => arCamera;
         public PaseoMapContent[] Buildings => buildings;
-        public bool HasReplay => bundledReplay != null || File.Exists(ReplayPath);
+        public bool HasReplay => PaseoDebug.Enabled && (bundledReplay != null || File.Exists(ReplayPath));
         public bool InReplay => replayMode;
         public bool Aligned => correction.HasPose;
         internal PaseoEpoch Epoch => epoch;
         internal bool HasLiveAnchor => begun && !paused && !replayMode && Aligned;
+        internal bool AwaitingConfirmation => !correction.HasPose && correction.AwaitingConfirmation;
+        /// <summary>The walk cannot start at all (no campus registration or no offline engine).</summary>
+        internal bool Failed => state == "No se pudo iniciar el recorrido";
+        internal bool HasCameraImage => latestCameraStamp != 0 || replayMode;
+        internal CampusResult Last => last;
+        internal float CaptureMs => captureMs;
+        internal float FirstPoseMs => firstPoseMs;
+        internal float LoadedModelsMs => loadedModelsMs;
+        internal float Fps => fps;
+        internal float PeakMiB => peakUnityMiB;
+        internal float VerticalError => verticalError;
+        internal string Reason => reason;
+        internal string LastFraming => AttemptName(lastAttempt);
+        internal string NameOf(string id) => DisplayName(id);
+
+        bool boxOutlines;
+        /// <summary>Team outlines over the models. A normal build never draws them.</summary>
+        internal void SetBoxOutlines(bool value)
+        {
+            if (boxOutlines == value) return;
+            boxOutlines = value;
+            for (int i = 0; i < buildings.Length; i++)
+            {
+                buildings[i].SetTeamBox(value);
+                if (modelsLoaded[i]) buildings[i].SetDiagnosticBox(value);
+            }
+        }
         public string Candidate => last?.candidate ?? "";
         public string State => replayMode ? $"{ReplayLabel} · {state}" : state;
         public string ReplayLabel => last?.source == "simulada" ? "Pose simulada" : "Reproducción";
         string ReplayPath => Path.Combine(Application.persistentDataPath, "campus-replay.json");
         string FixturePath => Path.Combine(Application.persistentDataPath, "campus-query.bin");
-        public bool HasFixture => Application.platform == RuntimePlatform.Android && File.Exists(FixturePath);
+        public bool HasFixture => PaseoDebug.Enabled && Application.platform == RuntimePlatform.Android && File.Exists(FixturePath);
 
         public string Diagnostics =>
             $"Candidata {DisplayName(Candidate)} · {last?.inliers ?? 0}/{last?.pairs ?? 0} inliers · confianza {last?.confidence ?? 0:F2}\n" +
@@ -157,16 +184,22 @@ namespace AncorRA.AR
         void Awake()
         {
             registration = registrationFile == null ? null : JsonUtility.FromJson<CampusRegistration>(registrationFile.text);
-            Calibration = new CampusBoxCalibration(Path.Combine(Application.persistentDataPath, "CampusCalibracion"),
-                registrationFile?.text ?? "", buildings);
-            InitializeRecording();
+            if (PaseoDebug.Enabled)
+            {
+                Calibration = new CampusBoxCalibration(Path.Combine(Application.persistentDataPath, "CampusCalibracion"),
+                    registrationFile?.text ?? "", buildings);
+                InitializeRecording();
+            }
             modelRequests = new ResourceRequest[buildings.Length];
             modelsLoaded = new bool[buildings.Length];
+            boxOutlines = PaseoDebug.Enabled;
             foreach (var building in buildings)
             {
                 building.Box.SetDepthWireframe(true);
                 building.SetBoxHidden(false);
-                building.SetDiagnosticBox(true);
+                // Visitors see the models or the real building, never a box.
+                building.SetTeamBox(PaseoDebug.Enabled);
+                building.SetDiagnosticBox(PaseoDebug.Enabled);
                 if (building.BuildingId == "EIC") eic = building;
             }
             Show(false);
@@ -194,13 +227,10 @@ namespace AncorRA.AR
             pointedSince = Time.realtimeSinceStartup;
             session.enabled = true;
 #if UNITY_ANDROID && !UNITY_EDITOR
-            if (!Permission.HasUserAuthorizedPermission(Permission.FineLocation))
-            {
-                var callbacks = new PermissionCallbacks();
-                callbacks.PermissionGranted += _ => StartGps();
-                Permission.RequestUserPermissions(new[] { Permission.CoarseLocation, Permission.FineLocation }, callbacks);
-            }
-            else StartGps();
+            // The arrival screens have asked already (PaseoPermissionFlow); without it the walk goes on without GPS.
+            if (Permission.HasUserAuthorizedPermission(Permission.FineLocation) ||
+                Permission.HasUserAuthorizedPermission(Permission.CoarseLocation))
+                StartGps();
             EnsureEngine();
 #endif
         }
@@ -690,7 +720,7 @@ namespace AncorRA.AR
                 SetModel(b, instance.transform.Find("1950"), PaseoEpoch.Y1950);
                 SetModel(b, instance.transform.Find("1980"), PaseoEpoch.Y1980);
                 SetModel(b, instance.transform.Find("2000"), PaseoEpoch.Y2000);
-                b.SetDiagnosticBox(true);
+                b.SetDiagnosticBox(boxOutlines);
                 modelRequests[i] = null;
                 loadedModelsMs += (Time.realtimeSinceStartup - start) * 1000f;
                 Debug.Log($"[AncoRA Offline] Modelo {b.BuildingId} listo; CPU acumulada={loadedModelsMs:F1} ms.");
@@ -736,6 +766,8 @@ namespace AncorRA.AR
         void EnterReplay()
         {
             replayMode = true;
+            // Before the session stops, so no depth is left running without it.
+            if (arCamera.TryGetComponent<PaseoOcclusion>(out var occlusion)) occlusion.SuspendForReplay(true);
             session.enabled = false;
             cameraManager.enabled = false;
             if (arCamera.TryGetComponent<ARCameraBackground>(out var background)) background.enabled = false;
@@ -787,6 +819,7 @@ namespace AncorRA.AR
             cameraManager.enabled = true;
             session.enabled = true;
             session.Reset();
+            if (arCamera.TryGetComponent<PaseoOcclusion>(out var occlusion)) occlusion.SuspendForReplay(false);
             if (!begun) Begin();
             wasTracking = false;
             ResetSearch();

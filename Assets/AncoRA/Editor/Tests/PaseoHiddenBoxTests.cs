@@ -34,6 +34,17 @@ namespace AncorRA.Tests
         }
 
         [Test]
+        public void AVisitorSeesNoBoxEvenBeforeTheModelLoads()
+        {
+            content.SetTeamBox(false);
+            content.SetVisible(true);
+            Assert.IsTrue(content.IsDrawn, "its name can still be shown and chosen");
+            Assert.IsFalse(renderer.enabled);
+            content.SetTeamBox(true);
+            Assert.IsTrue(renderer.enabled, "the team gets its box back");
+        }
+
+        [Test]
         public void AHiddenBoxStaysLocatedButIsNotDrawn()
         {
             content.SetBoxHidden(true);

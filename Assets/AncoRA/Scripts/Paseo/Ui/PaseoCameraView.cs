@@ -1,411 +1,561 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace AncorRA.AR
 {
+    /// <summary>A building name pinned over its box when two or more share the picture.</summary>
+    public readonly struct PaseoTag
+    {
+        public readonly string Id, Name;
+        public readonly Vector2 Position; // bottom centre, panel points
+        public readonly bool Selected;
+
+        public PaseoTag(string id, string name, Vector2 position, bool selected)
+        {
+            Id = id;
+            Name = name;
+            Position = position;
+            Selected = selected;
+        }
+    }
+
     /// <summary>
-    /// The overlay on the camera (design «Fondeo», Docs/DISENO-INTERFAZ.md). It covers the whole screen: the shade on top
-    /// and the Fondeo drawer reach the edges, the rest keeps to the safe area (<see cref="SetSafeInsets"/>). A shade on top
-    /// so white text reads on the sky; the help button and under it the year on show with the «Recreación ilustrativa»
-    /// chip; the corner frame whose colour says where the search is; the status pill, plus the search activity in the
-    /// team view; the Fondeo drawer on the right edge (a tab that slides out the brass anchor in a column of water: drag
-    /// it down to go back in time); and one dark bar at the bottom with the card (a hint, or the building that was
-    /// recognised and its «Historia ›»).
+    /// The camera screen (design «Enlozado»): the picture stays clear; «? Ayuda» on top, one enamel sign at the bottom that
+    /// says what to do or names the building, and, on a tap on that sign, the signpost of years. Built in code so EditMode
+    /// tests can read it without a panel.
     /// </summary>
     public sealed class PaseoCameraView
     {
-        public const string EnteringClass = "paseo-panel--entering";
-        public const string PopClass = "paseo-activity--pop";
-        public const string TeamClass = "paseo-camera--team";
-        public const string HintPanelClass = "paseo-panel--hint";
-        public const string ConfirmingPanelClass = "paseo-panel--confirming";
-        public const string LocatedPanelClass = "paseo-panel--located";
-        public const string PendingMarkClass = "paseo-mark--pending";
-        public const string YearPopClass = "paseo-heading__year--pop";
-        public const string HeadingShownClass = "paseo-heading--shown";
-        /// <summary>On the root while the era drawer is out: the bottom bar gives way (fades in portrait, steps aside in landscape).</summary>
-        public const string DrawerOpenClass = "paseo-camera--drawer";
-        public const string IllustrativeNote = "Recreación ilustrativa";
-        public const string InfoText = "Historia ›";
-
-        const int FinderCorners = 4;
-
-        readonly VisualElement pill;
-        readonly Label status;
-        readonly VisualElement activity;
-        readonly Label activityText;
-        readonly Label recording;
-        readonly VisualElement finder;
-        readonly VisualElement panel;
-        readonly VisualElement card;
-        readonly Label title;
-        readonly VisualElement mark;
-        readonly Button info;
-        readonly VisualElement eraChip;
-        readonly VisualElement heading;
-        readonly bool teamTools;
-        // The team view adds the search activity and keeps the status pill on screen; the visitor view shows one message.
-        bool teamView;
-        readonly VisualElement shade;
-        readonly VisualElement content;
-        PaseoStatusLevel statusLevel;
-        readonly Label subtitle;
-        readonly Button stopCapture;
-        bool capturing;
-        bool erasAvailable = true;
-        PaseoEpoch epoch = PaseoEpochs.Default;
-        PaseoActivityLine shownActivity;
-
-        readonly VisualElement epochFlash;
-        readonly Label epochFlashYear;
-        IVisualElementScheduledItem yearPopEnd;
+        public const string IllustrativeNote = "recreación ilustrativa";
+        public const string TodayLine = "Como está hoy";
+        public const string FoundLine = "¡Lo reconocimos!";
+        public const string PickLine = "Toca otro para verlo";
+        public const string HintText = "Toca aquí para viajar al pasado";
 
         public event Action HelpRequested;
-        public event Action InfoRequested;
+        public event Action PlateTapped;
+        public event Action ChooserDismissed;
         public event Action<PaseoEpoch> EpochRequested;
-        public event Action StopCaptureRequested;
+        public event Action HistoryRequested;
+        public event Action MapRequested;
+        public event Action<string> BuildingTapped;
 
         public VisualElement Root { get; }
-        public PaseoCard Card { get; private set; } = PaseoCard.None;
+        public PaseoGuideState State { get; private set; } = PaseoGuideState.Searching;
+        public bool ChooserOpen { get; private set; }
+        public bool Travelling => travelSeconds > 0f;
+        public PaseoEpoch Epoch { get; private set; } = PaseoEpochs.Default;
 
-        /// <summary>The era on show (the anchor rests on its mark).</summary>
-        public PaseoEpoch Epoch => epoch;
+        /// <summary>The words of the bottom sign as they read now.</summary>
+        public string PlateTitle => State is PaseoGuideState.Found or PaseoGuideState.Located ? name.text : headline.text;
+        public string PlateLine => State is PaseoGuideState.Found or PaseoGuideState.Located ? line.text : detail.text;
 
-        /// <summary>The Fondeo control: the anchor in the water on the right edge.</summary>
-        public PaseoAnchorGauge Gauge { get; }
+        readonly Button help, plate, history;
+        readonly VisualElement plateMark, chevron, checkDisc;
+        readonly Label name, line;
+        readonly VisualElement message, messagePlate, spinnerBox, swingAnchor;
+        readonly Label headline, detail;
+        readonly Button mapButton;
+        readonly VisualElement[] corners = new VisualElement[4];
+        readonly VisualElement cornerFrame, upArrow, sideTag, sideIconLeft, sideIconRight, hint, tags, chooser, signs, pole, travel, anchorDrop;
+        readonly PaseoChain travelChain;
+        readonly Label sideName, travelYear, toast;
+        readonly List<PaseoSign> yearSigns = new();
+        readonly List<Button> tagButtons = new();
+        readonly List<string> tagIds = new();
 
-        /// <summary>The state the corner frame shows now (hidden while no card is on screen).</summary>
-        public PaseoFinderState Finder { get; private set; } = PaseoFinderState.Hidden;
+        PaseoScreen screen = new(390, 844, 0, 30, 0, 14);
+        string building = "";
+        int direction = 1;
+        bool hasHistory, hintVisible, suppressed;
+        float travelStarted, travelSeconds, travelFrom, travelTo, toastUntil;
 
-        public PaseoCameraView() : this(PaseoDebug.Enabled) { }
-
-        /// <summary>The team view is on (only with team tools): search activity and the status pill stay on screen.</summary>
-        public bool TeamView => teamView;
-
-        public PaseoCameraView(bool teamTools) : this(teamTools, teamTools) { }
-
-        public PaseoCameraView(bool teamTools, bool teamView)
+        public PaseoCameraView()
         {
-            this.teamTools = teamTools;
-            this.teamView = teamTools && teamView;
-            Root = new VisualElement { name = "camara", pickingMode = PickingMode.Ignore };
-            Root.AddToClassList("paseo-camera");
-            Root.EnableInClassList(TeamClass, this.teamView);
+            Root = PaseoUiKit.Box("fill camera", "camara");
 
-            // A shade under the top of the screen, edge to edge: white text stays readable on a bright sky.
-            shade = new PaseoScrim(new Color(0.016f, 0.08f, 0.13f, 0.6f), new Color(0.016f, 0.08f, 0.13f, 0.22f), new Color(0.016f, 0.08f, 0.13f, 0f))
-                { name = "sombra" };
-            shade.AddToClassList("paseo-camera__shade");
-            Root.Add(shade);
-
-            // Everything but the shade and the drawer keeps to the safe area.
-            content = new VisualElement { name = "camara-contenido", pickingMode = PickingMode.Ignore };
-            content.AddToClassList("paseo-camera__content");
-            Root.Add(content);
-
-            // Four corners over the camera that never intercept a touch; the colour comes from the state class.
-            finder = new VisualElement { name = "visor", pickingMode = PickingMode.Ignore };
-            finder.AddToClassList("paseo-finder");
-            string[] corners = { "tl", "tr", "br", "bl" };
-            for (int i = 0; i < FinderCorners; i++)
+            cornerFrame = PaseoUiKit.Box("fill", "visor");
+            string[] places = { "tl", "tr", "br", "bl" };
+            for (int i = 0; i < 4; i++)
             {
-                var corner = new VisualElement { name = $"visor-{corners[i]}", pickingMode = PickingMode.Ignore };
-                corner.AddToClassList("paseo-finder__corner");
-                corner.AddToClassList($"paseo-finder__corner--{corners[i]}");
-                finder.Add(corner);
+                corners[i] = PaseoUiKit.Box("corner corner--" + places[i]);
+                cornerFrame.Add(corners[i]);
             }
-            PaseoUiKit.SetHidden(finder, true);
-            content.Add(finder);
+            Root.Add(cornerFrame);
+            // Only while recognizing: otherwise the style sheet rules, so the frame can fade.
+            PaseoMotion.Loop(cornerFrame, t => cornerFrame.style.opacity = State == PaseoGuideState.Recognizing
+                ? 0.4f + 0.4f * (0.5f + 0.5f * Mathf.Cos(t * 2f * Mathf.PI / 1.2f))
+                : new StyleFloat(StyleKeyword.Null));
 
-            // Top left, under the help button: the year on show and, for a past era, the chip (the name is in the bar).
-            heading = new VisualElement { name = "encabezado", pickingMode = PickingMode.Ignore };
-            heading.AddToClassList("paseo-heading");
-            epochFlash = new VisualElement { name = "epoca-anuncio", pickingMode = PickingMode.Ignore };
-            epochFlash.AddToClassList("paseo-heading__yearbox");
-            epochFlashYear = PaseoUiKit.Text(PaseoEpochs.Label(epoch), "paseo-heading__year", strong: true);
-            epochFlashYear.name = "epoca-anio";
-            epochFlash.Add(epochFlashYear);
-            heading.Add(epochFlash);
-            eraChip = PaseoUiKit.Text(IllustrativeNote, "paseo-era-chip", strong: true);
-            eraChip.name = "epoca-aviso";
-            eraChip.pickingMode = PickingMode.Ignore;
-            PaseoUiKit.SetHidden(eraChip, true);
-            heading.Add(eraChip);
-            content.Add(heading);
+            tags = PaseoUiKit.Box("fill", "nombres");
+            Root.Add(tags);
 
-            var top = new VisualElement { pickingMode = PickingMode.Ignore };
-            top.AddToClassList("paseo-top");
-            pill = new VisualElement { name = "estado" };
-            pill.AddToClassList("paseo-pill");
-            var dot = new VisualElement();
-            dot.AddToClassList("paseo-pill__dot");
-            pill.Add(dot);
-            status = PaseoUiKit.Text("", "paseo-pill__text");
-            status.name = "estado-texto";
-            pill.Add(status);
-            top.Add(pill);
-            if (teamTools)
+            upArrow = PaseoUiKit.Box("up", "levanta");
+            var circle = PaseoUiKit.Box("up__circle");
+            circle.Add(PaseoUiKit.Shadow());
+            circle.Add(PaseoUiKit.Icon("flecha-arriba", "up__icon"));
+            upArrow.Add(circle);
+            PaseoMotion.Bob(circle, 12f, 1.4f);
+            Root.Add(upArrow);
+
+            sideTag = PaseoUiKit.Box("side", "fuera-de-vista");
+            sideIconLeft = PaseoUiKit.Icon("izquierda", "side__icon");
+            sideName = PaseoUiKit.Text("", "side__name " + PaseoUiKit.Title);
+            sideIconRight = PaseoUiKit.Icon("derecha", "side__icon");
+            sideTag.Add(sideIconLeft);
+            sideTag.Add(sideName);
+            sideTag.Add(sideIconRight);
+            Root.Add(sideTag);
+
+            help = PaseoUiKit.Button(() => HelpRequested?.Invoke(), "help", "ayuda");
+            var mark = PaseoUiKit.Box("help__circle");
+            mark.Add(PaseoUiKit.Text("?", "help__mark " + PaseoUiKit.Title));
+            help.Add(mark);
+            help.Add(PaseoUiKit.Text("AYUDA", "help__text " + PaseoUiKit.Title));
+            Root.Add(help);
+
+            // The dimmed layer and the signpost come before the bottom sign, which stays usable to close them.
+            chooser = PaseoUiKit.Box("fill chooser", "elegir-ano", blocks: true);
+            chooser.RegisterCallback<PointerDownEvent>(e =>
             {
-                activity = new VisualElement { name = "actividad", pickingMode = PickingMode.Ignore };
-                activity.AddToClassList("paseo-activity");
-                var activityDot = new VisualElement();
-                activityDot.AddToClassList("paseo-activity__dot");
-                activity.Add(activityDot);
-                activityText = PaseoUiKit.Text("", "paseo-activity__text");
-                activityText.name = "actividad-texto";
-                activity.Add(activityText);
-                top.Add(activity);
-                PaseoUiKit.SetHidden(activity, true);
-                recording = PaseoUiKit.Text("", "paseo-recording", strong: true);
-                recording.name = "grabando";
-                top.Add(recording);
-                PaseoUiKit.SetHidden(recording, true);
-            }
-            content.Add(top);
-
-            // «?» in a circle plus the word: a bare question mark is easy to miss.
-            var help = new Button(PressHelp) { name = "ayuda" };
-            help.AddToClassList("paseo-help");
-            var helpCircle = new VisualElement { pickingMode = PickingMode.Ignore };
-            helpCircle.AddToClassList("paseo-help__circle");
-            var helpMark = PaseoUiKit.Text("?", "paseo-help__mark", strong: true);
-            helpMark.pickingMode = PickingMode.Ignore;
-            helpCircle.Add(helpMark);
-            help.Add(helpCircle);
-            var helpText = PaseoUiKit.Text("Ayuda", "paseo-help__text", strong: true);
-            helpText.pickingMode = PickingMode.Ignore;
-            help.Add(helpText);
-            content.Add(help);
-
-            // The era drawer on the right edge, over everything else of the camera while it is out.
-            Gauge = new PaseoAnchorGauge();
-            Gauge.EpochRequested += era => EpochRequested?.Invoke(era);
-            Gauge.YearChanged += ShowYear;
-            Gauge.MarkPassed += PaseoHaptics.Tick;
-            Gauge.Anchored += PaseoHaptics.Settle;
-            Gauge.OpenChanged += open => Root.EnableInClassList(DrawerOpenClass, open);
-
-            var bottom = new VisualElement { pickingMode = PickingMode.Ignore };
-            bottom.AddToClassList("paseo-bottom");
-            if (teamTools)
+                if (e.target == chooser)
+                    ChooserDismissed?.Invoke();
+            });
+            signs = PaseoUiKit.Box("signs", "carteles");
+            pole = PaseoUiKit.Box("signs__pole");
+            signs.Add(pole);
+            foreach (var epoch in new[] { PaseoEpoch.Actualidad, PaseoEpoch.Y2000, PaseoEpoch.Y1980, PaseoEpoch.Y1950 })
             {
-                stopCapture = new Button(() => StopCaptureRequested?.Invoke()) { name = "detener-captura", text = "Detener captura y guardar" };
-                stopCapture.AddToClassList("paseo-button");
-                bottom.Add(stopCapture);
-                PaseoUiKit.SetHidden(stopCapture, true);
+                var sign = new PaseoSign(epoch, yearSigns.Count % 2 == 0, e => EpochRequested?.Invoke(e));
+                yearSigns.Add(sign);
+                signs.Add(sign);
             }
+            chooser.Add(signs);
+            history = PaseoUiKit.BlueButton("Historia del edificio", () => HistoryRequested?.Invoke(), "historia");
+            history.AddToClassList("history-btn");
+            chooser.Add(history);
+            Root.Add(chooser);
 
-            // One dark bar: the hint, or the building and its «Historia ›».
-            panel = new VisualElement { name = "panel" };
-            panel.AddToClassList("paseo-panel");
-            card = new VisualElement { name = "tarjeta" };
-            card.AddToClassList("paseo-card");
-            var row = new VisualElement();
-            row.AddToClassList("paseo-card__row");
-            // Round status mark left of the title: yellow = located, white and pulsing = confirming.
-            mark = new VisualElement { name = "tarjeta-marca" };
-            mark.AddToClassList("paseo-mark");
-            row.Add(mark);
-            title = PaseoUiKit.Text("", "paseo-card__title", strong: true);
-            title.name = "tarjeta-titulo";
-            row.Add(title);
-            info = new Button(PressInfo) { name = "conocer", text = InfoText };
-            info.AddToClassList("paseo-card__info");
-            info.AddToClassList(PaseoUiKit.StrongClass);
-            row.Add(info);
-            PaseoUiKit.SetHidden(info, true);
-            card.Add(row);
-            subtitle = PaseoUiKit.Text("", "paseo-card__subtitle");
-            subtitle.name = "tarjeta-texto";
-            card.Add(subtitle);
-            panel.Add(card);
+            // The building's sign: tap it to choose a year.
+            plate = PaseoUiKit.Button(() => PlateTapped?.Invoke(), "plate plate--name", "placa");
+            plate.Add(PaseoUiKit.Shadow());
+            plateMark = PaseoUiKit.Anchor("plate__anchor");
+            plate.Add(plateMark);
+            checkDisc = PaseoUiKit.Box("plate__check");
+            checkDisc.Add(PaseoUiKit.Icon("listo", "plate__check-icon"));
+            plate.Add(checkDisc);
+            var words = PaseoUiKit.Box("plate__words");
+            name = PaseoUiKit.Text("", "plate__name " + PaseoUiKit.Title);
+            name.name = "placa-nombre";
+            line = PaseoUiKit.Text("", "plate__line " + PaseoUiKit.Cond);
+            line.name = "placa-linea";
+            words.Add(name);
+            words.Add(line);
+            plate.Add(words);
+            chevron = PaseoUiKit.Icon("arriba", "plate__chevron");
+            plate.Add(chevron);
+            PaseoUiKit.Screws(plate);
+            Root.Add(plate);
 
-            PaseoUiKit.SetHidden(panel, true);
-            bottom.Add(panel);
-            content.Add(bottom);
-            Root.Add(Gauge.Root);
-            ApplyTeamView();
+            // The sign that only says something; it grows with its text.
+            message = PaseoUiKit.Box("msg", "aviso");
+            messagePlate = PaseoUiKit.Box("plate plate--message");
+            messagePlate.Add(PaseoUiKit.Shadow());
+            swingAnchor = PaseoUiKit.Anchor("plate__anchor");
+            messagePlate.Add(swingAnchor);
+            PaseoMotion.Swing(swingAnchor);
+            spinnerBox = PaseoUiKit.Box("plate__spinner");
+            spinnerBox.Add(new PaseoSpinner());
+            spinnerBox.Add(PaseoUiKit.Anchor("plate__spinner-anchor"));
+            messagePlate.Add(spinnerBox);
+            var said = PaseoUiKit.Box("plate__words");
+            headline = PaseoUiKit.Text("", "plate__head " + PaseoUiKit.Title);
+            headline.name = "aviso-titulo";
+            detail = PaseoUiKit.Text("", "plate__line " + PaseoUiKit.Cond);
+            detail.name = "aviso-texto";
+            said.Add(headline);
+            said.Add(detail);
+            messagePlate.Add(said);
+            PaseoUiKit.Screws(messagePlate);
+            message.Add(messagePlate);
+            mapButton = PaseoUiKit.CreamButton("Ver dónde mirar", () => MapRequested?.Invoke(), "ver-donde");
+            mapButton.AddToClassList("msg__map");
+            message.Add(mapButton);
+            Root.Add(message);
+
+            hint = PaseoUiKit.Box("hint", "pista");
+            var bubble = PaseoUiKit.Box("hint__bubble");
+            bubble.Add(PaseoUiKit.Box("hint__tip"));
+            bubble.Add(PaseoUiKit.Text(HintText, "hint__text " + PaseoUiKit.Title));
+            hint.Add(bubble);
+            PaseoMotion.Bob(bubble, 8f, 1.6f);
+            Root.Add(hint);
+
+            travel = PaseoUiKit.Box("fill", "viaje");
+            anchorDrop = PaseoUiKit.Box("travel__drop");
+            travelChain = new PaseoChain();
+            anchorDrop.Add(travelChain);
+            anchorDrop.Add(PaseoUiKit.Anchor("anchor--brass travel__anchor"));
+            travel.Add(anchorDrop);
+            var box = PaseoUiKit.Box("travel__box");
+            travelYear = PaseoUiKit.Text("", "travel__year " + PaseoUiKit.Title);
+            travelYear.name = "viaje-ano";
+            box.Add(travelYear);
+            travel.Add(box);
+            Root.Add(travel);
+
+            toast = PaseoUiKit.Text("", "toast " + PaseoUiKit.Cond);
+            toast.name = "aviso-corto";
+            var toastRow = PaseoUiKit.Box("toast-row");
+            toastRow.Add(toast);
+            Root.Add(toastRow);
+
+            PaseoUiKit.Fades(help, plate, message, chooser, travel, tags, hint, cornerFrame, upArrow, sideTag, toast, history,
+                mapButton, words, said);
+            foreach (var element in new[] { chooser, travel, tags, cornerFrame, words, said })
+                element.AddToClassList("fx-fade");
+            foreach (var sign in yearSigns)
+                sign.AddToClassList("fx-side");
+            PaseoUiKit.Fades(yearSigns.ToArray());
+
+            PaseoUiKit.SetHidden(toast, true);
+            PaseoUiKit.SetHidden(travel, true);
+            PaseoUiKit.SetHidden(chooser, true);
             Refresh();
         }
 
-        public void PressHelp() => HelpRequested?.Invoke();
+        public void Arrange(PaseoScreen next)
+        {
+            screen = next;
+            var s = screen;
+            PaseoUiKit.Place(help, right: s.EdgeRight, top: s.EdgeTop, height: 52f);
+            PaseoUiKit.Place(plate, left: s.PlateLeft, bottom: s.PlateBottom, width: s.PlateWidth, height: s.PlateHeight);
+            PaseoUiKit.Place(message, left: s.PlateLeft, bottom: s.PlateBottom, width: s.PlateWidth);
+            plate.EnableInClassList("plate--narrow", s.Land && s.Width < 700f);
 
-        public void PressInfo() => InfoRequested?.Invoke();
+            upArrow.style.top = Mathf.Round(s.Height * (s.Land ? 0.2f : 0.33f));
+            sideTag.style.top = Mathf.Round(s.Height * 0.42f);
+            PaseoUiKit.Place(hint, left: s.PlateLeft, bottom: s.PlateBottom + s.PlateHeight + 14f, width: s.PlateWidth);
+            var row = toast.parent;
+            PaseoUiKit.Place(row, left: s.EdgeLeft, right: s.EdgeRight, top: s.EdgeTop + 62f);
+            ArrangeSigns();
+            var box = travelYear.parent;
+            PaseoUiKit.Place(box, left: 0f, right: 0f, top: s.EdgeTop + (s.ShortLand ? 0f : 50f));
+            travelYear.EnableInClassList("travel__year--low", s.ShortLand);
+            Refresh();
+        }
+
+        // The viewfinder stays clear of «Ayuda» and a short notice above, and of the sign (and its button) below.
+        void PlaceCorners()
+        {
+            var s = screen;
+            if (!s.Valid)
+                return;
+            float left = s.Land ? s.Left + Mathf.Round(s.Width * 0.16f) : PaseoScreen.Margin + 8f;
+            float right = s.Land ? s.Right + Mathf.Round(s.Width * 0.16f) : PaseoScreen.Margin + 8f;
+            float top = s.EdgeTop + (s.Land ? 56f : 112f);
+            float bottom = s.PlateBottom + s.PlateHeight + (s.Land ? 22f : 40f);
+            if (State == PaseoGuideState.TakingLong)
+                bottom += 70f;
+            PaseoUiKit.Place(corners[0], left: left, top: top);
+            PaseoUiKit.Place(corners[1], right: right, top: top);
+            PaseoUiKit.Place(corners[2], right: right, bottom: bottom);
+            PaseoUiKit.Place(corners[3], left: left, bottom: bottom);
+        }
+
+        void ArrangeSigns()
+        {
+            var s = screen;
+            // Upright it crowns the signpost, centred like it; lying down the signpost is aside and it keeps the corner.
+            PaseoUiKit.Place(history, left: s.Land ? s.EdgeLeft : (s.Width - 290f) * 0.5f, top: s.EdgeTop, width: 290f, height: 56f);
+            float height, gap, width, total;
+            if (s.Land)
+            {
+                float room = s.Height - s.EdgeTop - s.EdgeBottom;
+                height = Mathf.Min(62f, Mathf.Floor((room - 24f) / 4f));
+                gap = Mathf.Min(16f, Mathf.Floor((room - height * 4f) / 3f));
+                width = Mathf.Min(236f, s.Width - (s.PlateLeft + s.PlateWidth) - 60f);
+                total = height * 4f + gap * 3f;
+                PaseoUiKit.Place(signs, right: s.EdgeRight + 18f, top: s.EdgeTop + (room - total) * 0.5f, width: width);
+            }
+            else
+            {
+                height = s.ShortPortrait ? 56f : 64f;
+                gap = 10f;
+                width = 242f;
+                PaseoUiKit.Place(signs, left: (s.Width - width) * 0.5f, bottom: s.PlateBottom + s.PlateHeight + 18f, width: width);
+            }
+            for (int i = 0; i < yearSigns.Count; i++)
+            {
+                var sign = yearSigns[i];
+                sign.style.height = height;
+                sign.style.width = width;
+                sign.style.marginTop = i == 0 ? 0f : gap;
+                sign.style.left = i % 2 == 0 ? -18f : 18f;
+            }
+            PaseoUiKit.Place(pole, left: width * 0.5f - 5f, top: -20f, bottom: s.Land ? -60f : -40f);
+        }
+
+        /// <summary>The state of the search and the building it speaks of.</summary>
+        public void Show(PaseoGuideState state, string buildingName, int turn = 1)
+        {
+            bool changed = state != State || (buildingName ?? "") != building || turn != direction;
+            State = state;
+            building = buildingName ?? "";
+            direction = turn;
+            if (changed)
+                Refresh();
+        }
+
+        /// <summary>Whether there is a description to open from the signpost.</summary>
+        public void SetHistoryAvailable(bool available)
+        {
+            hasHistory = available;
+            PaseoUiKit.SetHidden(history, !available);
+        }
+
+        public void SetEpoch(PaseoEpoch epoch)
+        {
+            Epoch = epoch;
+            foreach (var sign in yearSigns)
+                sign.SetCurrent(sign.Epoch == epoch);
+            Refresh();
+        }
+
+        public void SetHint(bool visible)
+        {
+            if (hintVisible == visible)
+                return;
+            hintVisible = visible;
+            Refresh();
+        }
+
+        public void OpenChooser()
+        {
+            ChooserOpen = true;
+            Refresh();
+            // The signs arrive one after another, from the top of the post.
+            for (int i = 0; i < yearSigns.Count; i++)
+                PaseoUiKit.Enter(yearSigns[i], 45 * i);
+        }
+
+        public void CloseChooser()
+        {
+            if (!ChooserOpen)
+                return;
+            ChooserOpen = false;
+            Refresh();
+        }
+
+        /// <summary>Hides everything but the toast: a sheet or a team tool is over the picture.</summary>
+        public void SetSuppressed(bool value)
+        {
+            if (suppressed == value)
+                return;
+            suppressed = value;
+            Refresh();
+        }
+
+        /// <summary>A short note under the top bar; <paramref name="seconds"/> ≤ 0 clears it.</summary>
+        public void Toast(string text, float seconds)
+        {
+            toast.text = text;
+            toastUntil = Time.realtimeSinceStartup + seconds;
+            PaseoUiKit.SetHidden(toast, seconds <= 0f || string.IsNullOrEmpty(text));
+        }
+
+        static int YearOf(PaseoEpoch epoch) => epoch == PaseoEpoch.Actualidad
+            ? DateTime.Now.Year
+            : int.Parse(PaseoEpochs.Label(epoch));
+
+        /// <summary>The year counts from one era to the other while the models change and the anchor drops.</summary>
+        public void Travel(PaseoEpoch from, PaseoEpoch to, float seconds)
+        {
+            travelFrom = YearOf(from);
+            travelTo = YearOf(to);
+            travelStarted = Time.realtimeSinceStartup;
+            travelSeconds = Mathf.Max(0.1f, seconds);
+            travelYear.text = travelFrom.ToString("0");
+            Refresh();
+        }
+
+        /// <summary>Advances the timed parts. Call every frame.</summary>
+        public void Tick()
+        {
+            float now = Time.realtimeSinceStartup;
+            if (!PaseoUiKit.IsHidden(toast) && now > toastUntil)
+                PaseoUiKit.SetHidden(toast, true);
+            if (!Travelling)
+                return;
+            float t = Mathf.Clamp01((now - travelStarted) / travelSeconds);
+            float eased = t * t * (3f - 2f * t);
+            string year = Mathf.RoundToInt(Mathf.Lerp(travelFrom, travelTo, eased)).ToString();
+            if (year != travelYear.text)
+            {
+                if (year[2] != travelYear.text[2])
+                    PaseoHaptics.Tick();
+                travelYear.text = year;
+            }
+            float length = Mathf.Lerp(20f, screen.Height * 0.45f, eased);
+            travelChain.style.height = length;
+            PaseoUiKit.Place(anchorDrop, right: screen.Right + (screen.Land ? 60f : 28f), top: 0f);
+            if (t >= 1f)
+            {
+                travelSeconds = 0f;
+                PaseoHaptics.Settle();
+                Refresh();
+            }
+        }
+
+        /// <summary>Names over the boxes; an empty list hides them.</summary>
+        public void SetTags(IReadOnlyList<PaseoTag> items)
+        {
+            while (tagButtons.Count < items.Count)
+            {
+                int index = tagButtons.Count;
+                var button = PaseoUiKit.TextButton("", () => BuildingTapped?.Invoke(tagIds[index]), "tag " + PaseoUiKit.Title);
+                button.Add(PaseoUiKit.Box("tag__rule"));
+                tagButtons.Add(button);
+                tagIds.Add("");
+                tags.Add(button);
+            }
+            float width = Mathf.Min(172f, screen.Width * 0.44f);
+            var spots = new Rect[items.Count];
+            for (int i = 0; i < items.Count; i++)
+            {
+                float left = Mathf.Clamp(items[i].Position.x - width * 0.5f, screen.EdgeLeft, screen.Width - screen.EdgeRight - width);
+                float top = Mathf.Clamp(items[i].Position.y - 58f, screen.EdgeTop + 60f, screen.Height - screen.PlateBottom - screen.PlateHeight - 60f);
+                spots[i] = new Rect(left, top, width, 48f);
+            }
+            Separate(spots, screen.EdgeTop + 60f, screen.Height - screen.PlateBottom - screen.PlateHeight - 12f);
+            for (int i = 0; i < tagButtons.Count; i++)
+            {
+                bool shown = i < items.Count;
+                PaseoUiKit.SetHidden(tagButtons[i], !shown);
+                if (!shown)
+                    continue;
+                var item = items[i];
+                tagIds[i] = item.Id;
+                tagButtons[i].text = PaseoUiKit.Upper(item.Name);
+                tagButtons[i].EnableInClassList("tag--on", item.Selected);
+                PaseoUiKit.Place(tagButtons[i], left: spots[i].x, top: spots[i].y, width: spots[i].width, height: spots[i].height);
+            }
+        }
 
         /// <summary>
-        /// The safe area in the panel's points (from the screen edges). The shade and the drawer stay edge to edge; buttons,
-        /// texts and the frame move inside.
+        /// Buildings seen one behind another put their names on the same spot: each name moves down past the ones already
+        /// placed, or up when it would leave the picture's band. Their width does not change.
         /// </summary>
-        public void SetSafeInsets(float left, float top, float right, float bottom)
+        public static void Separate(Rect[] spots, float highest, float lowest, float gap = 8f)
         {
-            content.style.left = left;
-            content.style.top = top;
-            content.style.right = right;
-            content.style.bottom = bottom;
-            shade.style.height = top + ShadeHeight;
-            Gauge.SetInsets(top, bottom);
-        }
-
-        const float ShadeHeight = 210f;
-
-        /// <summary>Visitor or team view (team tools only): the team also sees the search activity and the status pill.</summary>
-        public void SetTeamView(bool on)
-        {
-            on &= teamTools;
-            if (on == teamView)
-                return;
-            teamView = on;
-            ApplyTeamView();
-        }
-
-        void ApplyTeamView()
-        {
-            Root.EnableInClassList(TeamClass, teamView);
-            if (activity != null)
-                PaseoUiKit.SetHidden(activity, !teamView || shownActivity.Tone == PaseoActivityTone.None);
-            UpdatePill();
-        }
-
-        /// <summary>
-        /// The era on show: the anchor goes to its mark, the year on top says it and, for a past era, the «Recreación
-        /// ilustrativa» chip stays on the screen until it is «Hoy» again.
-        /// </summary>
-        public void SetEpoch(PaseoEpoch value)
-        {
-            epoch = value;
-            Gauge.SetEpoch(value);
-            if (!Gauge.Dragging)
-                epochFlashYear.text = PaseoEpochs.Label(value);
-            PaseoUiKit.SetHidden(eraChip, value == PaseoEpoch.Actualidad);
-        }
-
-        /// <summary>The recorder shows the camera as it is: it has no years to offer.</summary>
-        public void SetErasAvailable(bool available)
-        {
-            erasAvailable = available;
-            Refresh();
-        }
-
-        /// <summary>The year on top pops once (the chip, not a footnote, says the models are illustrative).</summary>
-        public void FlashEpoch(PaseoEpoch value)
-        {
-            epochFlashYear.text = PaseoEpochs.Label(value);
-            epochFlashYear.AddToClassList(YearPopClass);
-            yearPopEnd?.Pause();
-            yearPopEnd = epochFlashYear.schedule.Execute(() => epochFlashYear.RemoveFromClassList(YearPopClass));
-            yearPopEnd.ExecuteLater(180);
-        }
-
-        // The counter while the anchor moves; «Hoy» for today.
-        void ShowYear(int year) =>
-            epochFlashYear.text = year == PaseoFondeo.TodayYear ? PaseoEpochs.Label(PaseoEpoch.Actualidad) : year.ToString();
-
-        public void SetStatus(string text, PaseoStatusLevel level)
-        {
-            status.text = text;
-            statusLevel = level;
-            UpdatePill();
-            pill.EnableInClassList("paseo-pill--ok", level == PaseoStatusLevel.Ok);
-            pill.EnableInClassList("paseo-pill--error", level == PaseoStatusLevel.Error);
-        }
-
-        // One message at a time for the visitor: the pill gives way to the panel, except for an error (never hidden).
-        // The team view always shows it.
-        void UpdatePill() =>
-            PaseoUiKit.SetHidden(pill, !teamView && !PaseoUiKit.IsHidden(panel) && statusLevel != PaseoStatusLevel.Error);
-
-        /// <summary>What the search is doing (PaseoActivity). A new match or discard pops so the eye catches it.</summary>
-        public void SetActivity(PaseoActivityLine line)
-        {
-            if (activity == null || (line.Tone == shownActivity.Tone && line.Text == shownActivity.Text))
-                return;
-            shownActivity = line;
-            PaseoUiKit.SetHidden(activity, !teamView || line.Tone == PaseoActivityTone.None);
-            if (line.Tone == PaseoActivityTone.None)
-                return;
-            activityText.text = line.Text;
-            activity.EnableInClassList("paseo-activity--match", line.Tone == PaseoActivityTone.Match);
-            activity.EnableInClassList("paseo-activity--discarded", line.Tone == PaseoActivityTone.Discarded);
-            if (line.Tone == PaseoActivityTone.Searching)
-                return;
-            activity.AddToClassList(PopClass);
-            activity.schedule.Execute(() => activity.RemoveFromClassList(PopClass)).ExecuteLater(30);
-        }
-
-        /// <summary>Record mode badge («● X1-C-30m · 12 s · 9 imágenes»); null or empty hides it. <paramref name="warning"/> turns it amber.</summary>
-        public void SetRecording(string text, bool warning = false)
-        {
-            if (recording == null) return;
-            PaseoUiKit.SetHidden(recording, string.IsNullOrEmpty(text));
-            if (string.IsNullOrEmpty(text))
-                return;
-            recording.text = text;
-            recording.EnableInClassList("paseo-recording--warning", warning);
-        }
-
-        public void SetCaptureState(bool busy, bool recording)
-        {
-            if (stopCapture == null) return;
-            capturing = busy;
-            PaseoUiKit.SetHidden(stopCapture, !busy);
-            stopCapture.SetEnabled(recording);
-            stopCapture.text = recording ? "Detener captura y guardar" : "Preparando o guardando…";
-            Refresh();
-        }
-
-        public void SetCard(PaseoCard next)
-        {
-            if (next.Equals(Card))
-                return;
-            bool newContent = next.Kind != Card.Kind || next.Title != Card.Title;
-            // A building that was located and is gone: the anchor drags on the bottom (and a refusal under the finger).
-            if (Card.Located && !next.Located)
+            for (int i = 1; i < spots.Length; i++)
             {
-                Gauge.Drag();
-                PaseoHaptics.Lost();
+                var spot = spots[i];
+                foreach (float way in new[] { 1f, -1f })
+                {
+                    spot = spots[i];
+                    for (int moves = 0; moves <= i; moves++)
+                    {
+                        int hit = -1;
+                        for (int j = 0; j < i && hit < 0; j++)
+                            if (spot.Overlaps(spots[j]))
+                                hit = j;
+                        if (hit < 0)
+                            break;
+                        spot.y = way > 0f ? spots[hit].yMax + gap : spots[hit].yMin - spot.height - gap;
+                    }
+                    if (spot.yMin >= highest && spot.yMax <= lowest)
+                        break;
+                }
+                spots[i] = spot;
             }
-            // A building just found: the drawer's tab nudges out to say its past is there.
-            if (!Card.Located && next.Located)
-                Gauge.Invite();
-            Card = next;
-            Refresh();
-            if (next.Kind == PaseoCardKind.None)
-                return;
-            title.text = next.Title;
-            subtitle.text = next.Subtitle ?? "";
-            PaseoUiKit.SetHidden(subtitle, string.IsNullOrEmpty(next.Subtitle));
-            PaseoUiKit.SetHidden(mark, next.Kind != PaseoCardKind.Building);
-            mark.EnableInClassList(PendingMarkClass, !next.Confirmed);
-            panel.EnableInClassList(HintPanelClass, next.Kind == PaseoCardKind.Hint);
-            panel.EnableInClassList(ConfirmingPanelClass, next.Kind == PaseoCardKind.Building && !next.Confirmed);
-            panel.EnableInClassList(LocatedPanelClass, next.Located);
-            if (!newContent)
-                return;
-            // Start below and transparent; the USS transition brings it up once the class goes on the next frames.
-            panel.AddToClassList(EnteringClass);
-            panel.schedule.Execute(() => panel.RemoveFromClassList(EnteringClass)).ExecuteLater(30);
         }
 
-        // Visibility that depends on the card, the capture state and whether the years are on offer.
+        public bool Picking { get; private set; }
+
+        /// <summary>Two or more buildings share the picture: the sign asks to choose.</summary>
+        public void SetPicking(bool picking)
+        {
+            if (Picking == picking)
+                return;
+            Picking = picking;
+            Refresh();
+        }
+
         void Refresh()
         {
-            bool shown = !capturing && Card.Kind != PaseoCardKind.None;
-            PaseoUiKit.SetHidden(panel, !shown);
-            // The info button and travelling in time belong to a confirmed building only.
-            PaseoUiKit.SetHidden(info, !(shown && Card.Located && Card.HasInfo));
-            bool travel = shown && Card.Located && erasAvailable;
-            // The eras can be chosen at any time (the camera filter follows at once); the year on top waits for a building.
-            Gauge.SetInteractive(erasAvailable && !capturing);
-            PaseoUiKit.SetHidden(Gauge.Root, !erasAvailable || capturing);
-            heading.EnableInClassList(HeadingShownClass, travel);
-            PaseoUiKit.SetHidden(heading, !travel);
-            Finder = shown ? PaseoFinder.For(Card) : PaseoFinderState.Hidden;
-            PaseoUiKit.SetHidden(finder, Finder == PaseoFinderState.Hidden);
-            finder.EnableInClassList(PaseoFinder.SearchingClass, Finder == PaseoFinderState.Searching);
-            finder.EnableInClassList(PaseoFinder.ConfirmingClass, Finder == PaseoFinderState.Confirming);
-            finder.EnableInClassList(PaseoFinder.LocatedClass, Finder == PaseoFinderState.Located);
-            UpdatePill();
+            bool located = State is PaseoGuideState.Found or PaseoGuideState.Located;
+            bool travelling = Travelling;
+            bool open = ChooserOpen && !suppressed;
+            bool calm = !suppressed && !travelling;
+
+            PaseoUiKit.SetHidden(help, suppressed || travelling || open);
+            PaseoUiKit.SetHidden(plate, !(calm && (located || open)));
+            PaseoUiKit.SetHidden(message, !(calm && !located && !open));
+            PaseoUiKit.SetHidden(chooser, !open || travelling);
+            PaseoUiKit.SetHidden(travel, !travelling || suppressed);
+            PaseoUiKit.SetHidden(tags, !(calm && !open && located));
+            PaseoUiKit.SetHidden(hint, !(calm && !open && hintVisible && State == PaseoGuideState.Located));
+
+            bool frame = calm && !open && State is PaseoGuideState.Searching or PaseoGuideState.TakingLong
+                or PaseoGuideState.Recognizing or PaseoGuideState.Lost or PaseoGuideState.Found or PaseoGuideState.StepBack;
+            // Lying down there is no room for both the frame and the help with its button.
+            frame &= !(screen.Land && State == PaseoGuideState.TakingLong);
+            PaseoUiKit.SetHidden(cornerFrame, !frame);
+            PlaceCorners();
+            foreach (var corner in corners)
+                corner.EnableInClassList("corner--found", State == PaseoGuideState.Found);
+            PaseoUiKit.SetHidden(upArrow, !(calm && State == PaseoGuideState.LookUp));
+            PaseoUiKit.SetHidden(sideTag, !(calm && State == PaseoGuideState.OffScreen));
+            if (State == PaseoGuideState.OffScreen)
+            {
+                sideName.text = PaseoUiKit.Upper(building);
+                PaseoUiKit.SetHidden(sideIconLeft, direction > 0);
+                PaseoUiKit.SetHidden(sideIconRight, direction < 0);
+                sideTag.style.right = direction > 0 ? screen.EdgeRight : new StyleLength(StyleKeyword.Auto);
+                sideTag.style.left = direction < 0 ? screen.EdgeLeft : new StyleLength(StyleKeyword.Auto);
+            }
+
+            // Building sign.
+            string shownName = name.text, shownLine = line.text, shownHead = headline.text;
+            name.text = PaseoUiKit.Upper(building);
+            bool found = State == PaseoGuideState.Found && !open;
+            line.text = found ? FoundLine
+                : Picking && !open ? PickLine
+                : Epoch == PaseoEpoch.Actualidad ? TodayLine
+                : $"{PaseoEpochs.Label(Epoch)} · {IllustrativeNote}";
+            PaseoUiKit.SetHidden(plateMark, found);
+            PaseoUiKit.SetHidden(checkDisc, !found);
+            PaseoUiKit.SetHidden(chevron, found);
+            // With no arrow at the far side, what is left stands in the middle.
+            plate.EnableInClassList("plate--centred", found);
+            chevron.EnableInClassList("icon--arriba", !open);
+            chevron.EnableInClassList("icon--abajo", open);
+
+            // Message sign.
+            (string head, string text) = State switch
+            {
+                PaseoGuideState.TakingLong => ("¿No aparece?", "Muestra toda la fachada,\nde día y desde la vereda."),
+                PaseoGuideState.LookUp => ("Levanta el teléfono", "Apunta a la fachada,\na la altura del pecho."),
+                PaseoGuideState.Recognizing => ("Casi listo", "Quédate quieto un momento."),
+                PaseoGuideState.Lost => ("Se perdió el edificio", "Apunta otra vez a su fachada."),
+                PaseoGuideState.StepBack => ("Aléjate un poco", "Tiene que verse\nla fachada completa."),
+                PaseoGuideState.OffScreen => (direction > 0 ? "Gira a la derecha" : "Gira a la izquierda", "El edificio quedó\nfuera de la vista."),
+                _ => ("Apunta a un edificio", "Desde la vereda.\nMueve el teléfono despacio.")
+            };
+            headline.text = PaseoUiKit.Upper(head);
+            detail.text = text;
+            messagePlate.EnableInClassList("plate--red", State == PaseoGuideState.Lost);
+            PaseoUiKit.SetHidden(spinnerBox, State != PaseoGuideState.Recognizing);
+            PaseoUiKit.SetHidden(swingAnchor, State == PaseoGuideState.Recognizing);
+            PaseoUiKit.SetHidden(mapButton, State != PaseoGuideState.TakingLong);
+            // New words in a sign that stays on screen fade in instead of jumping.
+            if (shownName != name.text || shownLine != line.text)
+                PaseoUiKit.Enter(name.parent);
+            if (shownHead != headline.text)
+                PaseoUiKit.Enter(headline.parent);
         }
     }
 }
