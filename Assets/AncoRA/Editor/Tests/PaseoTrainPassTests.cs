@@ -195,10 +195,30 @@ namespace AncorRA.Tests
         public void ObserverAndTargetAreSeparate()
         {
             Assert.IsTrue(PaseoTrainPass.InZone(4.9f, 15.1f));
-            Assert.IsTrue(PaseoTrainPass.InZone(5.8f, 15.4f));
-            Assert.IsFalse(PaseoTrainPass.InZone(6.3f, 15.1f));
-            Assert.IsFalse(PaseoTrainPass.InZone(4.9f, 17f));
+            // A few metres of localization error must not hide the mark.
+            Assert.IsTrue(PaseoTrainPass.InZone(9.9f, 15.1f));
+            Assert.IsTrue(PaseoTrainPass.InZone(4.9f, 22f));
+            Assert.IsFalse(PaseoTrainPass.InZone(14.5f, 15.1f));
+            Assert.IsFalse(PaseoTrainPass.InZone(4.9f, 25f));
             Assert.IsFalse(PaseoTrainPass.InZone(PaseoTrainPath.TargetEast, PaseoTrainPath.TargetNorth));
+        }
+
+        [Test]
+        public void TheMarkShowsWhereToTurnWhenTheTrainIsOutOfView()
+        {
+            var seen = PaseoTrainPass.Mark(0.4f, 0.5f, 10f);
+            Assert.IsFalse(seen.away);
+            Assert.AreEqual(0.4f, seen.x, 1e-4f);
+            var right = PaseoTrainPass.Mark(1.8f, 0.5f, 10f);
+            Assert.IsTrue(right.away);
+            Assert.AreEqual(0.88f, right.x, 1e-4f);
+            var left = PaseoTrainPass.Mark(-0.6f, 1.4f, 10f);
+            Assert.AreEqual(0.12f, left.x, 1e-4f);
+            Assert.AreEqual(0.6f, left.y, 1e-4f, "below the anchor that hangs at the top");
+            // Behind, the projection comes mirrored: a target over the right shoulder projects to the left.
+            var behind = PaseoTrainPass.Mark(0.1f, 0.5f, -5f);
+            Assert.IsTrue(behind.away);
+            Assert.AreEqual(0.88f, behind.x, 1e-4f);
         }
 
         static void Frames(PaseoTrainPass state, int count, bool inZone = true, bool aimed = true)

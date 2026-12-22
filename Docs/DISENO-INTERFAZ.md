@@ -85,6 +85,9 @@ teléfono). Al tocar o mientras algo se mueve dibuja a 60 (`PaseoFrameRate`). To
 **Cajas.** Las cajas amarillas son una herramienta del equipo (vista «Equipo», en DEV). El visitante no las ve nunca, ni
 siquiera mientras carga el modelo de un edificio: en «Hoy» no se dibuja nada sobre el edificio real.
 
+**Círculo del tren (DEV, solo 1950).** Aparece estando a menos de 9 m del punto de vista. Si el tren queda fuera de la
+imagen, el círculo se pega al costado con «Gira hacia el tren»; dentro, «Lleva el círculo al centro» y «Mantén así…».
+
 **Nombres que flotan.** En el plano de «Dónde mirar» ningún nombre puede caer sobre un edificio ni sobre otro nombre
 (`PaseoPlan.Arrange`), y los nombres sobre la cámara se apartan entre sí (`PaseoCameraView.Separate`); hay pruebas.
 
