@@ -83,6 +83,10 @@ namespace AncorRA.AR
             if (value == PaseoEpoch.Actualidad)
                 return null;
             var own = epochModels != null && (int)value < epochModels.Length ? epochModels[(int)value] : null;
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+            // A lazily loaded X1 must never show the 2000 pavilion while waiting for its 1950 slot.
+            if (value == PaseoEpoch.Y1950 && buildingId == "X1" && PaseoDebug.Enabled) return own;
+#endif
             return own != null ? own : buildingModel;
         }
 
@@ -256,6 +260,86 @@ namespace AncorRA.AR
             return false;
         }
 
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+        [SerializeField] Shader facadeShader;
+        [SerializeField] Texture2D[] facadeTextures;
+
+#if UNITY_EDITOR
+        public void SetFacadeAssets(Shader shader, Texture2D[] textures)
+        {
+            facadeShader = shader;
+            facadeTextures = textures;
+        }
+#endif
+
+        bool DetailedFacade => facadeShader && facadeShader.isSupported && facadeTextures != null &&
+            facadeTextures.Length == PaseoPeriodBuilding.TextureCount;
+
+        Material FacadeMaterial(Vector3 size, PaseoEpoch era)
+        {
+            if (!DetailedFacade)
+                return PaseoPeriodRenderer.Finish(size, era switch
+                {
+                    PaseoEpoch.Y1950 => PaseoPeriodRenderer.Surface.Plaster,
+                    PaseoEpoch.Y1980 => PaseoPeriodRenderer.Surface.Gallery,
+                    _ => PaseoPeriodRenderer.Surface.Campus
+                });
+            var material = new Material(facadeShader);
+            material.SetVector("_Meters", new Vector4(size.x, size.y, size.z, (int)era));
+            for (int i = 0; i < facadeTextures.Length; i++)
+                material.SetTexture("_Map" + i, facadeTextures[i]);
+            return material;
+        }
+
+        // Resolve each era independently: during a transition both meshes can be visible.
+        readonly (Mesh mesh, Material finish, Material contact)[] facades = new (Mesh, Material, Material)[PaseoEpochs.Count];
+
+        void PrepareFacade(Transform model)
+        {
+            if (!Application.isPlaying || !PaseoDebug.Enabled) return;
+            var era = model == buildingModel ? PaseoEpoch.Y2000
+                : model == OwnEpochModel(PaseoEpoch.Y1980) ? PaseoEpoch.Y1980
+                : model == OwnEpochModel(PaseoEpoch.Y1950) ? PaseoEpoch.Y1950 : PaseoEpoch.Actualidad;
+            if (era == PaseoEpoch.Actualidad || !model.TryGetComponent<MeshFilter>(out var filter)
+                || !model.TryGetComponent<MeshRenderer>(out var renderer)) return;
+
+            ref var facade = ref facades[(int)era];
+            if (facade.mesh == null)
+            {
+                Vector3 size = model.localScale;
+                var source = PaseoPeriodBuilding.Create(buildingId, size.x, size.y, size.z, era);
+                if (source == null) return;
+                if (DetailedFacade)
+                {
+                    var slope = box.Sections.Count == 1 ? box.Sections[0].baseOffsetFraction * SizeMeters.y : Vector2.zero;
+                    source.AddGroundContact(size.x, size.z, Mathf.Min(0, slope.x), Mathf.Min(0, slope.y));
+                }
+                facade.mesh = PaseoPeriodRenderer.Upload(source, $"Fachada {PaseoEpochs.Key(era)} {buildingId}", size, DetailedFacade);
+                facade.finish = FacadeMaterial(size, era);
+                if (DetailedFacade)
+                {
+                    facade.contact = new Material(facade.finish) { renderQueue = facade.finish.renderQueue + 1 };
+                    facade.contact.SetFloat("_WriteDepth", 0);
+                    var shadow = model.gameObject.AddComponent<PaseoFacadeShadow>();
+                    shadow.Configure(facade.mesh, facade.finish, facade.contact, size);
+                }
+            }
+            if (filter.sharedMesh == facade.mesh) return;
+            filter.sharedMesh = facade.mesh;
+            renderer.sharedMaterials = facade.contact ? new[] { facade.finish, facade.contact } : new[] { facade.finish };
+        }
+
+        void OnDestroy()
+        {
+            foreach (var facade in facades)
+            {
+                if (facade.mesh != null) Destroy(facade.mesh);
+                if (facade.finish != null) Destroy(facade.finish);
+                if (facade.contact != null) Destroy(facade.contact);
+            }
+        }
+#endif
+
         void ApplyModels()
         {
             var current = ModelFor(epoch);
@@ -263,6 +347,9 @@ namespace AncorRA.AR
             foreach (var model in AllModels())
             {
                 bool on = shown && !boxHidden && (model == current || model == outgoing);
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+                if (on) PrepareFacade(model);
+#endif
                 model.gameObject.SetActive(on);
                 if (!changing)
                     SetReveal(model, 1f);

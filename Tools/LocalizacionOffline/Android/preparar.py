@@ -13,8 +13,8 @@ ASSET = ROOT / "Assets"
 PASEO = Path("AncoRA/Scripts/Paseo")
 COMMON = (
     "PaseoActivityLine", "PaseoBoxStore", "PaseoCard", "PaseoConfig", "PaseoDebug",
-    "PaseoEpoch", "PaseoEpochFilter", "PaseoFondeo", "PaseoHaptics", "PaseoMapContent", "PaseoOcclusion",
-    "PaseoPeriodMesh", "PaseoPeriodBuilding", "PaseoPeriodRenderer", "PaseoStreetTrack",
+    "PaseoEpoch", "PaseoEpochFilter", "PaseoFacadeLight", "PaseoFacadeShadow", "PaseoFondeo", "PaseoHaptics", "PaseoMapContent", "PaseoOcclusion",
+    "PaseoPeriodMesh", "PaseoPeriodBuilding", "PaseoPeriodBuilding.Campus", "PaseoPeriodBuilding.Relief", "PaseoPeriodRenderer", "PaseoStreetTrack",
     "PaseoStableHash", "PaseoStatusText", "PaseoSteamMesh", "PaseoTrainEvent", "PaseoTrainModel",
     "PaseoTrainPass", "PaseoTrainSound", "Ui/PaseoAnchorGauge", "Ui/PaseoBuildingInfoView", "Ui/PaseoCameraView",
     "Ui/PaseoLabelsView", "Ui/PaseoHangingAnchor", "Ui/PaseoScrim", "Ui/PaseoSeaDraw", "Ui/PaseoWater",
@@ -151,7 +151,7 @@ def stage(args):
     editor = assets / "Editor"
     editor.mkdir()
     shutil.copy2(HERE / "CampusOfflineBuild.cs", editor)
-    for name in ("PaseoIcon.cs", "PaseoMarcaImport.cs"):
+    for name in ("PaseoIcon.cs", "PaseoMarcaImport.cs", "PaseoFacadeBuild.cs"):
         shutil.copy2(ASSET / "AncoRA/Editor/Paseo" / name, editor)
     tests = HERE / "CampusOfflineTests.cs"
     if tests.exists():

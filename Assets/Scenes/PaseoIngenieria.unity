@@ -745,6 +745,8 @@ MonoBehaviour:
   - {fileID: 0}
   boxHidden: 0
   searchable: 1
+  facadeShader: {fileID: 0}
+  facadeTextures: []
 --- !u!1 &989988598
 GameObject:
   m_ObjectHideFlags: 0
@@ -967,6 +969,8 @@ MonoBehaviour:
   - {fileID: 0}
   boxHidden: 0
   searchable: 0
+  facadeShader: {fileID: 0}
+  facadeTextures: []
 --- !u!4 &1501058797
 Transform:
   m_ObjectHideFlags: 0
@@ -1294,6 +1298,8 @@ MonoBehaviour:
   - {fileID: 0}
   boxHidden: 0
   searchable: 0
+  facadeShader: {fileID: 0}
+  facadeTextures: []
 --- !u!1 &1870081371
 GameObject:
   m_ObjectHideFlags: 0
@@ -1448,6 +1454,8 @@ MonoBehaviour:
   - {fileID: 0}
   boxHidden: 1
   searchable: 0
+  facadeShader: {fileID: 0}
+  facadeTextures: []
 --- !u!1 &2013800919
 GameObject:
   m_ObjectHideFlags: 0
