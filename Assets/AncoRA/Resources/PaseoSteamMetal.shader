@@ -4,6 +4,7 @@ Shader "AncoRA/Paseo/Ferrocarril"
     {
         _Meters ("Scale and finish", Vector) = (1,1,1,0)
         _Entrance ("Track entry plane", Vector) = (0,0,0,1)
+        _Departure ("Track exit plane", Vector) = (0,0,0,1)
         _StreetFade ("Street visibility", Range(0,1)) = 1
         _Reveal ("Reveal", Range(0,1)) = 1
         _RevealRange ("Reveal range", Vector) = (-0.5,0.5,0,0)
@@ -28,6 +29,7 @@ Shader "AncoRA/Paseo/Ferrocarril"
                 float4 _Cars[3];
                 float4 _Meters;
                 float4 _Entrance;
+                float4 _Departure;
                 float _StreetFade;
                 float4 _RevealRange;
                 float _Reveal;
@@ -43,7 +45,7 @@ Shader "AncoRA/Paseo/Ferrocarril"
                 half4 paint : COLOR;
                 float wallU : TEXCOORD4;
                 float4 screen : TEXCOORD3;
-                float approach : TEXCOORD5;
+                float2 trackEnds : TEXCOORD5;
             };
             Varyings Vert(Input v)
             {
@@ -51,7 +53,7 @@ Shader "AncoRA/Paseo/Ferrocarril"
                 float3 world = TransformObjectToWorld(v.position);
                 o.position = TransformWorldToHClip(world);
                 o.screen = ComputeScreenPos(o.position);
-                o.approach = dot(_Entrance, float4(world, 1));
+                o.trackEnds = float2(dot(_Entrance, float4(world, 1)), dot(_Departure, float4(world, 1)));
                 o.localPos = v.position;
                 o.normal = TransformObjectToWorldNormal(v.normal);
                 o.view = GetWorldSpaceViewDir(world);
@@ -88,8 +90,8 @@ Shader "AncoRA/Paseo/Ferrocarril"
                 if (_Meters.w > 2.5) PaseoClipForeground(i.screen, i.screen.w);
                 // Stable screen-door coverage keeps depth writes and prevents seeing through
                 // successive layers of the boiler. The track fades in ahead of the wheels.
-                float arrival = smoothstep(0, 1, i.approach);
-                float opacity = _Meters.w < 0.5 ? arrival : _StreetFade;
+                float coverage = smoothstep(0, 1, min(i.trackEnds.x, i.trackEnds.y));
+                float opacity = _Meters.w < 0.5 ? coverage : _StreetFade;
                 if (opacity < 1)
                 {
                     float threshold = frac(52.982 * frac(dot(floor(i.position.xy), float2(0.06711, 0.005837))));
@@ -111,7 +113,9 @@ Shader "AncoRA/Paseo/Ferrocarril"
                     // Matte limewash and dusty paving. Filter fine detail at viewing distance.
                     float footprint = max(length(ddx(p)), length(ddy(p)));
                     float stains = Mottle(p * float3(2.4, 0.73, 2.4));
-                    float grit = (Mottle(p * 24) - 0.5) * saturate(1 - footprint * 17);
+                    float grit = 0;
+                    if (footprint < 1.0 / 17)
+                        grit = (Mottle(p * 24) - 0.5) * (1 - footprint * 17);
                     half3 color = i.paint.rgb * (0.79 + 0.33 * dot(n, light)) * (0.91 + 0.18 * stains + 0.21 * grit);
                     if (_Meters.w < 1.5 || _Meters.w > 2.5)
                     {
@@ -152,7 +156,7 @@ Shader "AncoRA/Paseo/Ferrocarril"
                             color += half3(0.18,0.19,0.2) * pow(1 - saturate(dot(v,n)), 3.0);
                         float shadow = max(Contact(p.xz, _Cars[2], 2.81),
                             max(Contact(p.xz, _Cars[0], 2.09), Contact(p.xz, _Cars[1], 2.09)));
-                        color *= 1 - shadow * arrival * 0.61;
+                        color *= 1 - shadow * coverage * 0.61;
                     }
                     else if (abs(n.y) < 0.1)
                     {
@@ -170,8 +174,14 @@ Shader "AncoRA/Paseo/Ferrocarril"
                     return half4(color, 1);
                 }
                 float coarse = Mottle(i.localPos * float3(14, 5, 13));
-                float dust = Mottle(i.localPos * 79);
-                float grain = lerp(0.5, Grain(floor(p * 265)), saturate(1 - 110 * length(fwidth(p))));
+                // Skip subpixel mottling on distant cars and avoid sparkling on thin rods.
+                float pixel = length(fwidth(p));
+                float dust = 0.5, grain = 0.5;
+                if (pixel < 0.03)
+                {
+                    dust = lerp(0.5, Mottle(i.localPos * 79), 1 - smoothstep(0.012, 0.03, pixel));
+                    grain = lerp(0.5, Grain(floor(p * 265)), saturate(1 - 110 * pixel));
+                }
                 float oxide = smoothstep(0.56, 0.91, coarse * 0.62 + dust * 0.25 + grain * 0.13);
                 half3 c = i.paint.rgb * (0.72 + 0.43 * dot(n, light));
                 c *= 0.63 + 0.42 * coarse + 0.31 * dust + 0.23 * (grain - 0.5);

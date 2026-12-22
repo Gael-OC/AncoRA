@@ -397,6 +397,11 @@ namespace AncorRA.Editor
             Assert.That(CampusRetry.DelaySeconds(CampusAttempt.Full, false, true), Is.EqualTo(.10f));
             Assert.That(CampusRetry.DelaySeconds(CampusAttempt.Full, false, false), Is.EqualTo(.75f));
             Assert.That(CampusRetry.DelaySeconds(CampusAttempt.Full, true, false), Is.EqualTo(6f));
+            Assert.That(CampusRetry.DelaySeconds(CampusAttempt.Full, true, false, true, true), Is.EqualTo(9f));
+            Assert.That(CampusRetry.DelaySeconds(CampusAttempt.Crop, false, false, true), Is.EqualTo(2f));
+            Assert.That(CampusRetry.DelaySeconds(CampusAttempt.Crop, false, false, true, true), Is.EqualTo(4f));
+            Assert.That(CampusRetry.DelaySeconds(CampusAttempt.Crop, false, true, true, true), Is.EqualTo(.10f));
+            Assert.That(CampusRetry.DelaySeconds(CampusAttempt.Crop, false, false, false, false, 15f), Is.EqualTo(.5f));
         }
 
         [Test]

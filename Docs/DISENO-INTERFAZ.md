@@ -78,15 +78,17 @@ funde más rápido (0,16 s), los carteles de años llegan uno tras otro y los bo
 `PaseoUiKit.SetHidden` en los elementos marcados con `PaseoUiKit.Fades` (clases «fx» de `Paseo.uss`). La vista previa y
 las pruebas no animan.
 
-**Fluidez.** La cámara entrega 30 imágenes por segundo: mirando, la app dibuja a 30 (dibujar más solo calienta el
-teléfono). Al tocar o mientras algo se mueve dibuja a 60 (`PaseoFrameRate`). Todo movimiento nuevo debe avisar con
-`PaseoUiKit.Moved()`; los que se hacen con `SetHidden` o `Enter` ya lo hacen.
+**Fluidez.** La app pide 30 FPS al observar y hasta 60 al tocar, cambiar de época o seguir el tren de cerca.
+`PaseoFrameRate` vuelve a 30 si Android avisa de calor o ahorro de batería, o si el teléfono no sostiene el ritmo.
+Las animaciones de interfaz avisan con `PaseoUiKit.Moved()`. Las de `SetHidden` y `Enter` ya lo hacen.
 
 **Cajas.** Las cajas amarillas son una herramienta del equipo (vista «Equipo», en DEV). El visitante no las ve nunca, ni
 siquiera mientras carga el modelo de un edificio: en «Hoy» no se dibuja nada sobre el edificio real.
 
-**Círculo del tren (DEV, solo 1950).** Aparece estando a menos de 9 m del punto de vista. Si el tren queda fuera de la
-imagen, el círculo se pega al costado con «Gira hacia el tren»; dentro, «Lleva el círculo al centro» y «Mantén así…».
+**Guía del tren (DEV, solo 1950).** Dentro de la zona de observación, si el punto queda fuera de la imagen,
+se muestra únicamente una flecha amarilla con borde azul. Al entrar el punto en la imagen, aparece el círculo con
+«Centra el círculo del tren» y luego «Mantén así…». Las indicaciones de dirección de edificios se ocultan mientras
+la guía del tren está activa.
 
 **Nombres que flotan.** En el plano de «Dónde mirar» ningún nombre puede caer sobre un edificio ni sobre otro nombre
 (`PaseoPlan.Arrange`), y los nombres sobre la cámara se apartan entre sí (`PaseoCameraView.Separate`); hay pruebas.

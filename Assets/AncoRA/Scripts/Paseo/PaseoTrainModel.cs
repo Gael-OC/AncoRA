@@ -12,16 +12,19 @@ namespace AncorRA.AR
         const float Scale = PaseoTrainPass.Scale;
         readonly GameObject root;
         readonly Transform[] bodies = new Transform[3];
+        readonly MeshRenderer[] shells = new MeshRenderer[3];
         readonly Transform[] links = new Transform[2];
         readonly Transform[] axles = new Transform[PaseoTrainPass.Axles.Length];
+        readonly Vector3[] contacts = new Vector3[PaseoTrainPass.Axles.Length];
         readonly Transform[] rods = new Transform[4];
         readonly Transform[] mainRods = new Transform[2];
         readonly Transform[] pistons = new Transform[2];
         readonly List<Object> owned = new();
         const float StackOffset = 1.01f * Scale;
         readonly Material street, finish;
-        readonly Vector4 entrance;
+        readonly Vector4 entrance, departure;
         static readonly int EntranceId = Shader.PropertyToID("_Entrance");
+        static readonly int DepartureId = Shader.PropertyToID("_Departure");
         static readonly int StreetFadeId = Shader.PropertyToID("_StreetFade");
         static readonly int CarsId = Shader.PropertyToID("_Cars");
         readonly Vector4[] cars = new Vector4[3];
@@ -46,9 +49,8 @@ namespace AncorRA.AR
             }
             var iron = Upload(PaseoSteamMesh.Bar(0x28292D), "Enganche");
             var steel = Upload(PaseoSteamMesh.Bar(0x828582), "Biela");
-            var start = Point(0);
-            var along = (Point(1) - start).normalized / PaseoTrainPass.EntranceLength;
-            entrance = new Vector4(along.x, along.y, along.z, -Vector3.Dot(along, start));
+            entrance = EndPlane(0, 1, PaseoTrainPass.EntranceLength);
+            departure = EndPlane(PaseoTrainPass.TrackLength, -1, PaseoTrainPass.DepartureLength);
             street = PaseoPeriodRenderer.Finish(Vector3.one, PaseoPeriodRenderer.Surface.Street);
             owned.Add(street);
             Part("Calle Aldunate", Upload(new PaseoStreetTrack(), "Vía empotrada"), street);
@@ -57,9 +59,9 @@ namespace AncorRA.AR
             finish = PaseoPeriodRenderer.Finish(Vector3.one, PaseoPeriodRenderer.Surface.Metal);
             owned.Add(finish);
             var carriage = Upload(PaseoSteamMesh.Carriage(), "Coche");
-            Attach(bodies[0], carriage, finish);
-            Attach(bodies[1], carriage, finish);
-            Attach(bodies[2], Upload(PaseoSteamMesh.Engine(), "Locomotora"), finish);
+            shells[0] = Attach(bodies[0], carriage, finish);
+            shells[1] = Attach(bodies[1], carriage, finish);
+            shells[2] = Attach(bodies[2], Upload(PaseoSteamMesh.Engine(), "Locomotora"), finish);
             var small = Upload(PaseoSteamMesh.Axle(PaseoTrainPass.CoachRadius), "Ruedas de coche");
             var large = Upload(PaseoSteamMesh.Axle(PaseoTrainPass.WheelRadius), "Ruedas motrices");
             for (int i = 0; i < axles.Length; i++)
@@ -84,10 +86,12 @@ namespace AncorRA.AR
             return part;
         }
 
-        static void Attach(Transform part, Mesh mesh, Material material)
+        static MeshRenderer Attach(Transform part, Mesh mesh, Material material)
         {
             part.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
-            part.gameObject.AddComponent<MeshRenderer>().sharedMaterial = material;
+            var renderer = part.gameObject.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            return renderer;
         }
 
         Mesh Upload(PaseoPeriodMesh source, string name)
@@ -104,8 +108,12 @@ namespace AncorRA.AR
             return new Vector3(p.east, PaseoTrainPath.Elevation(station) + PaseoStreetTrack.RailHeight, p.north);
         }
 
-        static Quaternion Heading(float d) =>
-            Quaternion.LookRotation(Point(d + 0.02f) - Point(d - 0.02f));
+        static Vector4 EndPlane(float distance, int inward, float length)
+        {
+            var end = Point(distance);
+            var normal = (Point(distance + inward) - end).normalized / length;
+            return new Vector4(normal.x, normal.y, normal.z, -Vector3.Dot(normal, end));
+        }
 
         ParticleSystem CreateSmoke()
         {
@@ -152,23 +160,24 @@ namespace AncorRA.AR
             return particles;
         }
 
+        public void PrepareAudio()
+        {
+            if (soundtrack == null || !soundtrack.IsCompletedSuccessfully) return;
+            var stems = soundtrack.Result;
+            for (int i = 0; i < sounds.Length; i++)
+            {
+                var samples = stems[i];
+                var clip = AudioClip.Create($"Tren de 1950 · {i}", samples.Length, 1, PaseoTrainSound.Rate, false);
+                clip.SetData(samples, 0);
+                owned.Add(clip);
+                sounds[i].clip = clip;
+            }
+            soundtrack = null;
+        }
+
         void UpdateSound(float seconds)
         {
-            if (soundtrack != null)
-            {
-                if (!soundtrack.IsCompletedSuccessfully) return;
-                var stems = soundtrack.Result;
-                for (int i = 0; i < sounds.Length; i++)
-                {
-                    var samples = stems[i];
-                    var clip = AudioClip.Create($"Tren de 1950 · {i}", samples.Length, 1, PaseoTrainSound.Rate, false);
-                    clip.SetData(samples, 0);
-                    owned.Add(clip);
-                    sounds[i].clip = clip;
-                }
-                soundtrack = null;
-            }
-
+            if (soundtrack != null) return;
             // All vehicles start at the same simulation time, even if synthesis finished late.
             foreach (var sound in sounds)
             {
@@ -178,47 +187,65 @@ namespace AncorRA.AR
             }
         }
 
-        public void Move(float distance, float seconds)
+        public bool Move(float distance, float seconds, Camera camera)
         {
-            // One fixed plane in campus metres, even after AR pose corrections. Apply it to
-            // every moving part and to the projected shadows on the pavement.
-            var plane = root.transform.worldToLocalMatrix.transpose * entrance;
-            finish.SetVector(EntranceId, plane);
-            street.SetVector(EntranceId, plane);
-            street.SetFloat(StreetFadeId, Mathf.SmoothStep(0, 1, seconds / 1.2f));
+            // Keep both fades fixed to the campus through AR corrections, including the shadows.
+            var toWorld = root.transform.worldToLocalMatrix.transpose;
+            var entry = toWorld * entrance;
+            var exit = toWorld * departure;
+            finish.SetVector(EntranceId, entry);
+            street.SetVector(EntranceId, entry);
+            finish.SetVector(DepartureId, exit);
+            street.SetVector(DepartureId, exit);
+            street.SetFloat(StreetFadeId, PaseoTrainPass.StreetVisibility(seconds));
+
+            // Each rail contact is shared by the body chord and the wheelset.
+            var smallRoll = Quaternion.AngleAxis(distance / PaseoTrainPass.CoachRadius * Mathf.Rad2Deg, Vector3.right);
+            var largeRoll = Quaternion.AngleAxis(distance / PaseoTrainPass.WheelRadius * Mathf.Rad2Deg, Vector3.right);
+            for (int i = 0; i < axles.Length; i++)
+            {
+                float d = distance + PaseoTrainPass.Axles[i];
+                float radius = i < 4 ? PaseoTrainPass.CoachRadius : PaseoTrainPass.WheelRadius;
+                var tangent = Quaternion.LookRotation(Point(d + 0.02f) - Point(d - 0.02f));
+                contacts[i] = Point(d);
+                axles[i].SetLocalPositionAndRotation(contacts[i] + tangent * (Vector3.up * radius),
+                    tangent * (i < 4 ? smallRoll : largeRoll));
+            }
 
             // Orient each rigid body along the chord between its outer axles.
+            bool closeInView = false;
             for (int i = 0; i < bodies.Length; i++)
             {
-                float d = distance + PaseoTrainPass.Centres[i];
                 int rear = 2 * i;
-                float half = PaseoTrainPass.Centres[i] - PaseoTrainPass.Axles[rear];
-                var back = Point(d - half);
-                var front = Point(d + half);
-                bodies[i].localPosition = (front + back) / 2;
-                bodies[i].localRotation = Quaternion.LookRotation(front - back);
+                var back = contacts[rear];
+                var front = contacts[rear + (i == 2 ? 2 : 1)];
+                var center = (front + back) / 2;
+                bodies[i].SetLocalPositionAndRotation(center, Quaternion.LookRotation(front - back));
                 var heading = Vector3.ProjectOnPlane(front - back, Vector3.up).normalized;
-                var center = bodies[i].localPosition;
                 cars[i] = new Vector4(center.x, center.z, heading.x, heading.z);
+                float along = distance + PaseoTrainPass.Centres[i];
+                // Avoid submitting fully clipped bodies. Leave the emitter and smoke alive.
+                bool visible = along > -4f && along < PaseoTrainPass.TrackLength + 4f;
+                if (shells[i].enabled != visible) shells[i].enabled = visible;
+                if (!closeInView && PaseoTrainPass.Visibility(along) > 0)
+                {
+                    var world = bodies[i].position + Vector3.up * 1.5f;
+                    if ((world - camera.transform.position).sqrMagnitude < 12f * 12f)
+                    {
+                        var view = camera.WorldToViewportPoint(world);
+                        closeInView = view.z > 0 && view.x > -0.2f && view.x < 1.2f &&
+                            view.y > -0.2f && view.y < 1.2f;
+                    }
+                }
                 if (i == 0) continue;
                 const float hitch = (0.54f - PaseoStreetTrack.RailHeight) * Scale;
                 var a = bodies[i - 1].localPosition + bodies[i - 1].localRotation * new Vector3(0, hitch, 1.14f * Scale);
                 var b = bodies[i].localPosition + bodies[i].localRotation * new Vector3(0, hitch, -(i == 2 ? 1.60f : 1.14f) * Scale);
                 var link = links[i - 1];
-                link.localPosition = (a + b) / 2;
-                link.localRotation = Quaternion.LookRotation(b - a);
+                link.SetLocalPositionAndRotation((a + b) / 2, Quaternion.LookRotation(b - a));
                 link.localScale = new Vector3(0.12f * Scale, 0.08f * Scale, (b - a).magnitude);
             }
             street.SetVectorArray(CarsId, cars);
-            for (int i = 0; i < axles.Length; i++)
-            {
-                float d = distance + PaseoTrainPass.Axles[i];
-                float radius = i < 4 ? PaseoTrainPass.CoachRadius : PaseoTrainPass.WheelRadius;
-                var roll = Quaternion.AngleAxis(distance / radius * Mathf.Rad2Deg, Vector3.right);
-                var tangent = Heading(d);
-                axles[i].localPosition = Point(d) + tangent * (Vector3.up * radius);
-                axles[i].localRotation = tangent * roll;
-            }
             // Each side has a quarter-turn phase difference. Join the pins of adjacent driving wheels.
             for (int i = 0; i < rods.Length; i++)
             {
@@ -238,9 +265,9 @@ namespace AncorRA.AR
             }
             var emission = smoke.emission;
             emission.rateOverTime = (31 + 13 * Mathf.Cos(2 * distance / PaseoTrainPass.WheelRadius))
-                * PaseoTrainPass.Visibility(distance + PaseoTrainPass.Centres[2] + StackOffset)
-                * Mathf.Clamp01(PaseoTrainPass.Duration - seconds);
+                * PaseoTrainPass.Visibility(distance + PaseoTrainPass.Centres[2] + StackOffset);
             UpdateSound(seconds);
+            return closeInView;
         }
 
         // The centre crank drives a fixed-length rod. Solve the slider position in
@@ -262,8 +289,7 @@ namespace AncorRA.AR
 
         static void Join(Transform part, Vector3 a, Vector3 b, float width, float height)
         {
-            part.localPosition = (a + b) / 2;
-            part.localRotation = Quaternion.LookRotation(b - a);
+            part.SetLocalPositionAndRotation((a + b) / 2, Quaternion.LookRotation(b - a));
             part.localScale = new Vector3(width, height, (b - a).magnitude);
         }
 

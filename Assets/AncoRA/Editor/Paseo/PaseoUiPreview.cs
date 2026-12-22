@@ -237,8 +237,9 @@ namespace AncorRA.Editor
             var mark = new PaseoTrainMark();
             mark.AddTo(root);
             // The panel has to be laid out before the mark can be placed on it.
-            root.schedule.Execute(() => mark.Show(root.LocalToWorld(at), held, away));
-            root.RegisterCallback<GeometryChangedEvent>(_ => mark.Show(root.LocalToWorld(at), held, away));
+            void Place() => mark.Show(root.LocalToWorld(at), held, away ? Vector2.right : Vector2.zero, screen);
+            root.schedule.Execute(Place);
+            root.RegisterCallback<GeometryChangedEvent>(_ => Place());
         }
 
         static PaseoCameraView Camera(VisualElement root, PaseoScreen screen, PaseoGuideState state, string building = "Ciencias Básicas")

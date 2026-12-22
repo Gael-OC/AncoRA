@@ -119,11 +119,17 @@ namespace AncorRA.AR
                 {
                     double seconds = (double)i / Rate;
                     from = to;
+                    // After the last wheel leaves the rails let the last impact ring out,
+                    // then skip the silent tail instead of synthesizing it on the phone.
+                    if (from + PaseoTrainPass.Axles[first] > PaseoTrainPass.TrackLength + 1f) break;
                     to = PaseoTrainPass.RearAt((float)(seconds + (double)block / Rate));
                     double speed = (to - from) * Rate / block;
                     // The whistle carries ahead of the train. Wheel noise builds as each vehicle arrives.
+                    // Use the leading axle on arrival and the trailing one on departure.
+                    // Switch only mid-route, where both gains are already at unity.
+                    int audibleAxle = from < PaseoTrainPass.TrackLength / 2 ? end - 1 : first;
                     level = Math.Sqrt(Math.Clamp(speed / 2.7, 0, 1))
-                        * PaseoTrainPass.Visibility(from + PaseoTrainPass.Axles[end - 1]);
+                        * PaseoTrainPass.Visibility(from + PaseoTrainPass.Axles[audibleAxle]);
                     double position = PaseoTrainPath.Station(from + PaseoTrainPass.Centres[car]);
                     bend = Math.Clamp(Math.Min(position - PaseoTrainPath.Approach, PaseoTrainPath.BendEnd - position) / 3, 0, 1);
                 }
@@ -143,11 +149,11 @@ namespace AncorRA.AR
                     value += Whistle((double)i / Rate, air - mid) + 0.18 * pulse * (air - mid) * level;
                 }
 
-                // Every axle crosses the same rail joints, even during acceleration and braking.
+                // Every axle crosses the same rail joints, including during acceleration.
                 for (int axle = first; axle < end; axle++)
                 {
                     float offset = PaseoTrainPass.Axles[axle];
-                    if (d + offset < 0) continue;
+                    if (d + offset < 0 || d + offset > PaseoTrainPass.TrackLength) continue;
                     int joint = (int)((d + offset) / JointSpacing);
                     if (joint == (int)((previous + offset) / JointSpacing)) continue;
                     var wave = hits[rng.Next(hits.Length)];
