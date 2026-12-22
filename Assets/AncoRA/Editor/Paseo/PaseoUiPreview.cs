@@ -124,6 +124,8 @@ namespace AncorRA.Editor
             yield return Make("13-reconociendo", (r, s) => Camera(r, s, PaseoGuideState.Recognizing));
             yield return Make("14-lo-reconocimos", (r, s) => Camera(r, s, PaseoGuideState.Found));
             yield return Make("15-ubicado-pista", (r, s) => Camera(r, s, PaseoGuideState.Located).SetHint(true), true);
+            yield return Make("17-tren-girar", (r, s) => Train(r, s, new Vector2(s.Width * 0.88f, s.Height * 0.58f), 0f, true), true);
+            yield return Make("18-tren-apuntando", (r, s) => Train(r, s, new Vector2(s.Width * 0.5f, s.Height * 0.5f), 0.6f, false));
             yield return Make("16-dos-edificios", (r, s) =>
             {
                 var camera = Camera(r, s, PaseoGuideState.Located, "Teología");
@@ -227,6 +229,16 @@ namespace AncorRA.Editor
             view.Arrange(screen);
             view.Show(page);
             root.Add(view.Root);
+        }
+
+        static void Train(VisualElement root, PaseoScreen screen, Vector2 at, float held, bool away)
+        {
+            Camera(root, screen, PaseoGuideState.Located).SetEpoch(PaseoEpoch.Y1950);
+            var mark = new PaseoTrainMark();
+            mark.AddTo(root);
+            // The panel has to be laid out before the mark can be placed on it.
+            root.schedule.Execute(() => mark.Show(root.LocalToWorld(at), held, away));
+            root.RegisterCallback<GeometryChangedEvent>(_ => mark.Show(root.LocalToWorld(at), held, away));
         }
 
         static PaseoCameraView Camera(VisualElement root, PaseoScreen screen, PaseoGuideState state, string building = "Ciencias Básicas")

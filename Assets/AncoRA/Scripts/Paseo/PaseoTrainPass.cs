@@ -99,13 +99,29 @@ namespace AncorRA.AR
             float t = Math.Clamp(station / EntranceLength, 0, 1);
             return t * t * (3 - 2 * t);
         }
-        // Horizontal ellipse fitted to the yellow area. The AR camera is above the ground.
-        public const float ViewEast = 4.9f, ViewNorth = 15.1f;
+        // Where the train is best seen from. The circle around it is wide on purpose: with a zone of 2.5 × 3.6 m an
+        // ordinary localization error was enough to never see the mark. The track itself is excluded by Clearance.
+        public const float ViewEast = 4.9f, ViewNorth = 15.1f, ViewRadius = 9f;
         public static bool InZone(float east, float north)
         {
-            float dx = (east - ViewEast) / 1.25f;
-            float dz = (north - ViewNorth) / 1.8f;
-            return dx * dx + dz * dz <= 1f;
+            float dx = east - ViewEast, dz = north - ViewNorth;
+            return dx * dx + dz * dz <= ViewRadius * ViewRadius;
+        }
+
+        // How far from the centre of the screen the mark may be and still count, as a fraction of the short side.
+        public const float AimTolerance = 0.2f, KeepTolerance = 0.28f;
+
+        /// <summary>
+        /// Where to draw the mark, in viewport coordinates, for a target projected to (x, y, z). A target out of view or
+        /// behind the camera keeps the mark at the side to turn towards, clear of the plate above and the edges.
+        /// </summary>
+        public static (float x, float y, bool away) Mark(float x, float y, float z)
+        {
+            bool behind = z <= 0f;
+            bool away = behind || x < 0f || x > 1f || y < 0f || y > 1f;
+            // Behind the camera the projection is mirrored.
+            if (behind) return (1f - x < 0.5f ? 0.12f : 0.88f, 0.42f, true);
+            return (Math.Clamp(x, 0.12f, 0.88f), Math.Clamp(y, 0.22f, 0.6f), away);
         }
 
         public float Progress => (float)(held / Hold);
