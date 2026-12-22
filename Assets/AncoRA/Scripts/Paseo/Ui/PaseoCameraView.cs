@@ -65,6 +65,9 @@ namespace AncorRA.AR
         readonly List<PaseoSign> yearSigns = new();
         readonly List<Button> tagButtons = new();
         readonly List<string> tagIds = new();
+        readonly List<string> tagNames = new();
+        Rect[] spots = System.Array.Empty<Rect>();
+        bool directionsHidden;
 
         PaseoScreen screen = new(390, 844, 0, 30, 0, 14);
         string building = "";
@@ -419,17 +422,18 @@ namespace AncorRA.AR
                 button.Add(PaseoUiKit.Box("tag__rule"));
                 tagButtons.Add(button);
                 tagIds.Add("");
+                tagNames.Add(null);
                 tags.Add(button);
             }
             float width = Mathf.Min(172f, screen.Width * 0.44f);
-            var spots = new Rect[items.Count];
+            if (spots.Length < items.Count) spots = new Rect[items.Count];
             for (int i = 0; i < items.Count; i++)
             {
                 float left = Mathf.Clamp(items[i].Position.x - width * 0.5f, screen.EdgeLeft, screen.Width - screen.EdgeRight - width);
                 float top = Mathf.Clamp(items[i].Position.y - 58f, screen.EdgeTop + 60f, screen.Height - screen.PlateBottom - screen.PlateHeight - 60f);
                 spots[i] = new Rect(left, top, width, 48f);
             }
-            Separate(spots, screen.EdgeTop + 60f, screen.Height - screen.PlateBottom - screen.PlateHeight - 12f);
+            Separate(spots, screen.EdgeTop + 60f, screen.Height - screen.PlateBottom - screen.PlateHeight - 12f, count: items.Count);
             for (int i = 0; i < tagButtons.Count; i++)
             {
                 bool shown = i < items.Count;
@@ -438,7 +442,11 @@ namespace AncorRA.AR
                     continue;
                 var item = items[i];
                 tagIds[i] = item.Id;
-                tagButtons[i].text = PaseoUiKit.Upper(item.Name);
+                if (tagNames[i] != item.Name)
+                {
+                    tagNames[i] = item.Name;
+                    tagButtons[i].text = PaseoUiKit.Upper(item.Name);
+                }
                 tagButtons[i].EnableInClassList("tag--on", item.Selected);
                 PaseoUiKit.Place(tagButtons[i], left: spots[i].x, top: spots[i].y, width: spots[i].width, height: spots[i].height);
             }
@@ -448,12 +456,13 @@ namespace AncorRA.AR
         /// Buildings seen one behind another put their names on the same spot: each name moves down past the ones already
         /// placed, or up when it would leave the picture's band. Their width does not change.
         /// </summary>
-        public static void Separate(Rect[] spots, float highest, float lowest, float gap = 8f)
+        public static void Separate(Rect[] spots, float highest, float lowest, float gap = 8f, int count = -1)
         {
-            for (int i = 1; i < spots.Length; i++)
+            if (count < 0) count = spots.Length;
+            for (int i = 1; i < count; i++)
             {
                 var spot = spots[i];
-                foreach (float way in new[] { 1f, -1f })
+                for (int way = 1; way >= -1; way -= 2)
                 {
                     spot = spots[i];
                     for (int moves = 0; moves <= i; moves++)
@@ -484,6 +493,13 @@ namespace AncorRA.AR
             Refresh();
         }
 
+        internal void SetDirectionsHidden(bool value)
+        {
+            if (directionsHidden == value) return;
+            directionsHidden = value;
+            Refresh();
+        }
+
         void Refresh()
         {
             bool located = State is PaseoGuideState.Found or PaseoGuideState.Located;
@@ -496,7 +512,7 @@ namespace AncorRA.AR
             PaseoUiKit.SetHidden(message, !(calm && !located && !open));
             PaseoUiKit.SetHidden(chooser, !open || travelling);
             PaseoUiKit.SetHidden(travel, !travelling || suppressed);
-            PaseoUiKit.SetHidden(tags, !(calm && !open && located));
+            PaseoUiKit.SetHidden(tags, directionsHidden || !(calm && !open && located));
             PaseoUiKit.SetHidden(hint, !(calm && !open && hintVisible && State == PaseoGuideState.Located));
 
             bool frame = calm && !open && State is PaseoGuideState.Searching or PaseoGuideState.TakingLong
@@ -507,8 +523,8 @@ namespace AncorRA.AR
             PlaceCorners();
             foreach (var corner in corners)
                 corner.EnableInClassList("corner--found", State == PaseoGuideState.Found);
-            PaseoUiKit.SetHidden(upArrow, !(calm && State == PaseoGuideState.LookUp));
-            PaseoUiKit.SetHidden(sideTag, !(calm && State == PaseoGuideState.OffScreen));
+            PaseoUiKit.SetHidden(upArrow, directionsHidden || !(calm && State == PaseoGuideState.LookUp));
+            PaseoUiKit.SetHidden(sideTag, directionsHidden || !(calm && State == PaseoGuideState.OffScreen));
             if (State == PaseoGuideState.OffScreen)
             {
                 sideName.text = PaseoUiKit.Upper(building);

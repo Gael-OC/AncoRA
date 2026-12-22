@@ -180,6 +180,42 @@ namespace AncorRA.Tests
         }
 
         [Test]
+        public void TrainArrowHidesTheCaptionUntilTheTargetEntersThePicture()
+        {
+            var root = new VisualElement();
+            var mark = new PaseoTrainMark();
+            mark.AddTo(root);
+            var screen = new PaseoScreen(390, 844, 0, 30, 0, 14);
+            var caption = root.Q<Label>(className: "train-hint");
+            mark.Show(new Vector2(340, 420), 0, Vector2.right, screen);
+            Assert.IsTrue(mark.Visible);
+            Assert.AreEqual(DisplayStyle.None, caption.style.display.value);
+            mark.Show(new Vector2(195, 420), .5f, Vector2.zero, screen);
+            Assert.AreEqual(DisplayStyle.Flex, caption.style.display.value);
+            Assert.AreEqual("Mantén así…", caption.text);
+            mark.Show(new Vector2(55, 420), 0, Vector2.left, screen);
+            Assert.AreEqual(DisplayStyle.None, caption.style.display.value);
+            mark.Hide();
+            Assert.IsFalse(mark.Visible);
+        }
+
+        [Test]
+        public void CloseMotionBoostRespectsBatteryHeatAndSustainedFrameTime()
+        {
+            var rate = new PaseoFrameRate();
+            const float idle = float.NegativeInfinity;
+            for (int i = 0; i < 180; i++)
+                Assert.AreEqual(60, rate.Choose(i / 60f, idle, true, false));
+            Assert.AreEqual(30, rate.Choose(3, idle, false, false));
+            Assert.AreEqual(30, rate.Choose(4, 4, true, true));
+            Assert.AreEqual(30, rate.Choose(10, idle, true, false));
+            Assert.AreEqual(60, rate.Choose(20, idle, true, false));
+            for (int i = 1; i <= 60; i++) rate.Choose(20 + i / 30f, idle, true, false);
+            Assert.AreEqual(30, rate.Choose(23, idle, true, false));
+            Assert.AreEqual(60, rate.Choose(54, idle, true, false));
+        }
+
+        [Test]
         public void TheSignStaysInsideTheRoundedCornersOfTheGlass()
         {
             // The team's phone reports corners of 156 px at 3.25: 48 points. The sign's own corners are 12.

@@ -40,10 +40,17 @@ namespace AncorRA.AR
             _ => CampusAttempt.Full,
         };
 
-        public static float DelaySeconds(CampusAttempt next, bool confirmed, bool confirmingAgain)
+        public static float DelaySeconds(CampusAttempt next, bool confirmed, bool confirmingAgain,
+            bool aligned = false, bool powerLimited = false, float searchingSeconds = 0)
         {
-            if (confirmed) return 6f;
-            return confirmingAgain || next != CampusAttempt.Full ? .10f : .75f;
+            if (confirmed) return powerLimited ? 9f : 6f;
+            if (confirmingAgain) return .10f;
+            // A missed background correction is not a lost AR anchor. Avoid running
+            // the whole neural feature pipeline back-to-back on an empty stretch of street.
+            if (aligned) return powerLimited ? 4f : 2f;
+            float delay = next == CampusAttempt.Full ? .75f : .10f;
+            if (powerLimited) return Math.Max(delay, 1f);
+            return searchingSeconds >= 12f ? Math.Max(delay, .5f) : delay;
         }
     }
 
@@ -117,6 +124,7 @@ namespace AncorRA.AR
         internal float FirstPoseMs => firstPoseMs;
         internal float LoadedModelsMs => loadedModelsMs;
         internal float Fps => fps;
+        internal bool PowerLimited { get; private set; }
         internal float PeakMiB => peakUnityMiB;
         internal float VerticalError => verticalError;
         internal string Reason => reason;
@@ -515,9 +523,35 @@ namespace AncorRA.AR
             hints[19] = (bounds.yMax - intrinsics[3]) / intrinsics[1];
         }
 
+#if UNITY_ANDROID && !UNITY_EDITOR
+        float nextPowerCheck;
+
+        void CheckPower(float now)
+        {
+            if (paused || now < nextPowerCheck) return;
+            nextPowerCheck = now + 4f;
+            try
+            {
+                using var power = AndroidApplication.currentActivity.Call<AndroidJavaObject>("getSystemService", "power");
+                using var version = new AndroidJavaClass("android.os.Build$VERSION");
+                PowerLimited = power.Call<bool>("isPowerSaveMode") ||
+                    (version.GetStatic<int>("SDK_INT") >= 29 && power.Call<int>("getCurrentThermalStatus") >= 1);
+            }
+            catch (Exception)
+            {
+                // Some devices don't expose the service. Stay at camera rate and retry later.
+                PowerLimited = true;
+                nextPowerCheck = now + 60f;
+            }
+        }
+#endif
+
         void Update()
         {
             float now = Time.realtimeSinceStartup;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            CheckPower(now);
+#endif
             if (sampleFinished != null && now > sampleDeadline)
                 CancelSample("No llegó una imagen sincronizada. Intenta guardar la vista otra vez.");
             frames++;
@@ -592,7 +626,8 @@ namespace AncorRA.AR
                     attempt = confirmed || fixtureAttempt ? CampusAttempt.Full : confirmAgain ? capturedAttempt :
                         CampusRetry.Next(capturedAttempt, capture.HasAlternateFraming, capture.HasZoomFraming);
                     repeatingForConfirmation = confirmAgain;
-                    nextAttempt = now + CampusRetry.DelaySeconds(attempt, confirmed, confirmAgain);
+                    nextAttempt = now + CampusRetry.DelaySeconds(attempt, confirmed, confirmAgain,
+                        correction.HasPose, PowerLimited, now - pointedSince);
                 }
                 else RecordDiscardedAttempt();
                 if (finished.IsFaulted) Debug.LogException(finished.Exception);

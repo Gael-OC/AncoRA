@@ -31,7 +31,7 @@ namespace AncorRA.AR
         PaseoTeamView team;
         CampusCalibrationPanel calibration;
         PaseoOcclusion occlusion;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
         PaseoTrainEvent train;
 #endif
         PaseoScreen screen;
@@ -45,6 +45,8 @@ namespace AncorRA.AR
         PaseoMapContent target;
         string selectedId;
         readonly List<PaseoTag> tags = new();
+        readonly Plane[] viewPlanes = new Plane[6];
+        readonly PaseoFrameRate frameRate = new();
 
         float nextTeamUpdate, recordingSince;
         bool wasRecording;
@@ -114,7 +116,7 @@ namespace AncorRA.AR
             root.Add(arrival.Root);
             sheet = new PaseoSheetView();
             root.Add(sheet.Root);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
             train = new PaseoTrainEvent(tour.Buildings, root);
 #endif
             ConnectScreens();
@@ -327,9 +329,6 @@ namespace AncorRA.AR
             // The year rolling and the models changing are movement too.
             if (cameraView.Travelling)
                 PaseoUiKit.Moved();
-            int rate = PaseoFrameRate.For(Time.realtimeSinceStartup, PaseoUiKit.LastMotion);
-            if (Application.targetFrameRate != rate)
-                Application.targetFrameRate = rate;
             UpdatePermissions();
             UpdateArrival();
             HandleBack();
@@ -347,11 +346,17 @@ namespace AncorRA.AR
             }
             cameraView.Tick();
             UpdateTeam(calibrating);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            bool closeMotion = false;
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
             bool unobstructed = live && !sheet.IsOpen && !calibrating && !cameraView.ChooserOpen &&
                 (team == null || !team.PanelOpen && !team.DiagnosticsOpen);
-            train?.Tick(tour.Camera, tour.Epoch, tour.HasLiveAnchor && unobstructed);
+            train?.Tick(tour.Camera, tour.Epoch, tour.HasLiveAnchor && unobstructed, screen);
+            cameraView.SetDirectionsHidden(train?.Guiding == true);
+            closeMotion = train?.CloseInView == true;
 #endif
+            int rate = frameRate.Choose(Time.realtimeSinceStartup, PaseoUiKit.LastMotion, closeMotion, tour.PowerLimited);
+            if (Application.targetFrameRate != rate)
+                Application.targetFrameRate = rate;
         }
 
         void UpdateArrival()
@@ -412,7 +417,7 @@ namespace AncorRA.AR
             var view = tour.Camera;
             var eye = view.transform.position;
             var forward = view.transform.forward;
-            var planes = GeometryUtility.CalculateFrustumPlanes(view);
+            if (aligned) GeometryUtility.CalculateFrustumPlanes(view, viewPlanes);
 
             PaseoMapContent focused = null, nearest = null, selected = null;
             float focusedAngle = float.MaxValue, nearestAngle = float.MaxValue;
@@ -428,7 +433,7 @@ namespace AncorRA.AR
                     if (turn < nearestAngle) { nearestAngle = turn; nearest = b; }
                     var size = b.SizeMeters;
                     float across = new Vector2(size.x, size.z).magnitude * .8f;
-                    if (!GeometryUtility.TestPlanesAABB(planes, new Bounds(centre, new Vector3(across, size.y, across))))
+                    if (!GeometryUtility.TestPlanesAABB(viewPlanes, new Bounds(centre, new Vector3(across, size.y, across))))
                         continue;
                     if (angle < focusedAngle) { focusedAngle = angle; focused = b; }
                     var seen = view.WorldToViewportPoint(centre);
@@ -537,7 +542,7 @@ namespace AncorRA.AR
             ("Teléfono", "Memoria máxima de Unity", $"{tour.PeakMiB:F0} MiB")
         };
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
         void OnApplicationPause(bool paused)
         {
             if (paused) train?.Reset();
@@ -546,7 +551,7 @@ namespace AncorRA.AR
 
         void OnDisable()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
             train?.Dispose();
             train = null;
 #endif

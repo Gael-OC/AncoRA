@@ -81,7 +81,8 @@ namespace AncorRA.AR
 
     public sealed class PaseoTrainPass
     {
-        public const float Hold = 2f, Duration = 27f, Cooldown = 30f;
+        public const float Hold = 2f, Duration = 35f, Cooldown = 30f;
+        public const float Travel = Duration - 1.25f;
         public const float Scale = 1.95f;
         public static readonly float TrackLength = PaseoTrainPath.RailLength;
         public const float TrainLength = 9.48f * Scale;
@@ -92,13 +93,19 @@ namespace AncorRA.AR
         internal static readonly float[] Axles = { 0.43f * Scale, 2.05f * Scale, 3.40f * Scale, 5.02f * Scale, 6.80f * Scale, 7.65f * Scale, 8.50f * Scale };
         // The nose starts at the lower end of the existing rails. The rest of the train
         // follows the unseen continuation of the tangent until it reaches the same point.
-        public const float EntranceLength = 4.8f;
+        public const float EntranceLength = 4.8f, DepartureLength = 6f;
+        // Allow the rear buffers to clear the exit plane before dissolving the street.
+        public static readonly float TravelDistance = TrackLength + TrainLength + 0.35f;
         public static float RearAt(float seconds) => DistanceAt(seconds) - TrainLength;
-        public static float Visibility(float station)
+        static float Smooth(float fraction)
         {
-            float t = Math.Clamp(station / EntranceLength, 0, 1);
+            float t = Math.Clamp(fraction, 0, 1);
             return t * t * (3 - 2 * t);
         }
+        public static float Visibility(float distance) =>
+            Smooth(Math.Min(distance / EntranceLength, (TrackLength - distance) / DepartureLength));
+        public static float StreetVisibility(float seconds) =>
+            Smooth(Math.Min(seconds / 1.2f, (Duration - seconds) / (Duration - Travel)));
         // Where the train is best seen from. The circle around it is wide on purpose: with a zone of 2.5 × 3.6 m an
         // ordinary localization error was enough to never see the mark. The track itself is excluded by Clearance.
         public const float ViewEast = 4.9f, ViewNorth = 15.1f, ViewRadius = 9f;
@@ -115,13 +122,16 @@ namespace AncorRA.AR
         /// Where to draw the mark, in viewport coordinates, for a target projected to (x, y, z). A target out of view or
         /// behind the camera keeps the mark at the side to turn towards, clear of the plate above and the edges.
         /// </summary>
-        public static (float x, float y, bool away) Mark(float x, float y, float z)
+        public static (float x, float y, bool away, float dx, float dy) Mark(float x, float y, float z)
         {
-            bool behind = z <= 0f;
-            bool away = behind || x < 0f || x > 1f || y < 0f || y > 1f;
-            // Behind the camera the projection is mirrored.
-            if (behind) return (1f - x < 0.5f ? 0.12f : 0.88f, 0.42f, true);
-            return (Math.Clamp(x, 0.12f, 0.88f), Math.Clamp(y, 0.22f, 0.6f), away);
+            // Behind the camera the projection is mirrored. Turn horizontally first.
+            if (z <= 0f) return x > 0.5f ? (0.12f, 0.5f, true, -1f, 0f) : (0.88f, 0.5f, true, 1f, 0f);
+            bool away = x < 0f || x > 1f || y < 0f || y > 1f;
+            if (!away) return (x, y, false, 0f, 0f);
+            // Intersect the ray with the inset frame instead of snapping diagonals to a corner.
+            float dx = x - 0.5f, dy = y - 0.5f;
+            float scale = Math.Max(Math.Abs(dx) / 0.38f, Math.Abs(dy) / 0.28f);
+            return (0.5f + dx / scale, 0.5f + dy / scale, true, dx, dy);
         }
 
         public float Progress => (float)(held / Hold);
@@ -132,16 +142,15 @@ namespace AncorRA.AR
         double held, elapsed, cooldown;
         bool needsExit;
 
-        // Integrate a smooth velocity ramp at both ends; cruise through the bend.
+        // Ease into motion, then keep rolling through the exit. The last portion of the
+        // tangent is invisible, just like the approach before the nose reaches the rails.
         public static float DistanceAt(float seconds)
         {
             const double ramp = 1.5;
-            double time = Math.Min(Duration, Math.Max(0, seconds));
-            double edge = Math.Min(time, Duration - time);
-            double u = edge / ramp;
-            double area = edge < ramp ? ramp * u * u * u * (1 - u / 2) : edge - ramp / 2;
-            double distance = TrackLength * area / (Duration - ramp);
-            return (float)(time <= Duration / 2 ? distance : TrackLength - distance);
+            double time = Math.Clamp(seconds, 0, Travel);
+            double u = time / ramp;
+            double area = time < ramp ? ramp * u * u * u * (1 - u / 2) : time - ramp / 2;
+            return (float)(TravelDistance * area / (Travel - ramp / 2));
         }
 
         public void Tick(bool available, bool inZone, bool aimed, float dt)
@@ -156,7 +165,7 @@ namespace AncorRA.AR
             if (Running)
             {
                 elapsed += dt;
-                if (elapsed >= Duration) Finish();
+                if (elapsed + 1e-6 >= Duration) Finish();
                 return;
             }
             cooldown = Math.Max(0, cooldown - dt);

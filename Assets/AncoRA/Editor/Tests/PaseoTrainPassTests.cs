@@ -189,6 +189,16 @@ namespace AncorRA.Tests
                 return energy;
             }
             Assert.IsTrue(Energy(stems[1]) > 10 * (Energy(stems[0]) + Energy(stems[2])));
+            // At 30s the locomotive has cleared the exit, but the last coach is still rolling.
+            double lastCoach = 0;
+            for (int i = 30 * PaseoTrainSound.Rate; i < stems[0].Length; i++)
+            {
+                Assert.AreEqual(0f, stems[2][i]);
+                lastCoach += stems[0][i] * stems[0][i];
+                if (i >= PaseoTrainPass.Travel * PaseoTrainSound.Rate)
+                    Assert.AreEqual(0f, stems[0][i]);
+            }
+            Assert.IsTrue(lastCoach > 1);
         }
 
         [Test]
@@ -208,17 +218,26 @@ namespace AncorRA.Tests
         {
             var seen = PaseoTrainPass.Mark(0.4f, 0.5f, 10f);
             Assert.IsFalse(seen.away);
+            Assert.AreEqual(0f, seen.dx);
+            Assert.AreEqual(0f, seen.dy);
             Assert.AreEqual(0.4f, seen.x, 1e-4f);
             var right = PaseoTrainPass.Mark(1.8f, 0.5f, 10f);
             Assert.IsTrue(right.away);
             Assert.AreEqual(0.88f, right.x, 1e-4f);
             var left = PaseoTrainPass.Mark(-0.6f, 1.4f, 10f);
-            Assert.AreEqual(0.12f, left.x, 1e-4f);
-            Assert.AreEqual(0.6f, left.y, 1e-4f, "below the anchor that hangs at the top");
+            Assert.IsTrue(left.dx < 0 && left.dy > 0);
+            Assert.AreEqual(0.78f, left.y, 1e-4f);
+            Assert.AreEqual(left.dx / left.dy, (left.x - 0.5f) / (left.y - 0.5f), 1e-4f);
+            var down = PaseoTrainPass.Mark(.5f, -1, 2);
+            Assert.IsTrue(down.away && down.dx == 0 && down.dy < 0);
+            Assert.AreEqual(.22f, down.y, 1e-4f);
             // Behind, the projection comes mirrored: a target over the right shoulder projects to the left.
             var behind = PaseoTrainPass.Mark(0.1f, 0.5f, -5f);
             Assert.IsTrue(behind.away);
             Assert.AreEqual(0.88f, behind.x, 1e-4f);
+            Assert.IsTrue(behind.dx > 0 && behind.dy == 0);
+            Assert.IsTrue(PaseoTrainPass.Mark(0.9f, 0.9f, -5).dx < 0);
+            Assert.IsTrue(PaseoTrainPass.Mark(0.5f, 0.5f, 0).away);
         }
 
         static void Frames(PaseoTrainPass state, int count, bool inZone = true, bool aimed = true)
@@ -265,7 +284,7 @@ namespace AncorRA.Tests
             var state = new PaseoTrainPass();
             Frames(state, 120);
             Frames(state, (int)(PaseoTrainPass.Duration * 30), false, false);
-            Assert.AreEqual(PaseoTrainPass.TrackLength / 2 - PaseoTrainPass.TrainLength, state.Rear, 0.001f);
+            Assert.AreEqual(PaseoTrainPass.RearAt(PaseoTrainPass.Duration / 2), state.Rear, 0.001f);
             Frames(state, (int)(PaseoTrainPass.Duration * 30));
             Assert.IsFalse(state.Running);
             Frames(state, 1900);
@@ -320,20 +339,45 @@ namespace AncorRA.Tests
             Assert.AreEqual(1, Visibility(7, coach));
             Assert.AreEqual(0, Visibility(7, last));
             Assert.AreEqual(1, Visibility(11, 0));
-            Assert.AreEqual(PaseoTrainPass.TrackLength - PaseoTrainPass.TrainLength,
-                PaseoTrainPass.RearAt(PaseoTrainPass.Duration), 0.001f);
+            CheckMesh(PaseoSteamMesh.Bar(0x828582));
+        }
 
-            // The entrance plane must never cut the train again after the bend.
+        [Test]
+        public void ExitClearsEachCarBeforeFadingTheTrack()
+        {
+            float At(float time, float centre) => PaseoTrainPass.Visibility(
+                PaseoTrainPass.RearAt(time) + centre * PaseoTrainPass.Scale);
+            Assert.IsTrue(At(26, 7.65f) > 0 && At(26, 7.65f) < 1);
+            Assert.AreEqual(1, At(26, 4.21f));
+            Assert.AreEqual(0, At(29, 7.65f));
+            Assert.IsTrue(At(29, 4.21f) > 0 && At(29, 4.21f) < 1);
+            Assert.AreEqual(1, At(29, 1.24f));
+            Assert.AreEqual(0, At(32, 4.21f));
+            Assert.IsTrue(At(32, 1.24f) > 0 && At(32, 1.24f) < 1);
+            Assert.IsTrue(PaseoTrainPass.RearAt(PaseoTrainPass.Travel) > PaseoTrainPass.TrackLength);
+            Assert.AreEqual(1, PaseoTrainPass.StreetVisibility(PaseoTrainPass.Travel));
+            Assert.AreEqual(0.5f, PaseoTrainPass.StreetVisibility(34.375f), 1e-4f);
+            Assert.AreEqual(0, PaseoTrainPass.StreetVisibility(PaseoTrainPass.Duration));
+        }
+
+        [Test]
+        public void BothShaderPlanesMatchTheMovingWheelsThroughTheBend()
+        {
             var start = PaseoTrainPath.Point(0);
             var next = PaseoTrainPath.Point(1);
-            for (float s = -20; s < PaseoTrainPath.Length; s += 0.25f)
+            var end = PaseoTrainPath.Point(PaseoTrainPath.Length);
+            var before = PaseoTrainPath.Point(PaseoTrainPath.Length - 1);
+            for (float s = -20; s < PaseoTrainPass.TravelDistance; s += 0.25f)
             {
-                var p = PaseoTrainPath.Point(s);
+                var p = PaseoTrainPath.Point(PaseoTrainPath.Station(s));
                 float projected = (p.east - start.east) * (next.east - start.east)
                     + (p.north - start.north) * (next.north - start.north);
-                Assert.AreEqual(PaseoTrainPass.Visibility(s), PaseoTrainPass.Visibility(projected), 0.0001f);
+                float remaining = (p.east - end.east) * (before.east - end.east)
+                    + (p.north - end.north) * (before.north - end.north);
+                float t = System.Math.Clamp(System.Math.Min(projected / PaseoTrainPass.EntranceLength,
+                    remaining / PaseoTrainPass.DepartureLength), 0, 1);
+                Assert.AreEqual(PaseoTrainPass.Visibility(s), t * t * (3 - 2 * t), 0.0001f);
             }
-            CheckMesh(PaseoSteamMesh.Bar(0x828582));
         }
 
         [Test]
@@ -343,10 +387,12 @@ namespace AncorRA.Tests
             for (int i = 0; i <= PaseoTrainPass.Duration * 100; i++)
             {
                 float d = PaseoTrainPass.DistanceAt(i * 0.01f);
-                Assert.IsTrue(d >= previous && d <= PaseoTrainPass.TrackLength + 0.0001f);
+                Assert.IsTrue(d >= previous && d <= PaseoTrainPass.TravelDistance + 0.0001f);
+                if (i > 150 && i < PaseoTrainPass.Travel * 100)
+                    Assert.AreEqual(0.025f, d - previous, 0.0001f);
                 previous = d;
             }
-            Assert.AreEqual(PaseoTrainPass.TrackLength, previous, 0.0001f);
+            Assert.AreEqual(PaseoTrainPass.TravelDistance, previous, 0.0001f);
         }
     }
 }

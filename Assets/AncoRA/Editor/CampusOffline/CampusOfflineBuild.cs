@@ -267,8 +267,8 @@ namespace AncorRA.Editor
 
                 PlayerSettings.productName = spec.ProductName;
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, spec.ApplicationId);
-                PlayerSettings.bundleVersion = "0.7.1";
-                PlayerSettings.Android.bundleVersionCode = 35;
+                PlayerSettings.bundleVersion = "0.7.2";
+                PlayerSettings.Android.bundleVersionCode = 36;
                 PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
                 PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
                 PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
