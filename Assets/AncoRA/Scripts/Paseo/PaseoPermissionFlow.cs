@@ -5,21 +5,23 @@ namespace AncorRA.AR
     {
         bool Has(string permission);
         void Request(params string[] permissions);
+        /// <summary>Android has answered the last request, with a dialog or without one.</summary>
+        bool Answered { get; }
     }
 
     /// <summary>
     /// Asks for the camera, then the location, one system dialog at a time. The answer is read back with Has once the app
     /// gets its focus back (the dialog closed), all on Unity's main thread: Android's own callbacks arrive on its UI
-    /// thread. A request that shows no dialog (a permission denied for good) is checked again after a short wait instead
-    /// of hanging. Without the camera the flow stops: the location is not even asked.
+    /// thread and only raise Answered. That tells a permission denied for good (answered at once, no dialog) from a phone
+    /// that is slow to show the dialog; without any answer it is checked again after a while instead of hanging. Without the camera the flow stops: the location is not even asked.
     /// </summary>
     public sealed class PaseoPermissionFlow
     {
         public const string Camera = "android.permission.CAMERA";
         public const string Location = "android.permission.ACCESS_FINE_LOCATION";
         public const string ApproximateLocation = "android.permission.ACCESS_COARSE_LOCATION";
-        // Longer than a system dialog takes to appear and take the focus.
-        public const float NoDialogSeconds = 1f;
+        // Much longer than a system dialog takes to appear, even on a slow phone.
+        public const float NoDialogSeconds = 8f;
 
         readonly IPaseoPermissionSystem system;
         int stage; // 0 camera, 1 location, 2 done
@@ -52,7 +54,7 @@ namespace AncorRA.AR
                 sawDialog = true;
                 return;
             }
-            if (!sawDialog && now - askedAt < NoDialogSeconds)
+            if (!sawDialog && !system.Answered && now - askedAt < NoDialogSeconds)
                 return;
             waiting = false;
             Advance(now, ask: false);

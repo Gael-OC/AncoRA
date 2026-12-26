@@ -147,7 +147,7 @@ namespace AncorRA.Editor
             var session = all.Single(t => t.name == "AR Session").GetComponent<ARSession>();
             var origin = all.Single(t => t.GetComponent<XROrigin>() != null).GetComponent<XROrigin>();
             var occlusion = GetOrAdd<PaseoOcclusion>(camera.gameObject);
-            occlusion.SetDefaultMode(PaseoOcclusionMode.Near);
+            occlusion.SetDefaultMode(PaseoOcclusionMode.Off);
 
             var existingBuildings = campus.GetComponentsInChildren<PaseoMapContent>(true)
                 .ToDictionary(b => b.BuildingId, b => b, StringComparer.Ordinal);

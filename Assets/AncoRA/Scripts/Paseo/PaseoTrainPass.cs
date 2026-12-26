@@ -1,4 +1,3 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 
 namespace AncorRA.AR
@@ -81,7 +80,16 @@ namespace AncorRA.AR
 
     public sealed class PaseoTrainPass
     {
-        public const float Hold = 2f, Duration = 35f, Cooldown = 30f;
+        public const float Hold = 2f, Duration = 35f;
+        /// <summary>Seconds of looking at 1950 before the train comes without being called.</summary>
+        public const float Patience = 20f;
+        /// <summary>Seconds between one pass and the next, while 1950 stays on show.</summary>
+        public const float Pause = 25f;
+        /// <summary>Seconds until the next pass when the last one was cut short or 1950 is chosen again.</summary>
+        public const float Again = 6f;
+        /// <summary>How long a pass goes on unseen when the campus or the free track is lost; back in time, it fades in again.</summary>
+        public const float Grace = 4f;
+        public const float FadeSeconds = 0.7f;
         public const float Travel = Duration - 1.25f;
         public const float Scale = 1.95f;
         public static readonly float TrackLength = PaseoTrainPath.RailLength;
@@ -136,11 +144,16 @@ namespace AncorRA.AR
 
         public float Progress => (float)(held / Hold);
         public bool Running { get; private set; }
-        public bool Ready => !Running && cooldown <= 0 && !needsExit;
+        /// <summary>The mark that calls the train is only for the first pass; the next ones come on their own.</summary>
+        public bool Ready => !Running && !introduced;
+        /// <summary>A pass is under way or about to be: time to build the mesh and the sound, so the whistle is on time.</summary>
+        public bool Soon => Running || held > 0 || wait < 6;
+        /// <summary>0 = gone, 1 = whole. Nothing of the scene is ever cut from one frame to the next.</summary>
+        public float Presence { get; private set; }
         public float Rear => RearAt((float)elapsed);
         public float Seconds => (float)elapsed;
-        double held, elapsed, cooldown;
-        bool needsExit;
+        double held, elapsed, missing, wait = Patience;
+        bool introduced;
 
         // Ease into motion, then keep rolling through the exit. The last portion of the
         // tangent is invisible, just like the approach before the nose reaches the rails.
@@ -153,35 +166,52 @@ namespace AncorRA.AR
             return (float)(TravelDistance * area / (Travel - ramp / 2));
         }
 
-        public void Tick(bool available, bool inZone, bool aimed, float dt)
+        /// <param name="available">1950 is placed on screen and nobody stands on the track.</param>
+        /// <param name="canStart">Nothing covers the camera and the track is near.</param>
+        /// <param name="aimed">Inside the viewing zone and looking at the mark.</param>
+        /// <param name="leaving">The era changed: the pass ends as soon as it has faded out.</param>
+        public void Tick(bool available, bool canStart, bool aimed, float dt, bool leaving = false)
         {
-            // Do not count a stalled frame or time spent in the background as aiming.
-            if (!available || dt < 0 || (!Running && dt > 0.25f))
-            {
-                held = 0;
-                if (Running) Finish();
-                return;
-            }
+            if (dt < 0) return;
             if (Running)
             {
+                held = 0;
                 elapsed += dt;
-                if (elapsed + 1e-6 >= Duration) Finish();
+                missing = available ? 0 : missing + dt;
+                Presence = Math.Clamp(Presence + (available ? dt : -dt) / FadeSeconds, 0f, 1f);
+                if (elapsed + 1e-6 >= Duration) Finish(Pause);
+                else if (Presence <= 0 && (leaving || missing >= Grace)) Finish(Again);
                 return;
             }
-            cooldown = Math.Max(0, cooldown - dt);
-            if (!inZone || !aimed) needsExit = false;
-            held = Ready && inZone && aimed ? held + dt : 0;
-            if (held + 1e-6 < Hold) return;
-            held = elapsed = 0;
-            Running = true;
+            // Whoever has already seen it and comes back to 1950 does not wait the whole pause again.
+            if (leaving && introduced) wait = Math.Min(wait, Again);
+            // Do not count a stalled frame or time spent in the background as aiming or waiting.
+            if (!available || !canStart || dt > 0.25f)
+            {
+                held = 0;
+                return;
+            }
+            wait -= dt;
+            held = Ready && aimed ? held + dt : 0;
+            if (held + 1e-6 < Hold && wait > 0) return;
+            held = elapsed = missing = 0;
+            // The street has its own fade in (StreetVisibility) and each car appears along the entrance.
+            Presence = 1;
+            Running = introduced = true;
         }
 
-        void Finish()
+        /// <summary>Ends at once, for when nobody sees it: the app went to the background.</summary>
+        public void Stop()
+        {
+            held = 0;
+            if (Running) Finish(Again);
+        }
+
+        void Finish(float pause)
         {
             Running = false;
-            cooldown = Cooldown;
-            needsExit = true;
+            Presence = 0;
+            wait = pause;
         }
     }
 }
-#endif

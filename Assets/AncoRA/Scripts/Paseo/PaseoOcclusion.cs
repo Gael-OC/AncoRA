@@ -13,7 +13,8 @@ namespace AncorRA.AR
     [RequireComponent(typeof(ARCameraManager), typeof(AROcclusionManager))]
     public sealed class PaseoOcclusion : MonoBehaviour
     {
-        const string Key = PaseoBoxStore.DefaultPrefix + "Oclusion";
+        // «2»: occlusion is now off by default; choices saved under the old key are not carried over.
+        const string Key = PaseoBoxStore.DefaultPrefix + "Oclusion2";
         static readonly int OnId = Shader.PropertyToID("_PaseoOcclusionOn");
         static readonly int DepthId = Shader.PropertyToID("_PaseoOcclusionDepth");
         static readonly int DisplayId = Shader.PropertyToID("_PaseoOcclusionDisplay");
@@ -21,14 +22,24 @@ namespace AncorRA.AR
         ARCameraManager cameraManager;
         AROcclusionManager manager;
         Texture2D filteredDepth;
+        double filteredStamp = -1;
+        float filteredRange;
         float[] pixels;
         float lastCameraFrame = float.NegativeInfinity;
         double cameraTimestamp;
         bool hasDisplay;
 
         PaseoOcclusionMode preferred;
-        bool suspended, replaying;
-        public PaseoOcclusionMode Mode => suspended || replaying ? PaseoOcclusionMode.Off : preferred;
+        bool suspended, replaying, idle;
+        public PaseoOcclusionMode Mode => suspended || replaying || idle ? PaseoOcclusionMode.Off : preferred;
+
+        // Nothing on screen to hide: depth is the most expensive thing ARCore does here.
+        internal void SuspendForNothing(bool value)
+        {
+            if (idle == value) return;
+            idle = value;
+            if (isActiveAndEnabled && manager != null) ApplyMode();
+        }
 
         // A replay has neither camera nor depth. With the depth still running, the whole screen ended up drawn in a corner,
         // at the size of the depth picture (160×90).
@@ -71,6 +82,15 @@ namespace AncorRA.AR
             PlayerPrefs.SetInt(Key, (int)mode);
             PlayerPrefs.Save();
             ApplyMode();
+        }
+
+        internal PaseoOcclusionMode Preferred => preferred;
+
+        // The performance lab changes the mode without saving it over the team's choice.
+        internal void Preview(PaseoOcclusionMode mode)
+        {
+            preferred = mode;
+            if (isActiveAndEnabled && manager != null) ApplyMode();
         }
 
         public void SetRange(float meters)
@@ -130,11 +150,21 @@ namespace AncorRA.AR
                 SetStatus(manager.currentEnvironmentDepthMode == EnvironmentDepthMode.Disabled ? "Esperando profundidad…" : "Normal activa");
                 return;
             }
-            SetStatus("Cercana: esperando profundidad y confianza…");
             if (!manager.TryAcquireRawEnvironmentDepthCpuImage(out var depth))
+            {
+                SetStatus("Cercana: esperando profundidad y confianza…");
                 return;
+            }
             using (depth)
             {
+                // The same depth picture as last frame: its filtered mask still holds.
+                if (filteredDepth != null && depth.timestamp == filteredStamp && RangeMeters == filteredRange &&
+                    Math.Abs(cameraTimestamp - depth.timestamp) <= 0.5)
+                {
+                    Shader.SetGlobalTexture(DepthId, filteredDepth);
+                    Shader.SetGlobalFloat(OnId, 1f);
+                    return;
+                }
                 if (!manager.TryAcquireEnvironmentDepthConfidenceCpuImage(out var confidence))
                     return;
                 using (confidence)
@@ -164,6 +194,8 @@ namespace AncorRA.AR
                     filteredDepth.Apply(false, false);
                     Shader.SetGlobalTexture(DepthId, filteredDepth);
                     Shader.SetGlobalFloat(OnId, 1f);
+                    filteredStamp = depth.timestamp;
+                    filteredRange = RangeMeters;
                     SetStatus($"Cercana activa · hasta {RangeMeters:F0} m");
                 }
             }
@@ -190,6 +222,7 @@ namespace AncorRA.AR
 
         void ReleaseTexture()
         {
+            filteredStamp = -1;
             if (filteredDepth != null)
             {
                 if (Application.isPlaying) Destroy(filteredDepth);

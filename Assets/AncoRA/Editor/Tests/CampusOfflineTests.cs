@@ -20,6 +20,23 @@ namespace AncorRA.Editor
         static readonly float[] CameraFromMap = { 1, 0, 0, -10, 0, 0, -1, 3, 0, 1, 0, -20, 0, 0, 0, 1 };
 
         [Test]
+        public void TheClientGetsTheTrainAndTheFacadesButNotTheLab()
+        {
+            const string scripts = "Assets/AncoRA/Scripts/";
+            foreach (string name in new[] { "PaseoTrainPass", "PaseoTrainEvent", "PaseoTrainModel", "PaseoTrainSound", "PaseoSteamMesh",
+                         "PaseoStreetTrack", "PaseoPeriodMesh", "PaseoPeriodRenderer", "PaseoPeriodBuilding", "PaseoPeriodBuilding.Campus",
+                         "PaseoPeriodBuilding.Relief", "PaseoFacadeLight", "PaseoFacadeShadow", "PaseoMapContent" })
+            {
+                string source = System.IO.File.ReadAllText($"{scripts}Paseo/{name}.cs");
+                StringAssert.DoesNotContain("DEVELOPMENT_BUILD", source, name);
+                StringAssert.DoesNotContain("PaseoDebug.Enabled", source, name);
+            }
+            foreach (string name in new[] { "CampusPerfLab", "CampusOfflineTour.Lab" })
+                StringAssert.StartsWith("#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE",
+                    System.IO.File.ReadAllText($"{scripts}CampusOffline/{name}.cs").TrimStart('\ufeff'), name);
+        }
+
+        [Test]
         public void DevAndNormalProfilesAreExplicitlySeparatedAndValidated()
         {
             var dev = CampusOfflineBuild.SpecFor(CampusBuildProfile.Dev);
@@ -85,48 +102,132 @@ namespace AncorRA.Editor
             Assert.That(CampusOfflineTour.ShouldShowEic("EIC", 27f * 27f), Is.False);
         }
 
-        [Test]
-        public void ConfirmedCrossSectorJumpKeepsEarlierAnchorUntilManualReset()
+        static readonly Pose TrueRoot = new(new Vector3(4f, -1.5f, 12f), Quaternion.Euler(0f, 35f, 0f));
+
+        static Pose Moved(Pose root, float meters, float degrees) =>
+            new(root.position + new Vector3(meters, 0f, 0f), Quaternion.Euler(0f, degrees, 0f) * root.rotation);
+
+        /// <summary>What a camera standing at `optical` sees when the campus really sits at `seenRoot`.</summary>
+        static CampusObservation Observe(Pose optical, Pose seenRoot, bool strong = true, float noisePixels = 0f, Pose? estimate = null)
         {
-            var filter = new CampusCorrection();
-            var start = new Pose(Vector3.zero, Quaternion.identity);
-            var eic = new Pose(new Vector3(-1.2f, .72f, .34f), Quaternion.Euler(0f, 2.46f, 0f));
-            Assert.That(filter.TryAccept(start, Vector3.zero, 29.6f, out _, sector: "X1"), Is.True);
-            Assert.That(filter.TryAccept(eic, Vector3.zero, 57.2f, out _, sector: "EIC"), Is.False);
-            Assert.That(filter.TryAccept(eic, Vector3.zero, 59.1f, out _, sector: "EIC"), Is.False);
-            Assert.That(filter.Target.position, Is.EqualTo(start.position));
-            filter.Reset();
-            Assert.That(filter.TryAccept(eic, Vector3.zero, 60f, out _, sector: "EIC"), Is.True);
+            const float focal = 500f;
+            var random = new System.Random(optical.position.GetHashCode());
+            var points = new Vector3[40];
+            var rays = new Vector2[points.Length];
+            for (int i = 0; i < points.Length; i++)
+            {
+                var ray = new Vector2((i % 8 - 3.5f) / 10f, (i / 8 - 2f) / 10f);
+                float depth = 12f + i % 7 * 2f;
+                var world = optical.position + optical.rotation * new Vector3(ray.x * depth, -ray.y * depth, depth);
+                points[i] = Quaternion.Inverse(seenRoot.rotation) * (world - seenRoot.position);
+                var noise = new Vector2((float)random.NextDouble() - .5f, (float)random.NextDouble() - .5f);
+                rays[i] = ray + noise * (2f * noisePixels / focal);
+            }
+            return new CampusObservation(optical, estimate ?? seenRoot, points, rays, focal, strong);
+        }
+
+        static Pose View(float x, float heading) => new(new Vector3(x, 1.4f, 0f), Quaternion.Euler(0f, heading, 0f));
+
+        static float Error(CampusAnchor anchor, Pose expected) =>
+            CampusAnchor.Displacement(expected, anchor.Target, expected.position + expected.rotation * new Vector3(20f, 0f, 20f));
+
+        [Test]
+        public void WrongFirstReadingIsReplacedByTwoAgreeingReadings()
+        {
+            var anchor = new CampusAnchor();
+            var wrong = Moved(TrueRoot, 2.5f, 7f);
+            Assert.That(anchor.TryAdd(Observe(View(0f, 0f), wrong), Vector3.up, out _), Is.True);
+            Assert.That(Error(anchor, wrong), Is.LessThan(.05f));
+            Assert.That(anchor.TryAdd(Observe(View(4f, 20f), TrueRoot), Vector3.up, out var reason), Is.False);
+            Assert.That(reason, Is.Not.Empty);
+            Assert.That(anchor.AwaitingConfirmation, Is.True);
+            Assert.That(Error(anchor, wrong), Is.LessThan(.05f));
+            Assert.That(anchor.TryAdd(Observe(View(6f, 35f), TrueRoot), Vector3.up, out _), Is.True);
+            Assert.That(anchor.AwaitingConfirmation, Is.False);
+            Assert.That(Error(anchor, TrueRoot), Is.LessThan(.05f));
         }
 
         [Test]
-        public void DistantVisibleBoxRequiresTwoObservationsFromTheSameFacade()
+        public void OneStrayReadingDoesNotMoveAnAnchoredCampus()
         {
-            var filter = new CampusCorrection();
-            var start = new Pose(Vector3.zero, Quaternion.identity);
-            var proposed = new Pose(new Vector3(.22f, 0f, 0f), Quaternion.Euler(0f, 1.7f, 0f));
-            Assert.That(filter.TryAccept(start, Vector3.zero, 0f, out _, sector: "X1"), Is.True);
-            Assert.That(filter.TryAccept(proposed, Vector3.zero, 1f, out _, sector: "CienciasBasicas", visibleDisplacement: .95f), Is.False);
-            Assert.That(filter.TryAccept(proposed, Vector3.zero, 2f, out _, sector: "Teologia", visibleDisplacement: .95f), Is.False);
-            Assert.That(filter.TryAccept(proposed, Vector3.zero, 3f, out _, sector: "Teologia", visibleDisplacement: .95f), Is.True);
+            var anchor = new CampusAnchor();
+            anchor.TryAdd(Observe(View(0f, 0f), TrueRoot), Vector3.up, out _);
+            anchor.TryAdd(Observe(View(3f, 15f), TrueRoot), Vector3.up, out _);
+            Assert.That(anchor.TryAdd(Observe(View(5f, 30f), Moved(TrueRoot, 6f, 20f)), Vector3.up, out _), Is.False);
+            Assert.That(Error(anchor, TrueRoot), Is.LessThan(.05f));
         }
 
         [Test]
-        public void EvenRepeatedPosesCannotDisplaceTheVisibleFacadeOutOfRange()
+        public void ThreeReadingsThatAgreeAfterArCoreMovesReplaceTheOldOnes()
         {
-            var filter = new CampusCorrection();
-            var start = new Pose(Vector3.zero, Quaternion.identity);
-            var proposed = new Pose(Vector3.zero, Quaternion.Euler(0f, 3f, 0f));
-            var farCorner = 40f * Vector3.forward;
-            float displacement = CampusCorrection.Displacement(start, proposed, farCorner);
-            Assert.That(displacement, Is.GreaterThan(2f));
-            Assert.That(filter.TryAccept(start, Vector3.zero, 0f, out _, sector: "Teologia"), Is.True);
-            Assert.That(filter.TryAccept(proposed, Vector3.zero, 1f, out _, sector: "Teologia",
-                visibleDisplacement: displacement), Is.False);
-            Assert.That(filter.TryAccept(proposed, Vector3.zero, 2f, out _, sector: "Teologia",
-                visibleDisplacement: displacement), Is.False);
-            Assert.That(filter.AwaitingConfirmation, Is.False);
-            Assert.That(filter.Target.rotation, Is.EqualTo(start.rotation));
+            var anchor = new CampusAnchor();
+            for (int i = 0; i < 6; i++)
+                anchor.TryAdd(Observe(View(2f * i, 10f * i), TrueRoot), Vector3.up, out _);
+            var shifted = Moved(TrueRoot, 4f, 5f);
+            Assert.That(anchor.TryAdd(Observe(View(13f, 0f), shifted), Vector3.up, out _), Is.False);
+            Assert.That(anchor.TryAdd(Observe(View(15f, 15f), shifted), Vector3.up, out _), Is.False);
+            Assert.That(Error(anchor, TrueRoot), Is.LessThan(.05f));
+            Assert.That(anchor.TryAdd(Observe(View(17f, 30f), shifted), Vector3.up, out _), Is.True);
+            Assert.That(Error(anchor, shifted), Is.LessThan(.05f));
+            Assert.That(anchor.Count, Is.EqualTo(CampusAnchor.RestartAfter));
+        }
+
+        [Test]
+        public void SeveralViewsSolveOnePoseBetterThanTheirSingleViewEstimates()
+        {
+            var anchor = new CampusAnchor();
+            // Each single view estimate is half a metre off; the image points are what they should be.
+            Assert.That(anchor.TryAdd(Observe(View(0f, -20f), TrueRoot, noisePixels: 1f, estimate: Moved(TrueRoot, .5f, 1.5f)),
+                Vector3.up, out _), Is.True);
+            Assert.That(anchor.TryAdd(Observe(View(5f, 25f), TrueRoot, noisePixels: 1f, estimate: Moved(TrueRoot, -.5f, -1.5f)),
+                Vector3.up, out _), Is.True);
+            Assert.That(Error(anchor, TrueRoot), Is.LessThan(.1f));
+            Assert.That(Vector3.Angle(anchor.Target.rotation * Vector3.up, Vector3.up), Is.LessThan(.01f));
+        }
+
+        [Test]
+        public void WeakFirstReadingWaitsForASecondOneThatAgrees()
+        {
+            var anchor = new CampusAnchor();
+            Assert.That(anchor.TryAdd(Observe(View(0f, 0f), TrueRoot, strong: false), Vector3.up, out _), Is.False);
+            Assert.That(anchor.HasPose, Is.False);
+            Assert.That(anchor.AwaitingConfirmation, Is.True);
+            Assert.That(anchor.TryAdd(Observe(View(.2f, 2f), Moved(TrueRoot, 3f, 9f), strong: false), Vector3.up, out _), Is.False);
+            Assert.That(anchor.HasPose, Is.False);
+            Assert.That(anchor.TryAdd(Observe(View(.4f, 4f), TrueRoot, strong: false), Vector3.up, out _), Is.True);
+            Assert.That(Error(anchor, TrueRoot), Is.LessThan(.05f));
+            anchor.Reset();
+            Assert.That(anchor.HasPose, Is.False);
+            Assert.That(anchor.Count, Is.Zero);
+            Assert.That(anchor.TryAdd(Observe(View(0f, 0f), TrueRoot), Vector3.up, out _), Is.True);
+        }
+
+        [Test]
+        public void StandingStillDoesNotFillTheMemoryWithOneViewpoint()
+        {
+            var anchor = new CampusAnchor();
+            anchor.TryAdd(Observe(View(-8f, -40f), TrueRoot), Vector3.up, out _);
+            for (int i = 0; i < 20; i++)
+                anchor.TryAdd(Observe(View(.01f * i, 0f), TrueRoot), Vector3.up, out _);
+            Assert.That(anchor.Count, Is.EqualTo(1 + CampusAnchor.MaxPerView));
+        }
+
+        [Test]
+        public void EngineSupportIsReadInCampusCoordinatesAndRejectedWhenIncomplete()
+        {
+            var result = JsonUtility.FromJson<CampusResult>("{\"accepted\":true,\"focal_px\":500,\"support\":[0.1,-0.2,1,2,3]}");
+            Assert.That(result.support, Has.Length.EqualTo(CampusObservation.ValuesPerPoint));
+            var support = new float[CampusObservation.MinPoints * CampusObservation.ValuesPerPoint];
+            for (int i = 0; i < support.Length; i++) support[i] = result.support[i % CampusObservation.ValuesPerPoint];
+            var shift = Matrix4x4.Translate(new Vector3(10f, 0f, 0f));
+            Assert.That(CampusObservation.TryCreate(support, result.focal_px, shift, default, TrueRoot, true, out var seen), Is.True);
+            Assert.That(seen.Points[0], Is.EqualTo(new Vector3(11f, 2f, 3f)));
+            Assert.That(seen.Rays[0], Is.EqualTo(new Vector2(.1f, -.2f)));
+            Assert.That(CampusObservation.TryCreate(null, 500f, shift, default, TrueRoot, true, out _), Is.False);
+            Assert.That(CampusObservation.TryCreate(new float[10], 500f, shift, default, TrueRoot, true, out _), Is.False);
+            Assert.That(CampusObservation.TryCreate(support, 0f, shift, default, TrueRoot, true, out _), Is.False);
+            support[3] = float.NaN;
+            Assert.That(CampusObservation.TryCreate(support, 500f, shift, default, TrueRoot, true, out _), Is.False);
         }
 
         [Test]
@@ -168,21 +269,6 @@ namespace AncorRA.Editor
                 UnityEngine.Object.DestroyImmediate(content);
                 UnityEngine.Object.DestroyImmediate(owner);
             }
-        }
-
-        [Test]
-        public void AWeakCorrectionNeedsFreshAgreementAfterAnInterruptedSequence()
-        {
-            var filter = new CampusCorrection();
-            var start = new Pose(Vector3.zero, Quaternion.identity);
-            var proposed = new Pose(.25f * Vector3.right, Quaternion.identity);
-            Assert.That(filter.TryAccept(start, Vector3.zero, 0f, out _, sector: "X1"), Is.True);
-            Assert.That(filter.TryAccept(proposed, Vector3.zero, 1f, out _, weakObservation: true, sector: "X1"), Is.False);
-            Assert.That(filter.AwaitingConfirmation, Is.True);
-            filter.ClearPending();
-            Assert.That(filter.TryAccept(proposed, Vector3.zero, 2f, out _, weakObservation: true, sector: "X1"), Is.False);
-            Assert.That(filter.TryAccept(proposed, Vector3.zero, 3f, out _, weakObservation: true, sector: "X1"), Is.True);
-            Assert.That(filter.Target.position, Is.EqualTo(proposed.position));
         }
 
         [Test]
@@ -302,23 +388,6 @@ namespace AncorRA.Editor
                         Is.EqualTo(Vector3.Distance(boxes[i], boxes[j])).Within(.0001));
         }
 
-        [Test]
-        public void RejectedOrOldCorrectionsDoNotMoveCampus()
-        {
-            var filter = new CampusCorrection();
-            var identity = new Pose(Vector3.zero, Quaternion.identity);
-            Assert.That(filter.TryAccept(identity, Vector3.zero, 0, out _), Is.True);
-            var moved = new Pose(Vector3.right, Quaternion.identity);
-            Assert.That(filter.TryAccept(moved, Vector3.zero, 2, out _), Is.False);
-            Assert.That(filter.Target.position, Is.EqualTo(Vector3.zero));
-            Assert.That(filter.TryAccept(moved, Vector3.zero, 16, out _), Is.False);
-            Assert.That(filter.TryAccept(moved, Vector3.zero, 18, out _), Is.True);
-            Assert.That(filter.TryAccept(new Pose(20 * Vector3.right, Quaternion.identity), Vector3.zero, 21, out _), Is.False);
-            Assert.That(filter.Target.position, Is.EqualTo(Vector3.right));
-            filter.Reset();
-            Assert.That(filter.HasPose, Is.False);
-        }
-
         [TestCase(0)]
         [TestCase(1)]
         [TestCase(2)]
@@ -405,6 +474,48 @@ namespace AncorRA.Editor
         }
 
         [Test]
+        public void ScreenshotEncodedOffTheMainThreadKeepsItsOrientation()
+        {
+            var photo = new Texture2D(16, 32, TextureFormat.RGB24, false);
+            var back = new Texture2D(2, 2);
+            var expected = new Texture2D(2, 2);
+            try
+            {
+                var colours = new Color32[16 * 32];
+                for (int y = 0; y < 32; y++)
+                    for (int x = 0; x < 16; x++)
+                        colours[y * 16 + x] = new Color32((byte)(y < 16 ? 255 : 0), (byte)(x < 8 ? 255 : 0), 0, 255);
+                photo.SetPixels32(colours);
+                var raw = photo.GetRawTextureData<byte>().ToArray();
+                var format = photo.graphicsFormat;
+                var later = System.Threading.Tasks.Task.Run(() =>
+                    ImageConversion.EncodeArrayToJPG(raw, format, 16, 32, 0, 90)).Result;
+                Assert.That(back.LoadImage(later), Is.True);
+                Assert.That(expected.LoadImage(photo.EncodeToJPG(90)), Is.True);
+                Assert.That(back.GetPixels32(), Is.EqualTo(expected.GetPixels32()));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(photo);
+                UnityEngine.Object.DestroyImmediate(back);
+                UnityEngine.Object.DestroyImmediate(expected);
+            }
+        }
+
+        [Test]
+        public void HoldingStillAndLookingAwayAreRecognised()
+        {
+            var at = new Pose(new Vector3(1f, 1.5f, 2f), Quaternion.Euler(0f, 30f, 0f));
+            Assert.That(CampusRetry.SameView(at, new Pose(at.position + Vector3.right * .2f, Quaternion.Euler(0f, 36f, 0f))), Is.True);
+            Assert.That(CampusRetry.SameView(at, new Pose(at.position + Vector3.right, at.rotation)), Is.False);
+            Assert.That(CampusRetry.SameView(at, new Pose(at.position, Quaternion.Euler(0f, 60f, 0f))), Is.False);
+            Assert.That(CampusRetry.CanSeeFacades(0f), Is.True);
+            Assert.That(CampusRetry.CanSeeFacades(-.6f), Is.True, "Looking a bit down still shows the fronts.");
+            Assert.That(CampusRetry.CanSeeFacades(-.9f), Is.False);
+            Assert.That(CampusRetry.CanSeeFacades(.95f), Is.False);
+        }
+
+        [Test]
         public void HighContrastBoxDrawsDarkBackingBeforeItsTwelveEdges()
         {
             var owner = new GameObject("Caja");
@@ -443,21 +554,6 @@ namespace AncorRA.Editor
             Assert.That(Vector3.Distance(leveled.position + leveled.rotation * before, optical), Is.LessThan(.001f));
             Assert.That(CampusPose.TryLevelCampus(new Pose(root.position, Quaternion.Euler(7, 126, 0)),
                 optical, Vector3.up, out _, out _), Is.False);
-        }
-
-        [Test]
-        public void WeakFirstPoseWaitsForAgreementWhileStrongPoseCanPlaceImmediately()
-        {
-            var filter = new CampusCorrection();
-            var first = new Pose(Vector3.zero, Quaternion.identity);
-            var other = new Pose(Vector3.right, Quaternion.identity);
-            Assert.That(filter.TryAccept(first, Vector3.zero, 1f, out _, weakObservation: true), Is.False);
-            Assert.That(filter.HasPose, Is.False);
-            Assert.That(filter.TryAccept(other, Vector3.zero, 2f, out _, weakObservation: true), Is.False);
-            Assert.That(filter.TryAccept(other, Vector3.zero, 8f, out _, weakObservation: true), Is.False);
-            Assert.That(filter.TryAccept(other, Vector3.zero, 9f, out _, weakObservation: true), Is.True);
-            filter.Reset();
-            Assert.That(filter.TryAccept(first, Vector3.zero, 10f, out _), Is.True);
         }
 
         [Test]

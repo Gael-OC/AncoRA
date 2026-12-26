@@ -13,6 +13,19 @@ Se proyectaron las cajas anteriores en fotos con intrínsecos, distorsión y pos
 
 El APK de calibración comprueba la vertical de la pose contra ARCore antes de colocar el campus, rechaza discrepancias mayores de 5° y aplica un ajuste de giro alrededor de la vertical conservando el centro de cámara. Una coincidencia geométrica fuerte coloca las cuatro cajas desde una imagen. Las adquisiciones iniciales con soporte débil requieren una segunda observación concordante. El panel identifica la fachada con la que se consiguió la primera pose y la inclinación de la pose del último intento. Los umbrales quedan pendientes de validación en terreno, junto con el efecto en latencia.
 
+## Corrección del 22 de diciembre
+
+Las alturas anteriores se midieron a través de un registro del mapa inclinado 2,2° (ver `--up` en [CampusOffline-Android](CampusOffline-Android.md#exportar-el-mapa)). Con el mapa nivelado se comprobaron las cuatro cajas sobre la nube densa y sobre fotos registradas. Las plantas y los giros coincidían. Cambiaron las alturas:
+
+| Caja | Centro Y | Alto |
+|---|---|---|
+| Ciencias Básicas | 3,725 → 3,575 | 8,65 → 7,8 m |
+| X1 (sin desnivel de base) | 3,565 → 3,24 | 4,41 → 4,55 m |
+| EIC | 4,47 → 5,5 | 12,5 → 10,6 m |
+| Teología | sin cambio | sin cambio |
+
+La EIC tiene un piso más bajo en el extremo +x que la caja no cubre. Falta verlo en terreno.
+
 ## Medir el resto del volumen y comprobarlo
 
 - Marcar esquinas físicas del techo y de la base desde al menos dos vistas registradas con perspectivas distintas. Reservar una tercera vista, cuando esté disponible, para comprobar el resultado. En EIC medir ambas alas. En X1 cubrir los extremos y sus niveles de suelo.

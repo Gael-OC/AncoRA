@@ -1,4 +1,8 @@
-"""Registra el SIFT ENU con el campus visual ENU mediante yaw + traslación (escala 1)."""
+"""Registra el SIFT ENU con el campus visual ENU mediante nivelado opcional, yaw + traslación (escala 1).
+
+--up es la vertical real medida en el marco del mapa (paredes de la nube densa o gravedad de ARCore). La app
+nivela las cajas con la gravedad del teléfono, así que un mapa inclinado las desplaza tanto más cuanto más lejos
+está el edificio. El ICP solo gira alrededor de la vertical: la inclinación hay que corregirla antes."""
 import argparse
 import json
 from pathlib import Path
@@ -36,6 +40,19 @@ def load_ply(path):
 def rotation(yaw):
     c, s = np.cos(yaw), np.sin(yaw)
     return np.array([[c, -s, 0.], [s, c, 0.], [0., 0., 1.]])
+
+
+def level(up):
+    """Smallest rotation that takes the measured map vertical to +z."""
+    u = np.asarray(up, float)
+    u = u / np.linalg.norm(u)
+    axis = np.cross(u, [0., 0., 1.])
+    s, c = np.linalg.norm(axis), u[2]
+    if s < 1e-12:
+        return np.eye(3)
+    x, y, z = axis / s
+    K = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    return np.eye(3) + s * K + (1 - c) * K @ K
 
 
 def grid(points, step):
@@ -82,8 +99,11 @@ def main():
     for name in ("source", "target", "output"):
         p.add_argument(f"--{name}", type=Path, required=True)
     p.add_argument("--assets", type=Path, default=Path("Assets/AncoRA/Paseo"))
+    p.add_argument("--up", type=float, nargs=3, default=(0., 0., 1.), metavar=("E", "N", "U"),
+                   help="vertical real en el marco del mapa (por defecto, el eje U del modelo)")
     args = p.parse_args()
-    source, target = load_ply(args.source), load_ply(args.target)
+    R = level(args.up)
+    source, target = load_ply(args.source) @ R.T, load_ply(args.target)
     sectors = {f.parent.name: np.asarray(json.loads(f.read_text())["campus"]["posicion"])[[0, 2, 1]]
                for f in args.assets.glob("*/edificio.json")}
     centers = np.array(list(sectors.values()))
@@ -105,9 +125,10 @@ def main():
                           samples=int(near.sum()))
     enu_to_unity = np.eye(3)[[0, 2, 1]]
     result = dict(version=1, yaw_degrees=float(np.degrees(yaw)), translation_enu=t.tolist(),
-                  map_to_campus_rotation=(enu_to_unity @ matrix).ravel().tolist(),
+                  map_to_campus_rotation=(enu_to_unity @ matrix @ R).ravel().tolist(),
                   map_to_campus_translation=(enu_to_unity @ t).tolist(),
-                  scale=1., method="ICP yaw y traslación; la escala proviene del modelo métrico",
+                  scale=1., method="Nivelado, ICP yaw y traslación; la escala proviene del modelo métrico",
+                  level_up_enu=(R.T @ [0., 0., 1.]).tolist(),
                   by_sector=stats)
     args.output.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))

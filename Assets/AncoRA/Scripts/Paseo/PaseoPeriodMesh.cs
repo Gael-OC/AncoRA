@@ -1,4 +1,3 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Collections.Generic;
 using V = System.Numerics.Vector3;
@@ -81,6 +80,18 @@ namespace AncorRA.AR
             Turn(color, from, V.Normalize(axis), count, 0, 0, 0, r, axis.Length(), r, axis.Length(), 0);
         }
 
+        // Sheets with no thickness are also seen from behind, and only front faces are drawn: repeat every triangle
+        // added since «from» the other way round, with the same vertices, so that both sides look as they did.
+        protected void ShowBothSides(int from)
+        {
+            for (int i = from, end = Indices.Count; i < end; i += 3)
+            {
+                Indices.Add(Indices[i]);
+                Indices.Add(Indices[i + 2]);
+                Indices.Add(Indices[i + 1]);
+            }
+        }
+
         protected void PanelFace(int color, V a, V b, V c, V d)
         {
             var n = V.Normalize(V.Cross(b - a, d - a));
@@ -93,4 +104,3 @@ namespace AncorRA.AR
         }
     }
 }
-#endif

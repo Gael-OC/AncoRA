@@ -593,7 +593,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 79f12835ec5a84e3eb47d9232933040e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AncorRA.AR.PaseoOcclusion
-  defaultMode: 1
+  defaultMode: 0
 --- !u!1 &972794017
 GameObject:
   m_ObjectHideFlags: 0
@@ -728,7 +728,7 @@ MonoBehaviour:
   referenceMapId: 0
   buildingId: Teologia
   buildingName: "Teolog\xEDa"
-  description: 
+  description: "La ense\xF1anza religiosa acompa\xF1a a esta sede desde hace d\xE9cadas. En 1975 se cre\xF3 en Coquimbo el Centro de Investigaciones de la Universidad del Norte, que inclu\xEDa uno dedicado a la teolog\xEDa.\n\nEn 1990 comenz\xF3 la Licenciatura en Ciencias Religiosas.\n\nElige un a\xF1o para ver c\xF3mo pudo lucir un edificio de esa \xE9poca en este mismo lugar."
   builtYear: 
   photo: {fileID: 0}
   box: {fileID: 972794019}
@@ -738,6 +738,7 @@ MonoBehaviour:
   buildingModel: {fileID: 0}
   modelStyle: clasico
   modelMargin: 0.4
+  hiddenSides: 8
   epochModels:
   - {fileID: 0}
   - {fileID: 0}
@@ -952,7 +953,7 @@ MonoBehaviour:
   referenceMapId: 0
   buildingId: X1
   buildingName: X1
-  description: 
+  description: "Hacia 1950, Coquimbo era una ciudad de puerto y de trenes. Por la calle Aldunate pasaba una v\xEDa f\xE9rrea que un\xEDa el puerto con la estaci\xF3n Empalme.\n\nEse Coquimbo inspira lo que ver\xE1s aqu\xED al elegir 1950.\n\nElige 1980 o 2000 para seguir el paso del tiempo en este mismo lugar."
   builtYear: 
   photo: {fileID: 0}
   box: {fileID: 1501058798}
@@ -962,6 +963,7 @@ MonoBehaviour:
   buildingModel: {fileID: 0}
   modelStyle: pabellon
   modelMargin: 0.4
+  hiddenSides: 8
   epochModels:
   - {fileID: 0}
   - {fileID: 0}
@@ -980,7 +982,7 @@ Transform:
   m_GameObject: {fileID: 1501058795}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0.87985605, z: 0, w: 0.47524038}
-  m_LocalPosition: {x: -14.045, y: 3.565, z: 2.676}
+  m_LocalPosition: {x: -14.045, y: 3.24, z: 2.676}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -999,7 +1001,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AncorRA.AR.EdificioFacadeFrame
   widthMeters: 27.16
-  heightMeters: 4.41
+  heightMeters: 4.55
   depthMeters: 9.1
   borderMeters: 0.15
   placedByTeam: 1
@@ -1010,7 +1012,7 @@ MonoBehaviour:
   sections:
   - centerFraction: {x: 0, y: 0, z: 0}
     sizeFraction: {x: 1, y: 1, z: 1}
-    baseOffsetFraction: {x: 0, y: -0.13151927}
+    baseOffsetFraction: {x: 0, y: 0}
 --- !u!23 &1501058799
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -1179,7 +1181,7 @@ Transform:
   m_GameObject: {fileID: 1744625184}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0.9577473, z: 0, w: -0.28761128}
-  m_LocalPosition: {x: 22.17, y: 3.725, z: 17.4}
+  m_LocalPosition: {x: 22.17, y: 3.575, z: 17.4}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1198,7 +1200,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AncorRA.AR.EdificioFacadeFrame
   widthMeters: 19.9
-  heightMeters: 8.65
+  heightMeters: 7.8
   depthMeters: 9.15
   borderMeters: 0.15
   placedByTeam: 1
@@ -1281,7 +1283,7 @@ MonoBehaviour:
   referenceMapId: 0
   buildingId: CienciasBasicas
   buildingName: "Ciencias B\xE1sicas"
-  description: 
+  description: "Las clases de la universidad en Coquimbo empezaron en marzo de 1968, con la Escuela Normal Universitaria. Eran 48 alumnos, todos adultos. En ese tiempo se llamaba Universidad del Norte.\n\nM\xE1s tarde llegaron carreras ligadas al mar: Biolog\xEDa Marina en 1981 e Ingenier\xEDa en Acuicultura en 1986.\n\nElige 1950 para imaginar este lugar antes de que llegara la universidad."
   builtYear: 
   photo: {fileID: 0}
   box: {fileID: 1744625186}
@@ -1291,6 +1293,7 @@ MonoBehaviour:
   buildingModel: {fileID: 0}
   modelStyle: academico
   modelMargin: 0.4
+  hiddenSides: 10
   epochModels:
   - {fileID: 0}
   - {fileID: 0}
@@ -1329,7 +1332,7 @@ Transform:
   m_GameObject: {fileID: 1870081371}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0.22163339, z: 0, w: -0.9751301}
-  m_LocalPosition: {x: -17.02, y: 4.47, z: -39.73}
+  m_LocalPosition: {x: -17.02, y: 5.5, z: -39.73}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1348,7 +1351,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AncorRA.AR.EdificioFacadeFrame
   widthMeters: 42.8
-  heightMeters: 12.5
+  heightMeters: 10.6
   depthMeters: 21.5
   borderMeters: 0.15
   placedByTeam: 1
@@ -1357,11 +1360,11 @@ MonoBehaviour:
   solidMaterial: {fileID: 2100000, guid: 939c2efdee1785b4d968269957eb30e3, type: 2}
   solid: 0
   sections:
-  - centerFraction: {x: -0.34929907, y: -0.02, z: 0.0058139535}
-    sizeFraction: {x: 0.30140185, y: 0.944, z: 0.96976745}
+  - centerFraction: {x: -0.34929907, y: 0, z: 0.0058139535}
+    sizeFraction: {x: 0.30140185, y: 1, z: 0.96976745}
     baseOffsetFraction: {x: 0, y: 0}
-  - centerFraction: {x: 0.15011683, y: -0.004, z: -0.05465116}
-    sizeFraction: {x: 0.69742996, y: 0.92800003, z: 0.82093024}
+  - centerFraction: {x: 0.15011683, y: 0, z: -0.05465116}
+    sizeFraction: {x: 0.69742996, y: 1, z: 0.82093024}
     baseOffsetFraction: {x: 0, y: 0}
 --- !u!23 &1870081374
 MeshRenderer:
@@ -1437,7 +1440,7 @@ MonoBehaviour:
   referenceMapId: 0
   buildingId: EIC
   buildingName: EIC
-  description: 
+  description: "El mar marc\xF3 la historia de esta sede. En 1972 un grupo de investigaci\xF3n submarina, llamado PECTEN, empez\xF3 a trabajar en Coquimbo. En 1976 se aprob\xF3 el Centro de Investigaciones Submarinas, en Guayac\xE1n.\n\nEn 1984 llegaron fondos de Jap\xF3n para un centro de acuicultura e investigaci\xF3n marina.\n\nElige un a\xF1o para imaginar este lugar en otra \xE9poca."
   builtYear: 
   photo: {fileID: 0}
   box: {fileID: 1870081373}
@@ -1447,6 +1450,7 @@ MonoBehaviour:
   buildingModel: {fileID: 0}
   modelStyle: academico
   modelMargin: 0.4
+  hiddenSides: 10
   epochModels:
   - {fileID: 0}
   - {fileID: 0}

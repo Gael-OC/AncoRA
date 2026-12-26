@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using UnityEngine.UIElements;
 
 namespace AncorRA.AR
@@ -128,6 +129,17 @@ namespace AncorRA.AR
         public const long LeaveMs = 170;
         const long EnterDelayMs = 20;
 
+        // The end of each fade out under way, so showing the element again calls it off.
+        static readonly ConditionalWeakTable<VisualElement, IVisualElementScheduledItem> leaving = new();
+
+        static void CallOffLeave(VisualElement element)
+        {
+            if (!leaving.TryGetValue(element, out var end))
+                return;
+            end.Pause();
+            leaving.Remove(element);
+        }
+
         public static void Fades(params VisualElement[] elements)
         {
             foreach (var element in elements)
@@ -142,6 +154,7 @@ namespace AncorRA.AR
         {
             if (!Animate || element.panel == null || !element.ClassListContains("fx"))
             {
+                CallOffLeave(element);
                 element.RemoveFromClassList(LeavingClass);
                 element.RemoveFromClassList(OffClass);
                 element.EnableInClassList(HiddenClass, hidden);
@@ -150,16 +163,18 @@ namespace AncorRA.AR
             if (hidden == IsHidden(element))
                 return;
             Moved();
+            CallOffLeave(element);
             if (hidden)
             {
                 element.AddToClassList(LeavingClass);
-                element.schedule.Execute(() =>
+                var end = element.schedule.Execute(() =>
                 {
-                    if (!element.ClassListContains(LeavingClass))
-                        return;
+                    leaving.Remove(element);
                     element.RemoveFromClassList(LeavingClass);
                     element.AddToClassList(HiddenClass);
-                }).StartingIn(LeaveMs);
+                });
+                end.StartingIn(LeaveMs);
+                leaving.Add(element, end);
                 return;
             }
             bool gone = element.ClassListContains(HiddenClass);

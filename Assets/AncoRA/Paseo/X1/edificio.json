@@ -1,5 +1,6 @@
 {
   "nombre": "X1",
+  "descripcion": "Hacia 1950, Coquimbo era una ciudad de puerto y de trenes. Por la calle Aldunate pasaba una vía férrea que unía el puerto con la estación Empalme.\n\nEse Coquimbo inspira lo que verás aquí al elegir 1950.\n\nElige 1980 o 2000 para seguir el paso del tiempo en este mismo lugar.",
   "tamano": [
     27.2,
     4.7,
@@ -7,6 +8,7 @@
   ],
   "solido": false,
   "modelo": "pabellon",
+  "carasOcultas": ["-z"],
   "buscar": false,
   "gps": {
     "latitud": -29.963987,

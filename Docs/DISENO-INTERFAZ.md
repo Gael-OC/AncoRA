@@ -30,7 +30,7 @@ Todo está en `Assets/AncoRA/Paseo/_Ui/Paseo.uss`.
 | Crema (texto sobre azul, hojas, botón principal) | `#F6F1E4` |
 | Tinta (texto sobre crema) | `#14263D` |
 | Amarillo (lo reconocido, pista) | `#F2B705` |
-| Rojo enlozado (se perdió) | `#8A2F28` |
+| Tinta translúcida (lo que flota sobre la cámara) | `#08182A` al 78 % |
 | Equipo (DEV): fondo y activo | `#141A22`, `#FF9D4D` |
 
 - Tipografía (OFL): **Barlow Condensed** en letreros y botones, **Barlow** para leer, **Inter** solo en el equipo.
@@ -45,15 +45,20 @@ Todo está en `Assets/AncoRA/Paseo/_Ui/Paseo.uss`.
 |---|---|
 | Inicio | Placa «COQUIMBO · como era antes», «Comenzar», logo UCN |
 | Permisos | Una carta: cámara y ubicación (opcional), «Continuar». Solo la primera vez |
-| Sin cámara, sin ARCore, no pudo empezar | Explicación y una salida clara |
+| Sin cámara, falta instalar ARCore, teléfono no compatible, no pudo empezar | Explicación y una salida clara |
 | Buscando | Esquinas y placa «Apunta a un edificio»; a los 30 s, «¿No aparece?» y «Ver dónde mirar» |
-| Ayudas | «Levanta el teléfono», «Casi listo», «Aléjate un poco», «Gira a la…», «Se perdió el edificio» |
-| Edificio ubicado | Placa con su nombre; al tocarla sube el poste con «Hoy», 2000, 1980 y 1950 |
+| Ayudas | «Levanta el teléfono», «Casi listo», «Búscalo otra vez» (a los 8 s vuelve a buscar normalmente) |
+| Edificio ubicado | Placa con su nombre; al tocarla sube el poste con «Hoy», 2000, 1980 y 1950. Al lado, un letrero crema con un libro: «Historia» |
+| Muy cerca | La misma placa, con «Aléjate para verlo completo»: los años y la historia siguen a mano |
+| Se mira a otro lado | Solo una etiqueta chica con el nombre y hacia dónde está. Al tocarla se eligen los años |
 | Viaje | El ancla baja por su cadena y el año cuenta hasta el destino |
-| Varios edificios | Un letrero sobre cada uno; se toca el que se quiere ver |
+| Varios edificios | La placa nombra uno; sobre los demás, su nombre en una etiqueta chica que se puede tocar |
 | Hojas | Ayuda, dónde mirar (plano), historia del edificio, salir |
 
-Cuál placa toca se decide en `PaseoGuide.Decide`. La época actual se llama **«Hoy»**.
+Cuál placa toca se decide en `PaseoGuide.Decide`, y `PaseoGuideSteady` espera antes de cambiarla (1 a 1,5 s para mirar
+a otro lado, estar muy cerca o perder la ubicación; las buenas noticias salen al tiro). Así un vistazo no mueve nada.
+«¡Lo reconocimos!» sale la primera vez y tras una búsqueda de más de 10 s, no en cada recuperación. La pantalla no se
+apaga sola durante el paseo. Si la cámara no entrega imagen en 20 s, aparece «No pudimos empezar». La época actual se llama **«Hoy»**.
 
 ## Tamaños de pantalla
 
@@ -76,7 +81,7 @@ las opciones equivalentes van en columnas iguales y centradas.
 **Movimiento.** Nada aparece ni desaparece de golpe: lo que entra sube un poco mientras se funde (0,24 s), lo que sale se
 funde más rápido (0,16 s), los carteles de años llegan uno tras otro y los botones se hunden al tocarlos. Se hace con
 `PaseoUiKit.SetHidden` en los elementos marcados con `PaseoUiKit.Fades` (clases «fx» de `Paseo.uss`). La vista previa y
-las pruebas no animan.
+las pruebas no animan. Si algo vuelve a mostrarse mientras se está yendo, su salida se cancela.
 
 **Fluidez.** La app pide 30 FPS al observar y hasta 60 al tocar, cambiar de época o seguir el tren de cerca.
 `PaseoFrameRate` vuelve a 30 si Android avisa de calor o ahorro de batería, o si el teléfono no sostiene el ritmo.
@@ -85,10 +90,11 @@ Las animaciones de interfaz avisan con `PaseoUiKit.Moved()`. Las de `SetHidden` 
 **Cajas.** Las cajas amarillas son una herramienta del equipo (vista «Equipo», en DEV). El visitante no las ve nunca, ni
 siquiera mientras carga el modelo de un edificio: en «Hoy» no se dibuja nada sobre el edificio real.
 
-**Guía del tren (DEV, solo 1950).** Dentro de la zona de observación, si el punto queda fuera de la imagen,
-se muestra únicamente una flecha amarilla con borde azul. Al entrar el punto en la imagen, aparece el círculo con
-«Centra el círculo del tren» y luego «Mantén así…». Las indicaciones de dirección de edificios se ocultan mientras
-la guía del tren está activa.
+**Guía del tren (solo 1950).** Dentro de la zona de observación, si el punto queda fuera de la imagen,
+se muestra una flecha amarilla fina, sin fondo, que se mece 3 px. Al entrar el punto en la imagen, aparece un círculo
+delgado con «Apunta aquí para llamar al tren» y luego «Mantén así…». Es solo para el primer paso: después el tren
+vuelve solo y, si viene fuera de cuadro, la misma flecha avisa por dónde los primeros 7 s. Las etiquetas de edificios
+se ocultan mientras la guía está activa o el tren pasa.
 
 **Nombres que flotan.** En el plano de «Dónde mirar» ningún nombre puede caer sobre un edificio ni sobre otro nombre
 (`PaseoPlan.Arrange`), y los nombres sobre la cámara se apartan entre sí (`PaseoCameraView.Separate`); hay pruebas.
@@ -105,7 +111,7 @@ crea nada de esto. Las cajas de los edificios solo se dibujan en DEV.
 
 ## Ficha del edificio
 
-Con un edificio ubicado, «Historia del edificio» (sobre el poste de años) abre una hoja (`PaseoSheetView`) con foto,
+Con un edificio ubicado, «Historia» (letrero crema junto a la placa azul, 82 px de ancho) abre una hoja (`PaseoSheetView`) con foto,
 nombre, «Construido en …», descripción y «Volver a la cámara». Datos en `edificio.json`:
 
 - `descripcion` (obligatoria para que aparezca el botón),
@@ -113,7 +119,15 @@ nombre, «Construido en …», descripción y «Volver a la cámara». Datos en 
 - `foto` (opcional, nombre de un archivo en la carpeta del edificio).
 
 `Prepare` los pasa a `PaseoMapContent`. Sin `descripcion` no hay botón (regla 5 de `AGENTS.md`: nada vacío ni de
-ejemplo en NORMAL). Al 21-dic ningún edificio tiene descripción: falta que el equipo escriba los textos.
+ejemplo en NORMAL).
+
+**Textos del 24-dic.** Los cuatro edificios tienen descripción, solo texto: no hay fotos. No se encontró historia propia
+de cada edificio ni su año de construcción, así que los textos cuentan la historia de la sede y del puerto, sin
+atribuírsela al edificio. **Pendiente:** que el equipo o la UCN los revise. Fuentes:
+
+- [UCN, aniversario de la sede Coquimbo (21-mar-2019)](https://www.noticias.ucn.cl/destacado/sede-coquimbo-celebro-por-primera-vez-su-aniversario/):
+  1968, 1972, 1975, 1976, 1981, 1984, 1986 y 1990 (Ciencias Básicas, Teología y EIC).
+- [Memoria Chilena, calle Aldunate hacia 1950](https://www.memoriachilena.gob.cl/602/w3-article-70341.html): la vía férrea (X1).
 
 ## Logo e ícono
 

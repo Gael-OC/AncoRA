@@ -1,5 +1,9 @@
 Shader "AncoRA/Paseo/Humo"
 {
+    Properties
+    {
+        _Presence ("Whole scene visibility", Range(0,1)) = 1
+    }
     SubShader
     {
         Tags { "Queue"="Transparent+20" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
@@ -12,6 +16,10 @@ Shader "AncoRA/Paseo/Humo"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                float _Presence;
+            CBUFFER_END
 
             struct Input { float3 position : POSITION; half4 color : COLOR; float2 uv : TEXCOORD0; };
             struct Varyings
@@ -33,7 +41,7 @@ Shader "AncoRA/Paseo/Humo"
                 float2 p = v.uv;
                 p += 0.09 * sin(6 * p.yx + 2 * sin(4 * p));
                 half density = 1 - smoothstep(0.02, 0.95, dot(p, p));
-                return half4(v.color.rgb * (1 + 0.18 * p.y), v.color.a * density);
+                return half4(v.color.rgb * (1 + 0.18 * p.y), v.color.a * density * _Presence);
             }
             ENDHLSL
         }

@@ -1,5 +1,6 @@
 {
   "nombre": "Teología",
+  "descripcion": "La enseñanza religiosa acompaña a esta sede desde hace décadas. En 1975 se creó en Coquimbo el Centro de Investigaciones de la Universidad del Norte, que incluía uno dedicado a la teología.\n\nEn 1990 comenzó la Licenciatura en Ciencias Religiosas.\n\nElige un año para ver cómo pudo lucir un edificio de esa época en este mismo lugar.",
   "tamano": [
     22.3,
     8.3,
@@ -7,6 +8,7 @@
   ],
   "solido": false,
   "modelo": "clasico",
+  "carasOcultas": ["-z"],
   "gps": {
     "latitud": -29.964054,
     "longitud": -71.349144

@@ -42,6 +42,8 @@ namespace AncorRA.Editor
     {
         const string ScenePath = "Assets/Scenes/PaseoIngenieria.unity";
         const string ModelPath = "Assets/Resources/CampusModelos";
+        const string FullModels = "Assets/AncoRA/Paseo/_Modelos";
+        const string TrimmedModels = FullModels + "/Recortados";
         const string Ui = "Assets/AncoRA/Paseo/_Ui/";
         const string Data = "Assets/CampusData/";
         static readonly string[] Expected = { "CienciasBasicas", "EIC", "Teologia", "X1" };
@@ -99,7 +101,8 @@ namespace AncorRA.Editor
             var origin = all.Single(t => t.GetComponent<XROrigin>() != null).GetComponent<XROrigin>();
             if (origin.transform.lossyScale != Vector3.one || camera.GetComponent<ARCameraManager>() == null)
                 throw new InvalidOperationException("Se requiere AR Foundation con origen métrico.");
-            GetOrAdd<PaseoOcclusion>(camera.gameObject).SetDefaultMode(PaseoOcclusionMode.Near);
+            // Off: the depth mask showed blocky edges and was one of the most expensive things to compute.
+            GetOrAdd<PaseoOcclusion>(camera.gameObject).SetDefaultMode(PaseoOcclusionMode.Off);
             ConfigureBoxDepth();
             var register = AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "registro.json");
             var parsed = register == null ? null : JsonUtility.FromJson<CampusRegistration>(register.text);
@@ -118,6 +121,7 @@ namespace AncorRA.Editor
             {
                 StoreModels(b);
                 ConfigureBuilding(b, $"Assets/AncoRA/Paseo/{b.BuildingId}");
+                HideSides(b);
             }
             PaseoSetup.EnsureAndroidSettings();
             EditorSceneManager.MarkSceneDirty(scene);
@@ -197,6 +201,52 @@ namespace AncorRA.Editor
                 AssetDatabase.LoadAssetAtPath<Texture2D>($"{folder}/{config.foto}");
             building.Configure(Array.Empty<int>(), 0, building.BuildingId, building.BuildingName, config.descripcion, building.Box);
             building.SetInfo(config.construido, photo);
+            building.SetHiddenSides(PaseoHiddenSides.Parse(config.carasOcultas));
+        }
+
+        // The prefab draws a trimmed copy of each model; the full meshes stay next to them, so that emptying
+        // «carasOcultas» and preparing again brings every side back.
+        static void HideSides(PaseoMapContent b)
+        {
+            string path = $"{ModelPath}/{b.BuildingId}.prefab";
+            if (!File.Exists(path)) return;
+            var holder = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                bool changed = false;
+                foreach (var filter in holder.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    string name = $"{b.BuildingId}-{filter.name}";
+                    var full = AssetDatabase.LoadAssetAtPath<Mesh>($"{FullModels}/{name}.asset");
+                    if (full == null) continue;
+                    var wanted = full;
+                    if (b.HiddenSides != 0)
+                    {
+                        Directory.CreateDirectory(TrimmedModels);
+                        var trimmed = PaseoHiddenSides.Trim(full,
+                            PaseoMapContent.ModelScale(b.SizeMeters, b.ModelMargin), b.HiddenSides);
+                        string target = $"{TrimmedModels}/{name}.asset";
+                        wanted = AssetDatabase.LoadAssetAtPath<Mesh>(target);
+                        if (wanted == null)
+                        {
+                            AssetDatabase.CreateAsset(trimmed, target);
+                            wanted = trimmed;
+                        }
+                        else
+                        {
+                            // Rewritten in place so that the prefab keeps pointing at the same asset.
+                            trimmed.name = wanted.name = name;
+                            EditorUtility.CopySerialized(trimmed, wanted);
+                            Object.DestroyImmediate(trimmed);
+                        }
+                        Debug.Log($"[AncoRA Offline] {name}: {wanted.vertexCount} vértices de {full.vertexCount} sin las caras ocultas.");
+                    }
+                    changed |= filter.sharedMesh != wanted;
+                    filter.sharedMesh = wanted;
+                }
+                if (changed) PrefabUtility.SaveAsPrefabAsset(holder, path);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(holder); }
         }
 
         static void StoreModels(PaseoMapContent b)
@@ -267,8 +317,8 @@ namespace AncorRA.Editor
 
                 PlayerSettings.productName = spec.ProductName;
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, spec.ApplicationId);
-                PlayerSettings.bundleVersion = "0.7.2";
-                PlayerSettings.Android.bundleVersionCode = 36;
+                PlayerSettings.bundleVersion = "0.7.5";
+                PlayerSettings.Android.bundleVersionCode = 39;
                 PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
                 PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
                 PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);

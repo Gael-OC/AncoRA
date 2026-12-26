@@ -1,4 +1,4 @@
-#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+#if !ANCORA_CAPTURE
 using System;
 using V = System.Numerics.Vector3;
 
@@ -197,8 +197,10 @@ namespace AncorRA.AR
             {
                 var eave = P(0, y - rise, k * (depth / 2 + 0.43));
                 var slope = eave - ridge;
+                int sheets = Indices.Count;
                 Face(theology ? 0xB55F3E : 0x647677, (ridge + eave) / 2, x, -k * slope / 2);
                 Face(theology ? Wood : Steel, eave - 0.066f * Y, k * x, 0.066f * Y);
+                ShowBothSides(sheets);
                 for (double a = -width / 2; a < width / 2; a += theology ? 0.213 : 0.48)
                     Pipe(theology ? 0x96492E : 0x778888, ridge + P(a, 0, 0), eave + P(a, 0, 0), theology ? 0.036 : 0.022, 5);
             }
@@ -212,6 +214,7 @@ namespace AncorRA.AR
                 Vertex(p - side * half, side * X, wall);
                 Vertex(p + Y * (float)(rise - 0.045), side * X, wall);
                 Indices.Add(first); Indices.Add(first + 1); Indices.Add(first + 2);
+                ShowBothSides(Indices.Count - 3);
             }
         }
     }

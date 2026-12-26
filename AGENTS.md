@@ -41,6 +41,9 @@ del usuario tiene prioridad.
 | Captura técnica | Fotos para localización, datasets ARCore, grabación y exportación del equipo | Sin captura técnica ni procesos de diagnóstico en segundo plano |
 | Contenido | Maquetas, edificios/épocas en prueba y comparaciones | Solo edificios, modelos y épocas validados para esa entrega |
 
+**Contenido promovido a NORMAL por decisión de Gael (24-dic-2026, 0.7.4):** el tren de 1950 y las fachadas de época de
+Ciencias Básicas, Teología y X1. Siguen pendientes de validación en teléfono y de revisión histórica por la UCN.
+
 Una función de foto o video pensada para el usuario puede entrar a NORMAL cuando
 esté completa y validada; no reutilizar por ello el flujo técnico del grabador.
 

@@ -23,7 +23,12 @@ namespace AncorRA.Tests
             Assert.AreEqual(PaseoGuideState.TakingLong,
                 PaseoGuide.Decide(new PaseoGuideInput { SearchingSeconds = PaseoGuide.TakingLongSeconds }));
             Assert.AreEqual(PaseoGuideState.LookUp, PaseoGuide.Decide(new PaseoGuideInput { LookingDown = true, Lost = true }));
-            Assert.AreEqual(PaseoGuideState.Lost, PaseoGuide.Decide(new PaseoGuideInput { Lost = true, SearchingSeconds = 99f }));
+            Assert.AreEqual(PaseoGuideState.Lost, PaseoGuide.Decide(new PaseoGuideInput { Lost = true, SearchingSeconds = 2f }));
+            // It does not stay there: it searches again and ends up offering where to look.
+            Assert.AreEqual(PaseoGuideState.Searching,
+                PaseoGuide.Decide(new PaseoGuideInput { Lost = true, SearchingSeconds = PaseoGuide.LostSeconds }));
+            Assert.AreEqual(PaseoGuideState.TakingLong,
+                PaseoGuide.Decide(new PaseoGuideInput { Lost = true, SearchingSeconds = PaseoGuide.TakingLongSeconds }));
             Assert.AreEqual(PaseoGuideState.Recognizing,
                 PaseoGuide.Decide(new PaseoGuideInput { Recognizing = true, LookingDown = true }));
         }
@@ -39,8 +44,66 @@ namespace AncorRA.Tests
             Assert.AreEqual(PaseoGuideState.StepBack, PaseoGuide.Decide(input));
             input.BuildingInView = false;
             Assert.AreEqual(PaseoGuideState.OffScreen, PaseoGuide.Decide(input));
+            // Resting the phone once it is placed is not a mistake to correct.
             input.LookingDown = true;
-            Assert.AreEqual(PaseoGuideState.LookUp, PaseoGuide.Decide(input));
+            Assert.AreEqual(PaseoGuideState.OffScreen, PaseoGuide.Decide(input));
+        }
+
+        [Test]
+        public void AGlanceAsideChangesNothingAndGoodNewsShowsAtOnce()
+        {
+            var steady = new PaseoGuideSteady();
+            Assert.AreEqual(PaseoGuideState.Found, steady.Settle(PaseoGuideState.Found, 1f));
+            Assert.AreEqual(PaseoGuideState.Located, steady.Settle(PaseoGuideState.Located, 4f));
+            Assert.AreEqual(PaseoGuideState.Located, steady.Settle(PaseoGuideState.OffScreen, 5f));
+            Assert.AreEqual(PaseoGuideState.Located, steady.Settle(PaseoGuideState.OffScreen, 6f));
+            Assert.AreEqual(PaseoGuideState.Located, steady.Settle(PaseoGuideState.Located, 6.1f));
+            // The wait starts over.
+            Assert.AreEqual(PaseoGuideState.Located, steady.Settle(PaseoGuideState.OffScreen, 6.2f));
+            Assert.AreEqual(PaseoGuideState.Located, steady.Settle(PaseoGuideState.OffScreen, 7.3f));
+            Assert.AreEqual(PaseoGuideState.OffScreen, steady.Settle(PaseoGuideState.OffScreen, 7.5f));
+            Assert.AreEqual(PaseoGuideState.Located, steady.Settle(PaseoGuideState.Located, 7.6f));
+            Assert.AreEqual(PaseoGuideState.Located, steady.Settle(PaseoGuideState.Lost, 8f));
+            Assert.AreEqual(PaseoGuideState.Lost, steady.Settle(PaseoGuideState.Lost, 9.1f));
+        }
+
+        [Test]
+        public void LookingAwayLeavesOnlyASmallWayBack()
+        {
+            var view = new PaseoCameraView();
+            var away = view.Root.Q<Button>("fuera-de-vista");
+            view.SetHistoryAvailable(true);
+            view.Show(PaseoGuideState.Located, "Teología");
+            Assert.IsTrue(PaseoUiKit.IsHidden(away));
+            view.Show(PaseoGuideState.OffScreen, "Teología", -1);
+            Assert.IsFalse(PaseoUiKit.IsHidden(away));
+            foreach (var other in new[] { "placa", "aviso", "historia", "visor", "nombres" })
+                Assert.IsTrue(PaseoUiKit.IsHidden(view.Root.Q(other)), other);
+            view.SetDirectionsHidden(true);
+            Assert.IsTrue(PaseoUiKit.IsHidden(away), "Con el tren pasando no compite nada.");
+        }
+
+        [Test]
+        public void TooCloseTheSignStillOffersYearsAndHistory()
+        {
+            var view = new PaseoCameraView();
+            view.SetHistoryAvailable(true);
+            view.Show(PaseoGuideState.StepBack, "X1");
+            Assert.AreEqual("X1", view.PlateTitle);
+            Assert.AreEqual(PaseoCameraView.StepBackLine, view.PlateLine);
+            Assert.IsFalse(PaseoUiKit.IsHidden(view.Root.Q("placa")));
+            Assert.IsFalse(PaseoUiKit.IsHidden(view.Root.Q("historia")));
+        }
+
+        [Test]
+        public void EveryBuildingHasATextForItsHistory()
+        {
+            foreach (var id in new[] { "CienciasBasicas", "EIC", "Teologia", "X1" })
+            {
+                var config = PaseoConfig.Parse(System.IO.File.ReadAllText($"Assets/AncoRA/Paseo/{id}/edificio.json"));
+                Assert.Greater(config.descripcion.Length, 150, id);
+                Assert.Less(config.descripcion.Length, 620, id + ": se lee de pie y al sol.");
+            }
         }
 
         [Test]
@@ -86,6 +149,8 @@ namespace AncorRA.Tests
                 Assert.IsNotNull(signs.Q("ano-" + PaseoEpochs.Key(epoch)), PaseoEpochs.Label(epoch));
             view.SetHistoryAvailable(false);
             Assert.IsTrue(PaseoUiKit.IsHidden(view.Root.Q("historia")));
+            view.SetHistoryAvailable(true);
+            Assert.IsFalse(PaseoUiKit.IsHidden(view.Root.Q("historia")));
             view.CloseChooser();
             Assert.IsTrue(PaseoUiKit.IsHidden(view.Root.Q("elegir-ano")));
         }
@@ -119,6 +184,9 @@ namespace AncorRA.Tests
             Assert.IsNotNull(view.Root.Q<Button>("continuar"));
             view.Show(PaseoArrivalPage.Denied);
             Assert.IsNotNull(view.Root.Q<Button>("abrir-ajustes"));
+            view.Show(PaseoArrivalPage.Install);
+            Assert.IsNotNull(view.Root.Q("fallo"));
+            Assert.IsNotNull(view.Root.Q<Button>(), "Cancelling the installation must leave a way on.");
             view.Show(PaseoArrivalPage.None);
             Assert.IsFalse(view.Visible);
             Assert.IsTrue(PaseoUiKit.IsHidden(view.Root));
@@ -189,12 +257,12 @@ namespace AncorRA.Tests
             var caption = root.Q<Label>(className: "train-hint");
             mark.Show(new Vector2(340, 420), 0, Vector2.right, screen);
             Assert.IsTrue(mark.Visible);
-            Assert.AreEqual(DisplayStyle.None, caption.style.display.value);
+            Assert.IsTrue(PaseoUiKit.IsHidden(caption));
             mark.Show(new Vector2(195, 420), .5f, Vector2.zero, screen);
-            Assert.AreEqual(DisplayStyle.Flex, caption.style.display.value);
-            Assert.AreEqual("Mantén así…", caption.text);
+            Assert.IsFalse(PaseoUiKit.IsHidden(caption));
+            Assert.AreEqual(PaseoTrainMark.HoldText, caption.text);
             mark.Show(new Vector2(55, 420), 0, Vector2.left, screen);
-            Assert.AreEqual(DisplayStyle.None, caption.style.display.value);
+            Assert.IsTrue(PaseoUiKit.IsHidden(caption));
             mark.Hide();
             Assert.IsFalse(mark.Visible);
         }

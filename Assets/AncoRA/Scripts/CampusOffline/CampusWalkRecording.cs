@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 using CompressionLevel = System.IO.Compression.CompressionLevel;
@@ -78,12 +79,15 @@ namespace AncorRA.AR
             string path = Path.Combine(folder, name);
             CampusBoxCalibration.WriteGrayImage(path + ".pendiente", entry.ancho, entry.alto, pixels);
             File.Move(path + ".pendiente", path);
-            bytes += pixels.Length;
+            Interlocked.Add(ref bytes, pixels.Length);
             entry.consulta = "consultas/" + name;
             Write(entry, now);
         }
 
-        public void SaveFrame(CampusWalkEntry entry, float now, byte[] jpeg)
+        public void SaveFrame(CampusWalkEntry entry, float now, byte[] jpeg) => SaveFrame(entry, now, () => jpeg);
+
+        /// <summary><paramref name="encode"/> runs with the write, off the main thread.</summary>
+        public void SaveFrame(CampusWalkEntry entry, float now, Func<byte[]> encode)
         {
             if (!Active || !ReadyForFrame) return;
             frameWrite.GetAwaiter().GetResult();
@@ -91,9 +95,10 @@ namespace AncorRA.AR
             string json = JsonUtility.ToJson(entry, true);
             string folder = Path.Combine(directory, "fotos");
             string target = Path.Combine(folder, $"{++frames:D5}");
-            bytes += jpeg.Length;
             frameWrite = Task.Run(() =>
             {
+                byte[] jpeg = encode();
+                Interlocked.Add(ref bytes, jpeg.Length);
                 string pending = target + ".pendiente";
                 Directory.CreateDirectory(pending);
                 File.WriteAllBytes(Path.Combine(pending, "pantalla.jpg"), jpeg);

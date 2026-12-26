@@ -3,6 +3,8 @@ Shader "AncoRA/Paseo/Fachadas"
     Properties
     {
         [HideInInspector] _WriteDepth ("Depth writes", Float) = 1
+        // Front faces only; PaseoMapContent draws both while the building rises, to show its inside.
+        [HideInInspector] _Cull ("Cull", Float) = 2
         [HideInInspector] _FacadeDepth ("Sun depth", 2D) = "black" {}
         _Meters ("Size and era", Vector) = (1,1,1,0)
         _Reveal ("Reveal", Range(0,1)) = 1
@@ -36,7 +38,7 @@ Shader "AncoRA/Paseo/Fachadas"
         {
             ZWrite [_WriteDepth]
             Blend SrcAlpha OneMinusSrcAlpha
-            Cull Off
+            Cull [_Cull]
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex Vert

@@ -266,7 +266,7 @@ namespace AncorRA.Tests
         }
 
         [Test]
-        public void LosingLocalizationOrChangingEraCancelsActivationAndPlayback()
+        public void LosingLocalizationCancelsTheAimAndFadesThePass()
         {
             var state = new PaseoTrainPass();
             Frames(state, 100);
@@ -274,23 +274,77 @@ namespace AncorRA.Tests
             Assert.AreEqual(0f, state.Progress);
             Frames(state, 120);
             Assert.IsTrue(state.Running);
-            state.Tick(false, false, false, 0);
+            Assert.AreEqual(1f, state.Presence);
+            // Never from whole to nothing in one frame.
+            float previous = state.Presence;
+            for (int i = 0; i < 60; i++)
+            {
+                state.Tick(false, false, false, 1f / 60);
+                Assert.IsTrue(state.Presence <= previous && previous - state.Presence < 0.05f);
+                previous = state.Presence;
+            }
+            Assert.AreEqual(0f, state.Presence);
+            // A short loss is forgiven: the same pass fades in again further along the track.
+            Assert.IsTrue(state.Running);
+            Frames(state, 60);
+            Assert.AreEqual(1f, state.Presence);
+            Assert.AreEqual(2f, state.Seconds, 0.01f);
+            for (int i = 0; i < 60 * PaseoTrainPass.Grace + 2; i++)
+                state.Tick(false, false, false, 1f / 60);
             Assert.IsFalse(state.Running);
         }
 
         [Test]
-        public void TrainKeepsGoingWhenFollowingItAndDoesNotLoop()
+        public void ChangingEraFadesTheTrainOutAndComingBackBringsItSoon()
+        {
+            var state = new PaseoTrainPass();
+            Frames(state, 300);
+            Assert.IsTrue(state.Running);
+            int frames = 0;
+            while (state.Running && frames < 600)
+            {
+                state.Tick(false, false, false, 1f / 60, true);
+                frames++;
+            }
+            Assert.AreEqual(PaseoTrainPass.FadeSeconds, frames / 60f, 0.05f);
+            Frames(state, (int)(60 * PaseoTrainPass.Again) - 2, aimed: false);
+            Assert.IsFalse(state.Running);
+            Frames(state, 4, aimed: false);
+            Assert.IsTrue(state.Running);
+        }
+
+        [Test]
+        public void TheTrainComesBackOnItsOwnAgainAndAgain()
         {
             var state = new PaseoTrainPass();
             Frames(state, 120);
+            // Following it with the phone, or opening a sheet over it, does not stop it.
             Frames(state, (int)(PaseoTrainPass.Duration * 30), false, false);
             Assert.AreEqual(PaseoTrainPass.RearAt(PaseoTrainPass.Duration / 2), state.Rear, 0.001f);
             Frames(state, (int)(PaseoTrainPass.Duration * 30));
-            Assert.IsFalse(state.Running);
-            Frames(state, 1900);
-            Assert.IsFalse(state.Ready);
-            Frames(state, 1, aimed: false);
+            for (int pass = 0; pass < 3; pass++)
+            {
+                Assert.IsFalse(state.Running);
+                Assert.IsFalse(state.Ready);
+                Frames(state, (int)(PaseoTrainPass.Pause * 60) - 2, aimed: false);
+                Assert.IsFalse(state.Running);
+                Frames(state, 4, aimed: false);
+                Assert.IsTrue(state.Running);
+                Frames(state, (int)(PaseoTrainPass.Duration * 60), false, false);
+            }
+        }
+
+        [Test]
+        public void WhoNeverFindsTheMarkSeesTheTrainAnyway()
+        {
+            var state = new PaseoTrainPass();
+            Frames(state, (int)(PaseoTrainPass.Patience * 60) - 2, aimed: false);
             Assert.IsTrue(state.Ready);
+            Frames(state, 4, aimed: false);
+            Assert.IsTrue(state.Running);
+            state.Stop();
+            Assert.IsFalse(state.Running);
+            Assert.AreEqual(0f, state.Presence);
         }
 
         [Test]
