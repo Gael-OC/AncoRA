@@ -28,7 +28,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 27.16, y: 4.41, z: 9.1}
+  m_LocalScale: {x: 27.16, y: 4.55, z: 9.1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 2882561904660589223}
@@ -40,7 +40,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2218820645926656025}
-  m_Mesh: {fileID: 4300000, guid: 7226914db8ffd44478fe13819c1c4b15, type: 2}
+  m_Mesh: {fileID: 4300000, guid: 11db8da933cfe4c379674faa43a44db8, type: 2}
 --- !u!23 &6688863479010296549
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -132,7 +132,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 27.16, y: 4.41, z: 9.1}
+  m_LocalScale: {x: 27.16, y: 4.55, z: 9.1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 2882561904660589223}
@@ -144,7 +144,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3579668069952671387}
-  m_Mesh: {fileID: 4300000, guid: 74f6790f956fbe14f864457b65be3466, type: 2}
+  m_Mesh: {fileID: 4300000, guid: c2a8d315356b64aa092b298e14e64e05, type: 2}
 --- !u!23 &666380490423915267
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -234,7 +234,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 27.16, y: 4.41, z: 9.1}
+  m_LocalScale: {x: 27.16, y: 4.55, z: 9.1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 2882561904660589223}
@@ -246,7 +246,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 7418201863260773520}
-  m_Mesh: {fileID: 4300000, guid: 64344f39c7f4c47e4829bed8b5500f50, type: 2}
+  m_Mesh: {fileID: 4300000, guid: 14a61ad8dc8c347cf998bbc75e6f13b0, type: 2}
 --- !u!23 &6193243219422772485
 MeshRenderer:
   m_ObjectHideFlags: 0

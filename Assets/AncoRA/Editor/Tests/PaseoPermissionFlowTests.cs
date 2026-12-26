@@ -10,6 +10,7 @@ namespace AncorRA.Tests
         {
             public readonly HashSet<string> Granted = new();
             public readonly List<string> Requested = new();
+            public bool Answered { get; set; }
             public bool Has(string permission) => Granted.Contains(permission);
             public void Request(params string[] permissions) => Requested.AddRange(permissions);
         }
@@ -68,6 +69,33 @@ namespace AncorRA.Tests
             Assert.IsTrue(flow.Done);
             Assert.IsTrue(flow.CameraGranted);
             Assert.IsFalse(flow.LocationGranted);
+        }
+
+        [Test]
+        public void ASlowDialogIsNotTakenForARefusal()
+        {
+            var system = new FakeSystem();
+            var flow = new PaseoPermissionFlow(system);
+            flow.Begin(0f);
+            flow.Update(4f, focused: true); // still on its way
+            Assert.IsFalse(flow.Done);
+            flow.Update(4.5f, focused: false);
+            system.Granted.Add(PaseoPermissionFlow.Camera);
+            system.Granted.Add(PaseoPermissionFlow.Location);
+            flow.Update(9f, focused: true);
+            Assert.IsTrue(flow.Done && flow.CameraGranted && flow.LocationGranted);
+        }
+
+        [Test]
+        public void ARefusalForGoodIsKnownAtOnce()
+        {
+            var system = new FakeSystem();
+            var flow = new PaseoPermissionFlow(system);
+            flow.Begin(0f);
+            system.Answered = true; // Android answered without showing anything
+            flow.Update(0.1f, focused: true);
+            Assert.IsTrue(flow.Done);
+            Assert.IsFalse(flow.CameraGranted);
         }
 
         [Test]

@@ -8,8 +8,8 @@ using UnityEngine.XR.ARFoundation;
 
 namespace AncorRA.Editor
 {
-    // Assign references only on the temporary scene Unity processes for Play or a DEV player.
-    // Nothing in Resources, no manual scene changes, no dependency in a non-development build.
+    // Assign references only on the temporary scene Unity processes for Play or a player, DEV or NORMAL.
+    // Nothing in Resources and no manual scene changes. The capture app goes without.
     public sealed class PaseoFacadeBuild : IProcessSceneWithReport
     {
         // extraScriptingDefines applies to the player, not to the running Editor assembly.
@@ -19,7 +19,7 @@ namespace AncorRA.Editor
         public void OnProcessScene(Scene scene, BuildReport report)
         {
 #if !ANCORA_CAPTURE
-            if (Capture || (report != null && (report.summary.options & BuildOptions.Development) == 0)) return;
+            if (Capture) return;
             const string path = "Assets/AncoRA/Paseo/_Materiales/";
             Shader facade = null;
             Texture2D[] textures = null;

@@ -1,5 +1,6 @@
 {
   "nombre": "EIC",
+  "descripcion": "El mar marcó la historia de esta sede. En 1972 un grupo de investigación submarina, llamado PECTEN, empezó a trabajar en Coquimbo. En 1976 se aprobó el Centro de Investigaciones Submarinas, en Guayacán.\n\nEn 1984 llegaron fondos de Japón para un centro de acuicultura e investigación marina.\n\nElige un año para imaginar este lugar en otra época.",
   "tamano": [
     42.8,
     12.5,
@@ -7,6 +8,7 @@
   ],
   "solido": false,
   "modelo": "academico",
+  "carasOcultas": ["-z", "-x"],
   "buscar": false,
   "oculta": true,
   "gps": {

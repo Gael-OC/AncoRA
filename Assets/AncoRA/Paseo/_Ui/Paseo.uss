@@ -34,6 +34,7 @@ Label { margin: 0; padding: 0; white-space: normal; }
 .icon--izquierda { background-image: url("Enlozado/icono-izquierda.png"); }
 .icon--derecha { background-image: url("Enlozado/icono-derecha.png"); }
 .icon--cerrar { background-image: url("Enlozado/icono-cerrar.png"); }
+.icon--libro { background-image: url("Enlozado/icono-libro.png"); }
 .icon--listo { background-image: url("Enlozado/icono-listo.png"); }
 .icon--flecha-arriba { background-image: url("Enlozado/icono-flecha-arriba.png"); }
 .icon--camara { background-image: url("Enlozado/icono-camara.png"); }
@@ -115,7 +116,7 @@ Label { margin: 0; padding: 0; white-space: normal; }
 .help__circle { width: 30px; height: 30px; margin-right: 8px; border-radius: 15px; align-items: center; justify-content: center; background-color: rgb(21, 68, 124); }
 .help__mark { font-size: 22px; color: rgb(246, 241, 228); -unity-text-align: middle-center; }
 .help__text { font-size: 22px; letter-spacing: 1px; color: rgb(21, 68, 124); white-space: nowrap; }
-.corner { position: absolute; width: 46px; height: 46px; border-color: rgb(255, 255, 255); }
+.corner { position: absolute; width: 46px; height: 46px; border-color: rgb(255, 255, 255); transition-property: border-color, bottom; transition-duration: 0.3s; transition-timing-function: ease-out-cubic; }
 .corner--tl { border-top-width: 5px; border-left-width: 5px; border-top-left-radius: 16px; }
 .corner--tr { border-top-width: 5px; border-right-width: 5px; border-top-right-radius: 16px; }
 .corner--br { border-bottom-width: 5px; border-right-width: 5px; border-bottom-right-radius: 16px; }
@@ -124,8 +125,7 @@ Label { margin: 0; padding: 0; white-space: normal; }
 
 .plate { flex-direction: row; align-items: center; background-image: url("Enlozado/placa-azul.png"); -unity-slice-left: 48; -unity-slice-right: 48; -unity-slice-top: 48; -unity-slice-bottom: 48; -unity-slice-scale: 0.3333px; }
 .plate:hover { background-color: rgba(0, 0, 0, 0); }
-.plate--red { background-image: url("Enlozado/placa-roja.png"); }
-.plate--name { position: absolute; padding: 0 26px 0 24px; }
+.plate--name { position: absolute; padding: 0 18px 0 20px; }
 .plate--message { min-height: 90px; flex-shrink: 0; padding: 12px 26px 12px 24px; }
 .plate__anchor { width: 32px; height: 40px; margin-right: 12px; transform-origin: 50% 0; }
 .plate__check { width: 46px; height: 46px; margin-right: 12px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 23px; background-color: rgb(242, 183, 5); }
@@ -134,13 +134,20 @@ Label { margin: 0; padding: 0; white-space: normal; }
 .spinner { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
 .plate__spinner-anchor { width: 22px; height: 28px; }
 .plate__words { flex-grow: 1; flex-shrink: 1; min-width: 0; }
-.plate__name { font-size: 30px; letter-spacing: 1px; color: rgb(246, 241, 228); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -unity-text-align: middle-left; }
-.plate--narrow .plate__name { font-size: 25px; }
+.plate__name { font-size: 29px; letter-spacing: 1px; color: rgb(246, 241, 228); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -unity-text-align: middle-left; }
+.plate--narrow .plate__name { font-size: 23px; }
 .plate__head { font-size: 29px; letter-spacing: 1px; color: rgb(246, 241, 228); -unity-text-align: middle-left; }
 .plate__line { font-size: 20px; color: rgb(207, 224, 245); -unity-text-align: middle-left; }
 .plate--name .plate__line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.plate--red .plate__line { color: rgb(255, 225, 220); }
-.plate__chevron { width: 28px; height: 28px; margin-left: 8px; }
+.plate__chevron { width: 26px; height: 26px; margin-left: 6px; }
+.plate__raise { width: 38px; height: 46px; margin-right: 12px; flex-shrink: 0; align-items: center; justify-content: center; }
+.plate__raise-icon { width: 38px; height: 38px; -unity-background-image-tint-color: rgb(242, 183, 5); }
+.plate--narrow .plate__line { font-size: 17px; }
+/* The cream sign beside the building's: its history. */
+.history { position: absolute; align-items: center; justify-content: center; }
+.history__plate { background-image: url("Enlozado/placa-crema.png"); -unity-slice-left: 48; -unity-slice-right: 48; -unity-slice-top: 48; -unity-slice-bottom: 48; -unity-slice-scale: 0.3333px; }
+.history__icon { width: 38px; height: 38px; margin-bottom: 2px; -unity-background-image-tint-color: rgb(21, 68, 124); }
+.history__label { font-size: 18px; color: rgb(21, 68, 124); white-space: nowrap; -unity-text-align: middle-center; }
 .msg { position: absolute; }
 .msg__map { height: 56px; font-size: 26px; margin-top: 10px; }
 
@@ -152,21 +159,17 @@ Label { margin: 0; padding: 0; white-space: normal; }
 .hint__tip { position: absolute; left: 50%; margin-left: -8px; bottom: -7px; width: 16px; height: 16px; rotate: 45deg; background-color: rgb(242, 183, 5); }
 .hint__text { font-size: 22px; color: rgb(20, 38, 61); -unity-text-align: middle-center; }
 
-.up { position: absolute; left: 0; right: 0; align-items: center; }
-.up__circle { width: 96px; height: 96px; border-radius: 48px; align-items: center; justify-content: center; background-color: rgb(21, 68, 124); }
-.up__icon { width: 54px; height: 54px; }
+/* The way back to a building out of the picture, and the names of the others in it: light, over the picture. */
+.away { position: absolute; flex-direction: row; align-items: center; justify-content: center; padding: 0 16px; border-radius: 26px; background-color: rgba(8, 24, 42, 0.78); }
+.away:hover { background-color: rgba(8, 24, 42, 0.78); }
+.away__name { font-size: 21px; color: rgb(246, 241, 228); margin: 0 6px; white-space: nowrap; }
+.away__icon { width: 22px; height: 22px; -unity-background-image-tint-color: rgb(242, 183, 5); }
 
-.side { position: absolute; flex-direction: row; align-items: center; padding: 12px 14px; border-radius: 12px; border-width: 2px; border-color: rgb(246, 241, 228); background-color: rgb(21, 68, 124); }
-.side__name { font-size: 24px; letter-spacing: 1px; color: rgb(246, 241, 228); margin: 0 6px; white-space: nowrap; }
-.side__icon { width: 30px; height: 30px; -unity-background-image-tint-color: rgb(242, 183, 5); }
-
-.tag { position: absolute; border-radius: 10px; background-color: rgb(21, 68, 124); color: rgb(246, 241, 228); font-size: 20px; letter-spacing: 1px; white-space: nowrap; overflow: hidden; }
-.tag:hover { background-color: rgb(21, 68, 124); }
-.tag--on, .tag--on:hover { background-color: rgb(242, 183, 5); color: rgb(20, 38, 61); }
-.tag__rule { position: absolute; left: 1px; right: 1px; top: 1px; bottom: 1px; border-width: 2px; border-color: rgb(246, 241, 228); border-radius: 9px; }
+.tag { position: absolute; border-radius: 24px; background-color: rgba(8, 24, 42, 0.78); color: rgb(246, 241, 228); font-size: 20px; white-space: nowrap; overflow: hidden; }
+.tag:hover { background-color: rgba(8, 24, 42, 0.78); }
 
 /* The mark that calls the 1950 train. */
-.train-hint { position: absolute; padding: 8px 14px; border-radius: 10px; border-width: 2px; border-color: rgb(246, 241, 228); background-color: rgb(21, 68, 124); color: rgb(246, 241, 228); font-size: 21px; white-space: nowrap; }
+.train-hint { position: absolute; padding: 6px 14px; border-radius: 18px; background-color: rgba(8, 24, 42, 0.78); color: rgb(246, 241, 228); font-size: 20px; white-space: nowrap; }
 
 /* Choosing the year: the signpost. */
 .chooser { background-color: rgba(4, 14, 26, 0.45); }
@@ -178,7 +181,6 @@ Label { margin: 0; padding: 0; white-space: normal; }
 .sign__anchor { position: absolute; width: 26px; height: 33px; top: 50%; margin-top: -16px; -unity-background-image-tint-color: rgb(21, 68, 124); }
 .sign__anchor--right { right: 22px; }
 .sign__anchor--left { left: 22px; }
-.history-btn { position: absolute; font-size: 23px; }
 
 /* Travelling: the counting year and the anchor going down. */
 .travel__box { position: absolute; align-items: center; }
@@ -315,3 +317,4 @@ Label { margin: 0; padding: 0; white-space: normal; }
 .fx-side.fx--off, .fx-side.is-leaving { translate: 28px 0; }
 .fx-fade.fx--off, .fx-fade.is-leaving { translate: 0 0; }
 .btn.fx:active { transition-duration: 0.12s; }
+.plate--name.fx { transition-property: opacity, translate, scale, width; }

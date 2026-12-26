@@ -116,6 +116,7 @@ namespace AncorRA.Editor
             yield return Make("02-permisos", (r, s) => Arrival(r, s, PaseoArrivalPage.Permissions), true);
             yield return Make("03-sin-camara", (r, s) => Arrival(r, s, PaseoArrivalPage.Denied), true);
             yield return Make("04-preparando", (r, s) => Arrival(r, s, PaseoArrivalPage.Preparing));
+            yield return Make("04b-falta-instalar", (r, s) => Arrival(r, s, PaseoArrivalPage.Install));
             yield return Make("05-sin-arcore", (r, s) => Arrival(r, s, PaseoArrivalPage.Unsupported));
             yield return Make("06-no-se-pudo", (r, s) => Arrival(r, s, PaseoArrivalPage.Failed));
             yield return Make("10-buscando", (r, s) => Camera(r, s, PaseoGuideState.Searching), true);
@@ -126,14 +127,14 @@ namespace AncorRA.Editor
             yield return Make("15-ubicado-pista", (r, s) => Camera(r, s, PaseoGuideState.Located).SetHint(true), true);
             yield return Make("17-tren-girar", (r, s) => Train(r, s, new Vector2(s.Width * 0.88f, s.Height * 0.58f), 0f, true), true);
             yield return Make("18-tren-apuntando", (r, s) => Train(r, s, new Vector2(s.Width * 0.5f, s.Height * 0.5f), 0.6f, false));
+            yield return Make("18b-tren-llamar", (r, s) => Train(r, s, new Vector2(s.Width * 0.6f, s.Height * 0.5f), 0f, false));
             yield return Make("16-dos-edificios", (r, s) =>
             {
                 var camera = Camera(r, s, PaseoGuideState.Located, "Teología");
-                camera.SetPicking(true);
                 camera.SetTags(new[]
                 {
-                    new PaseoTag("Teologia", "Teología", new Vector2(s.Width * 0.3f, s.Height * 0.42f), true),
-                    new PaseoTag("CienciasBasicas", "Ciencias Básicas", new Vector2(s.Width * 0.72f, s.Height * 0.34f), false)
+                    new PaseoTag("X1", "X1", new Vector2(s.Width * 0.2f, s.Height * 0.42f)),
+                    new PaseoTag("CienciasBasicas", "Ciencias Básicas", new Vector2(s.Width * 0.72f, s.Height * 0.34f))
                 });
             });
             yield return Make("17-elegir-ano", (r, s) => Camera(r, s, PaseoGuideState.Located).OpenChooser(), true);
@@ -147,15 +148,17 @@ namespace AncorRA.Editor
             });
             yield return Make("19-en-1950", (r, s) => Camera(r, s, PaseoGuideState.Located).SetEpoch(PaseoEpoch.Y1950), true);
             yield return Make("20-alejate", (r, s) => Camera(r, s, PaseoGuideState.StepBack));
-            yield return Make("21-fuera-de-vista", (r, s) => Camera(r, s, PaseoGuideState.OffScreen));
+            yield return Make("21-fuera-de-vista", (r, s) => Camera(r, s, PaseoGuideState.OffScreen), true);
+            yield return Make("21b-fuera-izquierda", (r, s) => Camera(r, s, PaseoGuideState.Located).Show(PaseoGuideState.OffScreen, "Teología", -1));
+            yield return Make("21c-fuera-arriba", (r, s) => Camera(r, s, PaseoGuideState.Located).Show(PaseoGuideState.OffScreen, "Teología", 0));
+            yield return Make("24-sin-historia", (r, s) => Camera(r, s, PaseoGuideState.Located, "EIC").SetHistoryAvailable(false));
             yield return Make("22-se-perdio", (r, s) => Camera(r, s, PaseoGuideState.Lost));
             yield return Make("23-sin-ubicacion", (r, s) =>
                 Camera(r, s, PaseoGuideState.Searching).Toast("Sin ubicación: puede tardar un poco más.", 600f));
             yield return Make("30-ayuda", (r, s) => Sheet(r, s).ShowHelp(), true);
             yield return Make("31-donde-mirar", (r, s) => Sheet(r, s).ShowMap(Plan()), true);
-            yield return Make("32-historia", (r, s) => Sheet(r, s).ShowHistory("Ciencias Básicas", "1958",
-                "Texto de ejemplo para revisar cómo se ve una historia larga en la hoja, con varias líneas de lectura y el " +
-                "botón para volver a la cámara siempre a la vista. No es un dato del edificio.", null), true);
+            yield return Make("32-historia", (r, s) => History(r, s, "CienciasBasicas"), true);
+            yield return Make("32b-historia-eic", (r, s) => History(r, s, "EIC"));
             yield return Make("33-salir", (r, s) => Sheet(r, s).ShowLeave());
             yield return Make("40-equipo-camara", (r, s) =>
             {
@@ -279,6 +282,13 @@ namespace AncorRA.Editor
             root.Add(sheet.Root);
             sheet.Arrange(screen);
             return sheet;
+        }
+
+        // The text the visitor reads, as it stands in the building's file.
+        static void History(VisualElement root, PaseoScreen screen, string id)
+        {
+            var config = PaseoConfig.Parse(File.ReadAllText($"Assets/AncoRA/Paseo/{id}/edificio.json"));
+            Sheet(root, screen).ShowHistory(config.nombre, config.construido, config.descripcion, null);
         }
 
         static PaseoTeamView Team(VisualElement root, PaseoScreen screen, string headline, bool confirmed)

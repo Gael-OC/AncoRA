@@ -16,6 +16,8 @@ Shader "AncoRA/Paseo/EdificioPBR"
         _IsGlass ("Is Glass", Range(0, 1)) = 0.0
         _EmissionColor ("Emission", Color) = (0, 0, 0, 1)
         _Reveal ("Reveal", Range(0, 1)) = 1
+        // Front faces only; PaseoMapContent draws both while the building rises, to show its inside.
+        [HideInInspector] _Cull ("Cull", Float) = 2
         _RevealRange ("Reveal bottom and top (object y)", Vector) = (-0.6, 0.85, 0, 0)
     }
     SubShader
@@ -26,7 +28,7 @@ Shader "AncoRA/Paseo/EdificioPBR"
             Name "EdificioPBR"
             ZWrite On
             ZTest LEqual
-            Cull Off
+            Cull [_Cull]
 
             HLSLPROGRAM
             #pragma vertex Vert
@@ -126,8 +128,6 @@ Shader "AncoRA/Paseo/EdificioPBR"
             half4 Frag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 PaseoClipForeground(input.screenPosition, input.eyeDepth);
-                if (_Reveal >= 0.999 && !IS_FRONT_VFACE(face, true, false))
-                    discard;
                 float edge = 0.0;
                 if (_Reveal < 0.999)
                 {

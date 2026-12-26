@@ -24,6 +24,8 @@ namespace AncorRA.AR
         public string modelo;
         // Coverage beyond each side and above the measured box, in metres.
         public float margenModelo = 0.4f;
+        // Sides nobody sees from the walk («+x», «-x», «+z», «-z» of the model): their facade is not drawn.
+        public string[] carasOcultas;
         // True: the building stays registered in the campus frame, but its box and card are not drawn.
         public bool oculta;
         // False: excluded from active search/selection heuristics.
@@ -135,6 +137,9 @@ namespace AncorRA.AR
                 result.Errors.Add($"{where}: «tamano» debe tener tres medidas (ancho, alto, fondo) de al menos 0,1 m.");
             if (!IsFinite(config.margenModelo) || config.margenModelo < 0f)
                 result.Errors.Add($"{where}: «margenModelo» debe ser un número no negativo en metros.");
+            foreach (var side in config.carasOcultas ?? Array.Empty<string>())
+                if (Array.IndexOf(PaseoHiddenSides.Names, side) < 0)
+                    result.Errors.Add($"{where}: «carasOcultas» solo admite {string.Join(", ", PaseoHiddenSides.Names)}.");
             if (!string.IsNullOrWhiteSpace(config.modelo) && Array.IndexOf(BuildingModels, config.modelo) < 0)
                 result.Errors.Add($"{where}: «modelo» desconocido (válidos: {string.Join(", ", BuildingModels)}).");
             if (string.IsNullOrWhiteSpace(config.descripcion))

@@ -1,4 +1,3 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -7,12 +6,18 @@ using UnityEngine.XR.ARFoundation;
 
 namespace AncorRA.AR
 {
-    /// <summary>The mark that calls the train, with the one sentence that says what to do with it.</summary>
+    /// <summary>
+    /// The mark that calls the first train: a small arrow while its place is out of the picture, a thin ring with one
+    /// sentence once it is in it. Both stay light over the camera and fade in and out.
+    /// </summary>
     public sealed class PaseoTrainMark
     {
-        const float Size = 88f;
-        readonly VisualElement ring = new() { name = "tren-1950", pickingMode = PickingMode.Ignore };
-        readonly Label hint = PaseoUiKit.Text("", "train-hint");
+        public const string CallText = "Apunta aquí para llamar al tren", HoldText = "Mantén así…";
+        const float Size = 64f, Middle = Size / 2;
+        readonly VisualElement ring = PaseoUiKit.Box("fx fx-fade", "tren-1950");
+        readonly VisualElement pointer = PaseoUiKit.Box("fx fx-fade", "tren-flecha");
+        readonly VisualElement drawing = PaseoUiKit.Box("");
+        readonly Label hint = PaseoUiKit.Text(CallText, "train-hint fx fx-fade " + PaseoUiKit.Cond);
         float progress;
         Vector2 centre, arrow;
         PaseoScreen screen;
@@ -20,42 +25,65 @@ namespace AncorRA.AR
 
         public PaseoTrainMark()
         {
-            ring.style.position = Position.Absolute;
-            ring.style.width = Size;
-            ring.style.height = Size;
-            ring.generateVisualContent += Draw;
+            foreach (var element in new[] { ring, pointer, drawing })
+            {
+                element.style.position = Position.Absolute;
+                element.style.width = Size;
+                element.style.height = Size;
+            }
+            ring.generateVisualContent += DrawRing;
+            drawing.generateVisualContent += DrawArrow;
+            pointer.Add(drawing);
+            // A slow nudge towards the side to turn to.
+            PaseoMotion.Loop(pointer, t =>
+            {
+                float step = 3f * (0.5f - 0.5f * Mathf.Cos(t * 2f * Mathf.PI / 1.8f));
+                drawing.style.translate = new Translate(arrow.x * step, arrow.y * step);
+            });
             // The sentence only has a width once it has been laid out, and it changes with the text.
             hint.RegisterCallback<GeometryChangedEvent>(_ => PlaceHint());
-            ring.style.display = hint.style.display = DisplayStyle.None;
+            foreach (var element in new[] { ring, pointer, hint })
+                PaseoUiKit.SetHidden(element, true);
         }
 
         public IPanel Panel => ring.panel;
 
         public void AddTo(VisualElement parent)
         {
+            parent.Add(pointer);
             parent.Add(ring);
             parent.Add(hint);
         }
 
-        /// <param name="at">Panel position of the middle of the ring.</param>
+        /// <param name="at">Panel position of the middle of the mark.</param>
+        /// <param name="direction">Side to turn to, or zero when the target is in the picture.</param>
         public void Show(Vector2 at, float held, Vector2 direction, PaseoScreen layout)
         {
-            bool redraw = !Visible || progress != held || arrow != direction;
-            arrow = direction;
+            bool guiding = direction != Vector2.zero;
             screen = layout;
-            progress = held;
-            bool guiding = arrow != Vector2.zero;
-            if (!Visible) ring.style.display = DisplayStyle.Flex;
-            hint.style.display = guiding ? DisplayStyle.None : DisplayStyle.Flex;
-            Visible = true;
             centre = ring.parent.WorldToLocal(at);
-            centre.x = Mathf.Clamp(centre.x, screen.EdgeLeft + Size / 2, screen.Width - screen.EdgeRight - Size / 2);
-            centre.y = Mathf.Clamp(centre.y, screen.EdgeTop + Size / 2 + 20, Bottom - Size / 2);
-            ring.style.left = centre.x - Size / 2;
-            ring.style.top = centre.y - Size / 2;
-            if (redraw) ring.MarkDirtyRepaint();
+            centre.x = Mathf.Clamp(centre.x, screen.EdgeLeft + Middle, screen.Width - screen.EdgeRight - Middle);
+            centre.y = Mathf.Clamp(centre.y, screen.EdgeTop + Middle + 20, Bottom - Middle);
+            var shown = guiding ? pointer : ring;
+            shown.style.left = centre.x - Middle;
+            shown.style.top = centre.y - Middle;
+            // The arrow keeps its last direction while it fades out.
+            if (guiding && arrow != direction)
+            {
+                arrow = direction;
+                drawing.MarkDirtyRepaint();
+            }
+            if (progress != held)
+            {
+                progress = held;
+                ring.MarkDirtyRepaint();
+            }
+            Visible = true;
+            PaseoUiKit.SetHidden(pointer, !guiding);
+            PaseoUiKit.SetHidden(ring, guiding);
+            PaseoUiKit.SetHidden(hint, guiding);
             if (guiding) return;
-            hint.text = held > 0 ? "Mantén así…" : "Centra el círculo del tren";
+            hint.text = held > 0 ? HoldText : CallText;
             PlaceHint();
         }
 
@@ -64,16 +92,16 @@ namespace AncorRA.AR
         // Above the ring on short screens or near the bottom plate.
         void PlaceHint()
         {
-            if (!Visible || arrow != Vector2.zero || hint.parent == null) return;
+            if (!Visible || hint.parent == null || PaseoUiKit.IsHidden(hint)) return;
             float width = hint.resolvedStyle.width, height = hint.resolvedStyle.height;
             if (float.IsNaN(width) || float.IsNaN(height)) return;
-            float below = centre.y + Size / 2 + 6;
-            float above = centre.y - Size / 2 - 6 - height;
+            float below = centre.y + Middle + 4;
+            float above = centre.y - Middle - 4 - height;
             float left = centre.x - width / 2;
             float top = below + height <= Bottom ? below : above;
             if (top < screen.EdgeTop + 58 && screen.Land)
             {
-                left = centre.x > screen.Width / 2 ? centre.x - Size / 2 - 6 - width : centre.x + Size / 2 + 6;
+                left = centre.x > screen.Width / 2 ? centre.x - Middle - 6 - width : centre.x + Middle + 6;
                 top = centre.y - height / 2;
             }
             hint.style.left = Mathf.Clamp(left, screen.EdgeLeft, screen.Width - screen.EdgeRight - width);
@@ -84,57 +112,64 @@ namespace AncorRA.AR
         {
             if (!Visible) return;
             Visible = false;
-            ring.style.display = hint.style.display = DisplayStyle.None;
+            foreach (var element in new[] { ring, pointer, hint })
+                PaseoUiKit.SetHidden(element, true);
         }
 
         public void Remove()
         {
             ring.RemoveFromHierarchy();
+            pointer.RemoveFromHierarchy();
             hint.RemoveFromHierarchy();
         }
 
-        void Draw(MeshGenerationContext context)
+        static readonly Color Yellow = new(0.95f, 0.72f, 0.02f);
+        static readonly Color Edge = new(0.02f, 0.07f, 0.13f, 0.5f);
+
+        void DrawRing(MeshGenerationContext context)
         {
             var paint = context.painter2D;
-            var centre = new Vector2(Size / 2, Size / 2);
+            var middle = new Vector2(Middle, Middle);
             void Arc(float radius, float width, float degrees, Color color)
             {
                 paint.lineWidth = width;
                 paint.strokeColor = color;
                 paint.BeginPath();
-                paint.Arc(centre, radius, -90f, -90f + degrees);
+                paint.Arc(middle, radius, -90f, -90f + degrees);
                 paint.Stroke();
             }
-            var yellow = new Color(0.95f, 0.72f, 0.02f);
-            var blue = new Color(0.08f, 0.27f, 0.49f, 0.95f);
-            var cream = new Color(0.96f, 0.945f, 0.894f, 1f);
-            if (arrow != Vector2.zero)
+            Arc(26, 6, 360, Edge);
+            Arc(26, 2.5f, 360, new Color(0.96f, 0.945f, 0.894f, 0.95f));
+            if (progress > 0) Arc(26, 5, 360 * progress, Yellow);
+            Arc(2.5f, 5, 360, Yellow);
+        }
+
+        void DrawArrow(MeshGenerationContext context)
+        {
+            if (arrow == Vector2.zero) return;
+            var paint = context.painter2D;
+            var middle = new Vector2(Middle, Middle);
+            Vector2 side = new(-arrow.y, arrow.x);
+            Vector2 At(float x, float y) => middle + arrow * x + side * y;
+            // A light stroke with a soft dark edge: legible against the sky without covering the picture.
+            void Stroke(Color color, float width)
             {
-                // Only the arrow silhouette. A dark edge keeps it legible against the sky.
-                Vector2 side = new(-arrow.y, arrow.x);
-                Vector2 At(float x, float y) => centre + arrow * x + side * y;
-                void Arrow(Color color, float tip, float baseX, float wing, float shaft, float tail)
-                {
-                    paint.fillColor = color;
-                    paint.BeginPath();
-                    paint.MoveTo(At(tip, 0));
-                    paint.LineTo(At(baseX, wing));
-                    paint.LineTo(At(baseX, shaft));
-                    paint.LineTo(At(tail, shaft));
-                    paint.LineTo(At(tail, -shaft));
-                    paint.LineTo(At(baseX, -shaft));
-                    paint.LineTo(At(baseX, -wing));
-                    paint.ClosePath();
-                    paint.Fill();
-                }
-                Arrow(blue, 40, -1, 35, 12, -34);
-                Arrow(yellow, 33, 3, 26, 8, -30);
-                return;
+                paint.lineWidth = width;
+                paint.strokeColor = color;
+                paint.lineCap = LineCap.Round;
+                paint.lineJoin = LineJoin.Round;
+                paint.BeginPath();
+                paint.MoveTo(At(-15, 0));
+                paint.LineTo(At(13, 0));
+                paint.Stroke();
+                paint.BeginPath();
+                paint.MoveTo(At(3, -10));
+                paint.LineTo(At(13, 0));
+                paint.LineTo(At(3, 10));
+                paint.Stroke();
             }
-            Arc(34, 13, 360, blue);
-            Arc(34, 6, 360, cream);
-            if (progress > 0) Arc(34, 9, 360 * progress, yellow);
-            Arc(5, 9, 360, yellow);
+            Stroke(Edge, 8);
+            Stroke(Yellow, 4);
         }
     }
 
@@ -152,6 +187,10 @@ namespace AncorRA.AR
         PaseoOcclusion occlusion;
         Camera activeCamera;
         public bool Guiding => mark.Visible;
+        /// <summary>The train is on its way: other marks over the picture step aside.</summary>
+        public bool Passing => pass.Running;
+        // The train is announced from this far, and its arrow points at it during the first seconds only.
+        const float NearMeters = 35f, ArrowSeconds = 7f;
         public bool CloseInView { get; private set; }
 
         public PaseoTrainEvent(IReadOnlyList<PaseoMapContent> contents, VisualElement parent,
@@ -170,7 +209,9 @@ namespace AncorRA.AR
             mark.AddTo(parent);
         }
 
-        public void Tick(Camera camera, PaseoEpoch epoch, bool unobstructed, PaseoScreen layout)
+        /// <param name="placed">The campus is placed by the live camera.</param>
+        /// <param name="unobstructed">Neither a sheet nor the signpost covers the camera. A pass under way goes on behind them.</param>
+        public void Tick(Camera camera, PaseoEpoch epoch, bool placed, bool unobstructed, PaseoScreen layout)
         {
             CloseInView = false;
             if (camera != activeCamera)
@@ -180,53 +221,67 @@ namespace AncorRA.AR
                 occlusion = camera != null ? camera.GetComponent<PaseoOcclusion>() : null;
             }
             if (occlusion != null) occlusion.SuspendForStreet(epoch == PaseoEpoch.Y1950);
-            bool tracking = ARSession.state == ARSessionState.SessionTracking;
-            if (campus == null || science == null || theology == null || camera == null ||
-                !unobstructed || !tracking || !Application.isFocused || epoch != PaseoEpoch.Y1950 ||
-                !science.IsShown || !theology.IsShown || science.EpochChanging || theology.EpochChanging ||
-                mark.Panel == null || (isConfirmed != null && (!isConfirmed(science) || !isConfirmed(theology))))
+            if (campus == null || science == null || theology == null || camera == null || mark.Panel == null)
             {
                 Reset();
                 return;
             }
             var viewer = campus.InverseTransformPoint(camera.transform.position);
+            float clearance = PaseoTrainPath.Clearance(viewer.x, viewer.z);
+            bool available = placed && ARSession.state == ARSessionState.SessionTracking && epoch == PaseoEpoch.Y1950 &&
+                science.IsShown && theology.IsShown && !science.EpochChanging && !theology.EpochChanging &&
+                (isConfirmed == null || isConfirmed(science) && isConfirmed(theology)) && clearance >= 1.65f;
             bool inZone = PaseoTrainPass.InZone(viewer.x, viewer.z);
-            if (PaseoTrainPath.Clearance(viewer.x, viewer.z) < 1.65f) { Reset(); return; }
 
             var point = camera.WorldToViewportPoint(campus.TransformPoint(Target));
             var spot = PaseoTrainPass.Mark(point.x, point.y, point.z);
             var pixels = new Vector2((point.x - 0.5f) * camera.pixelWidth, (point.y - 0.5f) * camera.pixelHeight);
             float tolerance = pass.Progress > 0 ? PaseoTrainPass.KeepTolerance : PaseoTrainPass.AimTolerance;
-            bool aimed = !spot.away && point.z > camera.nearClipPlane &&
+            bool aimed = inZone && !spot.away && point.z > camera.nearClipPlane &&
                 pixels.magnitude <= tolerance * Mathf.Min(camera.pixelWidth, camera.pixelHeight);
-            pass.Tick(true, inZone, aimed, Time.unscaledDeltaTime);
+            pass.Tick(available, unobstructed && clearance <= NearMeters, aimed, Time.unscaledDeltaTime,
+                epoch != PaseoEpoch.Y1950);
 
-            if (inZone && pass.Ready)
+            if (available && unobstructed && inZone && pass.Ready)
+                ShowMark(camera, spot, point.z, layout);
+            else if (available && unobstructed && pass.Running && pass.Seconds < ArrowSeconds)
             {
-                Vector3 screen = camera.ViewportToScreenPoint(new Vector3(spot.x, spot.y, Mathf.Max(point.z, 1f)));
-                var panel = RuntimePanelUtils.ScreenToPanel(mark.Panel, new Vector2(screen.x, Screen.height - screen.y));
-                // Viewport +Y points up, UI +Y points down. Correct for portrait and landscape.
-                var arrow = new Vector2(spot.dx * camera.pixelWidth, -spot.dy * camera.pixelHeight).normalized;
-                mark.Show(panel, pass.Progress, arrow, layout);
+                // It may come from behind the visitor: a light arrow says from where.
+                float ahead = Mathf.Max(0f, pass.Rear + PaseoTrainPass.Centres[2]);
+                float station = PaseoTrainPath.Station(ahead);
+                var engine = PaseoTrainPath.Point(station);
+                var seen = camera.WorldToViewportPoint(campus.TransformPoint(
+                    new Vector3(engine.east, PaseoTrainPath.Elevation(station) + 1.8f, engine.north)));
+                var where = PaseoTrainPass.Mark(seen.x, seen.y, seen.z);
+                if (where.away) ShowMark(camera, where, seen.z, layout);
+                else mark.Hide();
             }
             else mark.Hide();
-            // Prepare the mesh and sound while the observer is aiming.
-            if (pass.Progress > 0 || pass.Running)
+            // Prepare the mesh and sound before they are needed.
+            if (available && pass.Soon || pass.Running)
             {
                 model ??= new PaseoTrainModel(campus);
                 model.PrepareAudio();
             }
-            if (pass.Running)
-            {
-                CloseInView = model.Move(pass.Rear, pass.Seconds, camera);
-            }
+            if (pass.Running && pass.Presence > 0f)
+                CloseInView = model.Move(pass.Rear, pass.Seconds, camera, pass.Presence);
             else model?.Hide();
         }
 
+        void ShowMark(Camera camera, (float x, float y, bool away, float dx, float dy) spot, float depth, PaseoScreen layout)
+        {
+            Vector3 screen = camera.ViewportToScreenPoint(new Vector3(spot.x, spot.y, Mathf.Max(depth, 1f)));
+            var panel = RuntimePanelUtils.ScreenToPanel(mark.Panel, new Vector2(screen.x, Screen.height - screen.y));
+            // Viewport +Y points up, UI +Y points down. Correct for portrait and landscape.
+            var arrow = new Vector2(spot.dx * camera.pixelWidth, -spot.dy * camera.pixelHeight).normalized;
+            mark.Show(panel, pass.Progress, arrow, layout);
+        }
+
+        /// <summary>Everything off at once: the app is not on screen, or the performance lab runs its own train.</summary>
         public void Reset()
         {
             CloseInView = false;
-            pass.Tick(false, false, false, 0);
+            pass.Stop();
             mark.Hide();
             model?.Hide();
         }
@@ -240,4 +295,3 @@ namespace AncorRA.AR
         }
     }
 }
-#endif

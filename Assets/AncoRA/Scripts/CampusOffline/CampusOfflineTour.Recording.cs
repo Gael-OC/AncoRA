@@ -44,6 +44,8 @@ namespace AncorRA.AR
                 entry.firma_campus = Calibration.Signature;
                 entry.cajas = WalkBoxes();
                 recording = new CampusWalkRecording(WalkDirectory, now, entry);
+                // The previous recording may still be encoding the old buffer.
+                walkPixels = null;
                 lastWalk = recording.DirectoryPath;
                 attemptNumber = 0;
                 nextPhoto = now;
@@ -118,7 +120,7 @@ namespace AncorRA.AR
             edificio_ancla = lastAnchorSector,
             inclinacion_grados = verticalError,
             campus_world = AsRows(campusRoot.localToWorldMatrix),
-            objetivo_world = Aligned ? PoseRows(correction.Target) : null,
+            objetivo_world = Aligned ? PoseRows(anchor.Target) : null,
         };
 
         static float[] PoseRows(Pose pose) => AsRows(Matrix4x4.TRS(pose.position, pose.rotation, Vector3.one));
@@ -243,30 +245,54 @@ namespace AncorRA.AR
                 entry.camara_world = AsRows(arCamera.transform.localToWorldMatrix);
                 entry.proyeccion = AsRows(arCamera.projectionMatrix);
                 entry.cajas = WalkBoxes();
-                byte[] image = CaptureScreenJpeg(80, out entry.ancho, out entry.alto);
-                owner.SaveFrame(entry, Time.realtimeSinceStartup, image);
+                var encode = CaptureWalkScreen(80, out entry.ancho, out entry.alto);
+                owner.SaveFrame(entry, Time.realtimeSinceStartup, encode);
             }
             catch (Exception error) { RecordingError(error); }
+        }
+
+        // Reused from frame to frame: a new capture only starts once the previous one has been written.
+        byte[] walkPixels;
+
+        // Reading the screen must happen here; compressing it is most of the work and goes with the file write.
+        Func<byte[]> CaptureWalkScreen(int quality, out int width, out int height)
+        {
+            width = Screen.width;
+            height = Screen.height;
+            var photo = ReadScreen(width, height);
+            try
+            {
+                var data = photo.GetRawTextureData<byte>();
+                if (walkPixels?.Length != data.Length) walkPixels = new byte[data.Length];
+                data.CopyTo(walkPixels);
+                var pixels = walkPixels;
+                var format = photo.graphicsFormat;
+                uint w = (uint)width, h = (uint)height;
+                return () => ImageConversion.EncodeArrayToJPG(pixels, format, w, h, 0, quality);
+            }
+            finally { Destroy(photo); }
         }
 
         static byte[] CaptureScreenJpeg(int quality, out int width, out int height)
         {
             width = Screen.width;
             height = Screen.height;
+            var photo = ReadScreen(width, height);
+            try { return photo.EncodeToJPG(quality); }
+            finally { Destroy(photo); }
+        }
+
+        static Texture2D ReadScreen(int width, int height)
+        {
             var previous = RenderTexture.active;
-            Texture2D photo = null;
             try
             {
                 RenderTexture.active = null;
-                photo = new Texture2D(width, height, TextureFormat.RGB24, false);
+                var photo = new Texture2D(width, height, TextureFormat.RGB24, false);
                 photo.ReadPixels(new Rect(0, 0, width, height), 0, 0, false);
-                return photo.EncodeToJPG(quality);
+                return photo;
             }
-            finally
-            {
-                RenderTexture.active = previous;
-                if (photo != null) Destroy(photo);
-            }
+            finally { RenderTexture.active = previous; }
         }
     }
 }

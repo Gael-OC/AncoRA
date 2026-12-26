@@ -6,6 +6,7 @@ Shader "AncoRA/Paseo/Ferrocarril"
         _Entrance ("Track entry plane", Vector) = (0,0,0,1)
         _Departure ("Track exit plane", Vector) = (0,0,0,1)
         _StreetFade ("Street visibility", Range(0,1)) = 1
+        _Presence ("Whole scene visibility", Range(0,1)) = 1
         _Reveal ("Reveal", Range(0,1)) = 1
         _RevealRange ("Reveal range", Vector) = (-0.5,0.5,0,0)
     }
@@ -31,6 +32,7 @@ Shader "AncoRA/Paseo/Ferrocarril"
                 float4 _Entrance;
                 float4 _Departure;
                 float _StreetFade;
+                float _Presence;
                 float4 _RevealRange;
                 float _Reveal;
             CBUFFER_END
@@ -91,7 +93,7 @@ Shader "AncoRA/Paseo/Ferrocarril"
                 // Stable screen-door coverage keeps depth writes and prevents seeing through
                 // successive layers of the boiler. The track fades in ahead of the wheels.
                 float coverage = smoothstep(0, 1, min(i.trackEnds.x, i.trackEnds.y));
-                float opacity = _Meters.w < 0.5 ? coverage : _StreetFade;
+                float opacity = (_Meters.w < 0.5 ? coverage : _StreetFade) * _Presence;
                 if (opacity < 1)
                 {
                     float threshold = frac(52.982 * frac(dot(floor(i.position.xy), float2(0.06711, 0.005837))));

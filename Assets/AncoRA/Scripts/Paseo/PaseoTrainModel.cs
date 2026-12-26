@@ -1,4 +1,3 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -27,10 +26,12 @@ namespace AncorRA.AR
         static readonly int DepartureId = Shader.PropertyToID("_Departure");
         static readonly int StreetFadeId = Shader.PropertyToID("_StreetFade");
         static readonly int CarsId = Shader.PropertyToID("_Cars");
+        static readonly int PresenceId = Shader.PropertyToID("_Presence");
         readonly Vector4[] cars = new Vector4[3];
         readonly AudioSource[] sounds = new AudioSource[PaseoTrainPass.Centres.Length];
         Task<float[][]> soundtrack = Task.Run(PaseoTrainSound.Render);
         readonly ParticleSystem smoke;
+        Material steam;
 
         public PaseoTrainModel(Transform campus)
         {
@@ -154,9 +155,9 @@ namespace AncorRA.AR
                 new GradientColorKey(new Color(0.92f, 0.9f, 0.86f), 1) },
                 new[] { new GradientAlphaKey(0.65f, 0), new GradientAlphaKey(0.32f, 0.5f), new GradientAlphaKey(0, 1) });
             fade.color = gradient;
-            var material = new Material(Resources.Load<Shader>("PaseoTrainSmoke"));
-            owned.Add(material);
-            stack.GetComponent<ParticleSystemRenderer>().sharedMaterial = material;
+            steam = new Material(Resources.Load<Shader>("PaseoTrainSmoke"));
+            owned.Add(steam);
+            stack.GetComponent<ParticleSystemRenderer>().sharedMaterial = steam;
             return particles;
         }
 
@@ -175,20 +176,25 @@ namespace AncorRA.AR
             soundtrack = null;
         }
 
-        void UpdateSound(float seconds)
+        void UpdateSound(float seconds, float presence)
         {
             if (soundtrack != null) return;
             // All vehicles start at the same simulation time, even if synthesis finished late.
             foreach (var sound in sounds)
             {
+                sound.volume = presence;
                 if (sound.isPlaying || seconds >= PaseoTrainPass.Duration - 0.1f) continue;
                 sound.time = seconds;
                 sound.Play();
             }
         }
 
-        public bool Move(float distance, float seconds, Camera camera)
+        /// <param name="presence">1 whole, 0 gone: street, train, smoke and sound fade together.</param>
+        public bool Move(float distance, float seconds, Camera camera, float presence = 1f)
         {
+            finish.SetFloat(PresenceId, presence);
+            street.SetFloat(PresenceId, presence);
+            steam.SetFloat(PresenceId, presence);
             // Keep both fades fixed to the campus through AR corrections, including the shadows.
             var toWorld = root.transform.worldToLocalMatrix.transpose;
             var entry = toWorld * entrance;
@@ -266,7 +272,7 @@ namespace AncorRA.AR
             var emission = smoke.emission;
             emission.rateOverTime = (31 + 13 * Mathf.Cos(2 * distance / PaseoTrainPass.WheelRadius))
                 * PaseoTrainPass.Visibility(distance + PaseoTrainPass.Centres[2] + StackOffset);
-            UpdateSound(seconds);
+            UpdateSound(seconds, presence);
             return closeInView;
         }
 
@@ -309,4 +315,3 @@ namespace AncorRA.AR
         }
     }
 }
-#endif

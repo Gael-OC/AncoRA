@@ -1,4 +1,3 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 
 namespace AncorRA.AR
@@ -169,4 +168,3 @@ namespace AncorRA.AR
         }
     }
 }
-#endif

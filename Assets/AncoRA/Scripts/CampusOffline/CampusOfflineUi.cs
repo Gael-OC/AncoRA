@@ -15,7 +15,12 @@ namespace AncorRA.AR
     public sealed class CampusOfflineUi : MonoBehaviour
     {
         const string ExplainedKey = "AncoRA.Campus.PermisosExplicados";
-        const float TooCloseMeters = 6f;
+        // Too close starts at one distance and ends at another, so standing on the line does not make the sign flicker.
+        const float TooCloseMeters = 6f, FarEnoughMeters = 7.5f;
+        // Tracking that comes back this soon is not news: the greeting is for the first time and for a real search.
+        const float GreetAgainSeconds = 10f;
+        // ARCore sometimes never delivers a picture (another app holds the camera): say so instead of waiting forever.
+        const float PreparingSeconds = 20f;
 
         [SerializeField] CampusOfflineTour tour;
         [SerializeField] StyleSheet styleSheet;
@@ -31,7 +36,7 @@ namespace AncorRA.AR
         PaseoTeamView team;
         CampusCalibrationPanel calibration;
         PaseoOcclusion occlusion;
-#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+#if !ANCORA_CAPTURE
         PaseoTrainEvent train;
 #endif
         PaseoScreen screen;
@@ -40,8 +45,10 @@ namespace AncorRA.AR
         bool asking, appFocused = true;
 
         // What the camera guide remembers between frames.
-        bool wasAligned, lost, hintDone;
-        float searchingSince, foundAt = float.NegativeInfinity;
+        bool wasAligned, lost, hintDone, greeted, tooClose;
+        float searchingSince, foundAt = float.NegativeInfinity, preparing;
+        int side = 1;
+        readonly PaseoGuideSteady steady = new();
         PaseoMapContent target;
         string selectedId;
         readonly List<PaseoTag> tags = new();
@@ -54,6 +61,11 @@ namespace AncorRA.AR
 
         sealed class AndroidPermissionSystem : IPaseoPermissionSystem
         {
+            // Raised on Android's UI thread, read on Unity's. An answer to an older request must not count for this one.
+            sealed class Answer { public volatile bool Given; }
+            Answer answer = new();
+            public bool Answered => answer.Given;
+
             public bool Has(string permission)
             {
 #if UNITY_ANDROID && !UNITY_EDITOR
@@ -66,7 +78,12 @@ namespace AncorRA.AR
             public void Request(params string[] requested)
             {
 #if UNITY_ANDROID && !UNITY_EDITOR
-                UnityEngine.Android.Permission.RequestUserPermissions(requested);
+                var mine = answer = new Answer();
+                var callbacks = new UnityEngine.Android.PermissionCallbacks();
+                callbacks.PermissionGranted += _ => mine.Given = true;
+                callbacks.PermissionDenied += _ => mine.Given = true;
+                callbacks.PermissionRequestDismissed += _ => mine.Given = true;
+                UnityEngine.Android.Permission.RequestUserPermissions(requested, callbacks);
 #endif
             }
         }
@@ -116,14 +133,39 @@ namespace AncorRA.AR
             root.Add(arrival.Root);
             sheet = new PaseoSheetView();
             root.Add(sheet.Root);
-#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+#if !ANCORA_CAPTURE
             train = new PaseoTrainEvent(tour.Buildings, root);
 #endif
             ConnectScreens();
             cameraView.SetEpoch(PaseoEpochs.Default);
             screen = default;
             LayOut();
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+            if (CampusPerfLab.Requested && !TryGetComponent<CampusPerfLab>(out _))
+                gameObject.AddComponent<CampusPerfLab>().Configure(tour, this);
+#endif
         }
+
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+        // The performance lab starts the walk and hides the interface without taps.
+        internal void LabBegin()
+        {
+            if (arrival.Visible) Prepare();
+        }
+
+        // As if the visitor had chosen it: the sign follows and the first-time hint is gone.
+        internal void LabSetEpoch(PaseoEpoch era)
+        {
+            hintDone = true;
+            tour.SetEpoch(era);
+            cameraView.SetEpoch(era);
+        }
+
+        internal void LabSetUiVisible(bool visible) =>
+            document.rootVisualElement.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+
+        internal void LabToast(string text) => cameraView.Toast(text, 3f);
+#endif
 
         // A point of the interface is an Android dp (PaseoScreen.Scale), set on a copy so the shared asset stays as is.
         void ScalePanel()
@@ -174,8 +216,9 @@ namespace AncorRA.AR
             };
             cameraView.HistoryRequested += () =>
             {
-                if (target != null && target.HasInfo)
-                    sheet.ShowHistory(target.BuildingName, target.BuiltYear, target.Description, target.Photo);
+                if (target == null || !target.HasInfo) return;
+                cameraView.CloseChooser();
+                sheet.ShowHistory(target.BuildingName, target.BuiltYear, target.Description, target.Photo);
             };
             cameraView.BuildingTapped += id => selectedId = id;
         }
@@ -249,6 +292,9 @@ namespace AncorRA.AR
 
         void Prepare()
         {
+            preparing = 0f;
+            // Looking at the picture is not touching it: the screen must not go dark in the middle of the walk.
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
             arrival.Show(PaseoArrivalPage.Preparing);
             tour.Begin();
         }
@@ -257,6 +303,12 @@ namespace AncorRA.AR
         {
             if (arrival.Page == PaseoArrivalPage.Failed)
                 SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+            else if (arrival.Page == PaseoArrivalPage.Install)
+            {
+                preparing = 0f;
+                arrival.Show(PaseoArrivalPage.Preparing);
+                tour.RetryInstall();
+            }
             else if (HasCamera)
                 Prepare();
             else
@@ -347,11 +399,16 @@ namespace AncorRA.AR
             cameraView.Tick();
             UpdateTeam(calibrating);
             bool closeMotion = false;
-#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+#if !ANCORA_CAPTURE
             bool unobstructed = live && !sheet.IsOpen && !calibrating && !cameraView.ChooserOpen &&
                 (team == null || !team.PanelOpen && !team.DiagnosticsOpen);
-            train?.Tick(tour.Camera, tour.Epoch, tour.HasLiveAnchor && unobstructed, screen);
-            cameraView.SetDirectionsHidden(train?.Guiding == true);
+            bool measuring = false;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            // The lab runs its own train, so that one does not show up in the middle of another measurement.
+            measuring = tour.LabMode;
+#endif
+            train?.Tick(tour.Camera, tour.Epoch, tour.HasLiveAnchor && !calibrating && !measuring, unobstructed, screen);
+            cameraView.SetDirectionsHidden(train != null && (train.Guiding || train.Passing));
             closeMotion = train?.CloseInView == true;
 #endif
             int rate = frameRate.Choose(Time.realtimeSinceStartup, PaseoUiKit.LastMotion, closeMotion, tour.PowerLimited);
@@ -366,11 +423,19 @@ namespace AncorRA.AR
             {
                 if (tour.Failed) arrival.Show(PaseoArrivalPage.Failed);
                 else if (unsupported) arrival.Show(PaseoArrivalPage.Unsupported);
+                else if (tour.InstallDeclined && appFocused) arrival.Show(PaseoArrivalPage.Install);
                 else if (tour.HasCameraImage || Application.isEditor)
                 {
                     arrival.Show(PaseoArrivalPage.None);
                     searchingSince = Time.realtimeSinceStartup;
                     if (!HasLocation) cameraView.Toast("Sin ubicación: puede tardar un poco más.", 6f);
+                }
+                // Installing ARCore takes as long as it takes, and time in the background does not count.
+                else if (appFocused && ARSession.state is not (ARSessionState.CheckingAvailability or
+                             ARSessionState.NeedsInstall or ARSessionState.Installing))
+                {
+                    preparing += Mathf.Min(Time.unscaledDeltaTime, .1f);
+                    if (preparing > PreparingSeconds) arrival.Show(PaseoArrivalPage.Failed);
                 }
             }
             else if (arrival.Page == PaseoArrivalPage.None && unsupported && !tour.InReplay)
@@ -386,7 +451,7 @@ namespace AncorRA.AR
             else if (calibration?.Active == true) calibration.Close();
             else if (sheet.IsOpen) sheet.Close();
             else if (cameraView.ChooserOpen) cameraView.CloseChooser();
-            else if (arrival.Page is PaseoArrivalPage.Permissions or PaseoArrivalPage.Denied)
+            else if (arrival.Page is PaseoArrivalPage.Permissions or PaseoArrivalPage.Denied or PaseoArrivalPage.Install)
                 arrival.Show(PaseoArrivalPage.Home);
             else sheet.ShowLeave();
         }
@@ -402,15 +467,14 @@ namespace AncorRA.AR
             bool aligned = tour.Aligned;
             if (aligned && !wasAligned)
             {
-                foundAt = now;
+                foundAt = !greeted || now - searchingSince > GreetAgainSeconds ? now : float.NegativeInfinity;
+                greeted = true;
                 lost = false;
             }
             else if (!aligned && wasAligned)
             {
                 lost = true;
                 searchingSince = now;
-                cameraView.CloseChooser();
-                PaseoHaptics.Lost();
             }
             wasAligned = aligned;
 
@@ -419,6 +483,7 @@ namespace AncorRA.AR
             var forward = view.transform.forward;
             if (aligned) GeometryUtility.CalculateFrustumPlanes(view, viewPlanes);
 
+            if (target != null && aligned && !target.IsDrawn && !cameraView.ChooserOpen) target = null;
             PaseoMapContent focused = null, nearest = null, selected = null;
             float focusedAngle = float.MaxValue, nearestAngle = float.MaxValue;
             tags.Clear();
@@ -430,30 +495,35 @@ namespace AncorRA.AR
                     var centre = Centre(b);
                     float angle = Vector3.Angle(forward, centre - eye);
                     float turn = Vector3.Angle(Flat(forward), Flat(centre - eye));
+                    // The building being spoken of keeps the word unless another is clearly nearer the middle.
+                    if (b == target) { angle -= 8f; turn -= 20f; }
                     if (turn < nearestAngle) { nearestAngle = turn; nearest = b; }
                     var size = b.SizeMeters;
                     float across = new Vector2(size.x, size.z).magnitude * .8f;
                     if (!GeometryUtility.TestPlanesAABB(viewPlanes, new Bounds(centre, new Vector3(across, size.y, across))))
                         continue;
                     if (angle < focusedAngle) { focusedAngle = angle; focused = b; }
+                    if (b.BuildingId == selectedId) selected = b;
                     var seen = view.WorldToViewportPoint(centre);
                     if (seen.z <= 0f || seen.x < .08f || seen.x > .92f || seen.y < .1f || seen.y > .9f) continue;
-                    if (b.BuildingId == selectedId) selected = b;
                     if (root.panel != null)
                     {
                         var top = b.transform.position + Vector3.up * size.y;
                         tags.Add(new PaseoTag(b.BuildingId, b.BuildingName,
-                            RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, top, view), false));
+                            RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, top, view)));
                     }
                 }
 
-            // Keep speaking of the same building while its years are being chosen.
-            if (!cameraView.ChooserOpen || target == null)
+            // A tapped name rules while that building stays in the picture.
+            if (aligned && selected == null) selectedId = null;
+            // Keep speaking of the same building while its years are being chosen, and through a glance aside.
+            if (focused != null && (!cameraView.ChooserOpen || target == null))
                 target = selected != null ? selected : focused;
 
-            bool tooClose = focused != null &&
-                focused.Box.HorizontalDistanceSquared(focused.transform.InverseTransformPoint(eye)) < TooCloseMeters * TooCloseMeters;
-            var state = PaseoGuide.Decide(new PaseoGuideInput
+            float reach = tooClose ? FarEnoughMeters : TooCloseMeters;
+            tooClose = focused != null &&
+                focused.Box.HorizontalDistanceSquared(focused.transform.InverseTransformPoint(eye)) < reach * reach;
+            var wanted = PaseoGuide.Decide(new PaseoGuideInput
             {
                 Aligned = aligned && (focused != null || nearest != null),
                 Lost = lost,
@@ -465,28 +535,42 @@ namespace AncorRA.AR
                 FoundSeconds = now - foundAt
             });
             if (cameraView.ChooserOpen && aligned && target != null)
-                state = PaseoGuideState.Located;
-            if (state == PaseoGuideState.Found && cameraView.State != PaseoGuideState.Found)
-                PaseoHaptics.Settle();
+                wanted = PaseoGuideState.Located;
+            var state = steady.Settle(wanted, now);
+            if (state != cameraView.State)
+            {
+                if (state == PaseoGuideState.Found) PaseoHaptics.Settle();
+                else if (state == PaseoGuideState.Lost) PaseoHaptics.Lost();
+            }
+            if (state == PaseoGuideState.OffScreen)
+            {
+                if (nearest != null) target = nearest;
+                if (target != null) side = SideOf(Centre(target) - eye, forward);
+            }
+            else if (state is not (PaseoGuideState.Found or PaseoGuideState.Located or PaseoGuideState.StepBack))
+            {
+                target = null;
+                cameraView.CloseChooser();
+            }
 
-            var named = state == PaseoGuideState.OffScreen ? nearest : target;
-            int direction = 1;
-            if (state == PaseoGuideState.OffScreen && nearest != null)
-                direction = Vector3.SignedAngle(Flat(forward), Flat(Centre(nearest) - eye), Vector3.up) >= 0f ? 1 : -1;
-            cameraView.Show(state, named != null ? named.BuildingName : "", direction);
+            cameraView.Show(state, target != null ? target.BuildingName : "", side);
             cameraView.SetHistoryAvailable(target != null && target.HasInfo);
             cameraView.SetHint(!hintDone && state == PaseoGuideState.Located && cameraView.Epoch == PaseoEpoch.Actualidad);
 
-            bool several = tags.Count > 1 && target != null;
-            cameraView.SetPicking(several);
-            if (!several) tags.Clear();
-            else
-                for (int i = 0; i < tags.Count; i++)
-                {
-                    var tag = tags[i];
-                    tags[i] = new PaseoTag(tag.Id, tag.Name, tag.Position, tag.Id == target.BuildingId);
-                }
+            // The sign already names one; only the others carry their name.
+            for (int i = tags.Count - 1; i >= 0; i--)
+                if (target == null || tags[i].Id == target.BuildingId) tags.RemoveAt(i);
             cameraView.SetTags(tags);
+        }
+
+        // -1 left, 1 right, 0 above: straight ahead but the phone points at the ground.
+        int SideOf(Vector3 to, Vector3 forward)
+        {
+            float turn = Vector3.SignedAngle(Flat(forward), Flat(to), Vector3.up);
+            if (forward.y < -.5f && Mathf.Abs(turn) < (side == 0 ? 45f : 30f)) return 0;
+            // Right behind, both ways are as good: keep the one already shown.
+            if (side != 0 && Mathf.Abs(turn) > 150f) return side;
+            return turn >= 0f ? 1 : -1;
         }
 
         void UpdateTeam(bool calibrating)
@@ -542,7 +626,7 @@ namespace AncorRA.AR
             ("Teléfono", "Memoria máxima de Unity", $"{tour.PeakMiB:F0} MiB")
         };
 
-#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+#if !ANCORA_CAPTURE
         void OnApplicationPause(bool paused)
         {
             if (paused) train?.Reset();
@@ -551,11 +635,12 @@ namespace AncorRA.AR
 
         void OnDisable()
         {
-#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+#if !ANCORA_CAPTURE
             train?.Dispose();
             train = null;
 #endif
             calibration?.Close();
+            Screen.sleepTimeout = SleepTimeout.SystemSetting;
             if (document == null) return;
             document.rootVisualElement?.Clear();
             if (scaledPanel != null)

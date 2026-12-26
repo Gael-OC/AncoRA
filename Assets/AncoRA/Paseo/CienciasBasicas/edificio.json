@@ -1,5 +1,6 @@
 {
   "nombre": "Ciencias Básicas",
+  "descripcion": "Las clases de la universidad en Coquimbo empezaron en marzo de 1968, con la Escuela Normal Universitaria. Eran 48 alumnos, todos adultos. En ese tiempo se llamaba Universidad del Norte.\n\nMás tarde llegaron carreras ligadas al mar: Biología Marina en 1981 e Ingeniería en Acuicultura en 1986.\n\nElige 1950 para imaginar este lugar antes de que llegara la universidad.",
   "tamano": [
     19.9,
     7.4,
@@ -7,6 +8,7 @@
   ],
   "solido": false,
   "modelo": "academico",
+  "carasOcultas": ["-z", "-x"],
   "buscar": false,
   "gps": {
     "latitud": -29.963828,

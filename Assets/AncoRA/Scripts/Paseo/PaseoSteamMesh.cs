@@ -1,4 +1,3 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using V = System.Numerics.Vector3;
 
@@ -295,4 +294,3 @@ namespace AncorRA.AR
         }
     }
 }
-#endif

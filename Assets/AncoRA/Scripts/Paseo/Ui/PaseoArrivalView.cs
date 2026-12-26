@@ -12,13 +12,14 @@ namespace AncorRA.AR
         Permissions,
         Denied,
         Preparing,
+        Install,
         Unsupported,
         Failed
     }
 
     /// <summary>
     /// Arrival (design «Enlozado»): the drawn bay with the hill and its cross, the enamel sign and «Comenzar»; why the
-    /// camera is asked for; what to do if it is refused; the anchor swinging while the camera starts; and the two dead ends.
+    /// camera is asked for; what to do if it is refused; the anchor swinging while the camera starts; what is left to install, and the two dead ends.
     /// Built in code so EditMode tests can read it without a panel.
     /// </summary>
     public sealed class PaseoArrivalView
@@ -101,6 +102,10 @@ namespace AncorRA.AR
                 case PaseoArrivalPage.Permissions: Permissions(s); break;
                 case PaseoArrivalPage.Denied: Denied(s); break;
                 case PaseoArrivalPage.Preparing: Preparing(s); break;
+                case PaseoArrivalPage.Install:
+                    Failure(s, "Falta un paso", "Instala «Servicios de Google\nPlay para RA». Es gratis\ny se hace una sola vez.",
+                        "Instalar", () => RetryRequested?.Invoke());
+                    break;
                 case PaseoArrivalPage.Unsupported:
                     Failure(s, "Teléfono\nno compatible",
                         "La realidad aumentada necesita\nun teléfono con ARCore, de Google.",

@@ -275,6 +275,7 @@ ICONS = {
     'close': 'M6 6l12 12M18 6L6 18', 'check': 'M4 12.5l5 5L20 6.5', 'arrow-up': 'M12 20V5M5 11l7-7 7 7',
     'camera': 'M3 8h4l2-3h6l2 3h4v11H3zM12 9.5a3.8 3.8 0 1 0 0 7.6a3.8 3.8 0 1 0 0-7.6',
     'pin': 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 7.6a2.4 2.4 0 1 0 0 4.8a2.4 2.4 0 1 0 0-4.8',
+    'book': 'M12 6.6C10 5.1 7 4.5 3 4.5V18c4 0 7 .6 9 2.1C14 18.6 17 18 21 18V4.5c-4 0-7 .6-9 2.1zM12 6.6V20',
     'back': 'M20 12H5M11 5l-7 7 7 7', 'share': 'M12 15V4M7 9l5-5 5 5M5 14v6h14v-6', 'sun': 'M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19',
 }
 
@@ -309,7 +310,7 @@ def anchor():
     return im
 
 
-def plate(name, colors, size, radius, pad, rule):
+def plate(name, colors, size, radius, pad, rule, line=None):
     """A 9-slice enamel plate at 3 px per point: gradient body and the cream inner rule."""
     top, mid, bottom = colors
     inner = radius - 12
@@ -317,7 +318,7 @@ def plate(name, colors, size, radius, pad, rule):
             f'<stop offset="0.4" stop-color="{mid}"/><stop offset="1" stop-color="{bottom}"/></linearGradient></defs>'
             f'<rect width="{size}" height="{size}" rx="{radius}" fill="url(#g)"/>'
             f'<rect x="1.5" y="1.5" width="{size - 3}" height="{size - 3}" rx="{radius - 1.5}" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="3"/>'
-            f'<rect x="{pad + rule / 2}" y="{pad + rule / 2}" width="{size - 2 * pad - rule}" height="{size - 2 * pad - rule}" rx="{inner - rule / 2}" fill="none" stroke="{CREAM}" stroke-width="{rule}"/>')
+            f'<rect x="{pad + rule / 2}" y="{pad + rule / 2}" width="{size - 2 * pad - rule}" height="{size - 2 * pad - rule}" rx="{inner - rule / 2}" fill="none" stroke="{line or CREAM}" stroke-width="{rule}"/>')
     shot(name, size, size, svg(size, size, body)).save(OUT / f'{name}.png')
 
 
@@ -359,9 +360,9 @@ def scrim():
 
 def icons():
     names = {'up': 'arriba', 'down': 'abajo', 'left': 'izquierda', 'right': 'derecha', 'close': 'cerrar', 'check': 'listo',
-             'arrow-up': 'flecha-arriba', 'camera': 'camara', 'pin': 'ubicacion', 'sun': 'sol'}
+             'arrow-up': 'flecha-arriba', 'camera': 'camara', 'pin': 'ubicacion', 'sun': 'sol', 'book': 'libro'}
     for key, name in names.items():
-        width = 3.4 if key in ('check', 'right', 'arrow-up') else (2.0 if key in ('camera', 'pin', 'sun') else 2.8)
+        width = 3.4 if key in ('check', 'right', 'arrow-up') else (2.0 if key in ('camera', 'pin', 'sun', 'book') else 2.8)
         body = f'<path d="{ICONS[key]}" fill="none" stroke="#ffffff" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round"/>'
         shot(f'icono-{name}', 96, 96, svg(96, 96, body, '0 0 24 24')).save(OUT / f'icono-{name}.png')
 
@@ -383,6 +384,7 @@ def main():
     backgrounds()
     anchor()
     plate('placa-azul', ('#1e5596', '#15447c', '#0f355f'), 192, 36, 15, 6)
+    plate('placa-crema', ('#fffaf0', '#f6f1e4', '#e9e1cd'), 192, 36, 15, 6, line='#15447c')
     plate('placa-roja', ('#a63d31', '#8a2f28', '#65201b'), 192, 36, 15, 6)
     plate('placa-grande', ('#1e5596', '#15447c', '#0f355f'), 240, 54, 21, 6)
     screw()

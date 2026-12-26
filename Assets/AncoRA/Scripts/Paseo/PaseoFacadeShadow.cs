@@ -1,4 +1,4 @@
-#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+#if !ANCORA_CAPTURE
 using UnityEngine;
 using UnityEngine.Rendering;
 

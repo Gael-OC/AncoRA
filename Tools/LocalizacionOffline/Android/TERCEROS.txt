@@ -2,7 +2,9 @@ AncoRA Campus Offline — componentes y recursos
 
 XFeat, código y pesos verlab/accelerated_features, commit
 e92685f57f8318b18725c5c8c0bd28c7fe188d9a, weights/xfeat.pt.
-Apache-2.0. ONNX se genera con Tools/LocalizacionOffline/exportar_onnx.py.
+Apache-2.0. Pesos MODIFICADOS por AncoRA (diciembre de 2026): descriptores y
+fiabilidad reentrenados con fotografías del campus; el detector de puntos no cambia
+(Tools/LocalizacionOffline/refuerzo/afinar.py, que también exporta el ONNX).
 https://github.com/verlab/accelerated_features/tree/e92685f57f8318b18725c5c8c0bd28c7fe188d9a
 
 ONNX Runtime Android 1.22.0, Microsoft, MIT.
@@ -22,5 +24,5 @@ https://developers.google.com/ar/develop/terms
 Cajas calibradas, materiales de época y modelos 3D PBR originales de AncoRA
 (Teología, Ciencias Básicas, X1 y EIC en 1950, 1980 y 2000; shader EdificioPBR).
 Mapa de puntos derivado de fotografías del levantamiento AncoRA (noviembre
-de 2026), reconstrucción SIFT incremental. El logo UCN en la interfaz piloto
+de 2026, reconstrucción SIFT incremental) y de diciembre de 2026. El logo UCN en la interfaz piloto
 requiere confirmación de uso institucional para distribución comercial.

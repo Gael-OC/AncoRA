@@ -17,6 +17,9 @@ namespace AncorRA.AR
         public bool accepted, fallback, engine_error;
         public string candidate, reason, source, method;
         public float[] T_camera_map_row_major;
+        /// <summary>Inliers of an accepted pose: ray x, ray y and map X, Y, Z, five values each.</summary>
+        public float[] support;
+        public float focal_px;
         public float confidence, reprojection_px, coverage;
         public int inliers, pairs;
         // Above these bounds one geometrically valid observation can place the campus immediately.
@@ -31,6 +34,16 @@ namespace AncorRA.AR
 
     public static class CampusRetry
     {
+        /// <summary>Seconds before asking again from the same view once the campus is placed.</summary>
+        public const float StillSeconds = 12f;
+
+        public static bool SameView(Pose a, Pose b) =>
+            Vector3.Distance(a.position, b.position) < CampusAnchor.ViewMeters &&
+            Quaternion.Angle(a.rotation, b.rotation) < CampusAnchor.ViewDegrees;
+
+        /// <summary>False when the picture is almost only ground or sky (vertical part of the view direction).</summary>
+        public static bool CanSeeFacades(float forwardUp) => forwardUp > -.75f && forwardUp < .85f;
+
         public static CampusAttempt Next(CampusAttempt current, bool alternateFraming, bool zoomFraming) => current switch
         {
             CampusAttempt.Full => alternateFraming ? CampusAttempt.Crop : CampusAttempt.Bright,
@@ -65,7 +78,11 @@ namespace AncorRA.AR
         [SerializeField] TextAsset registrationFile, bundledReplay;
 
         readonly CampusCamera capture = new();
-        readonly CampusCorrection correction = new();
+
+        Pose attemptView;
+
+        float stillUntil;
+        readonly CampusAnchor anchor = new();
         readonly byte[] gray = new byte[CampusCamera.Width * CampusCamera.Height];
         readonly float[] intrinsics = new float[4];
         readonly double[] hints = new double[20];
@@ -112,12 +129,16 @@ namespace AncorRA.AR
         public PaseoMapContent[] Buildings => buildings;
         public bool HasReplay => PaseoDebug.Enabled && (bundledReplay != null || File.Exists(ReplayPath));
         public bool InReplay => replayMode;
-        public bool Aligned => correction.HasPose;
+        public bool Aligned => anchor.HasPose;
         internal PaseoEpoch Epoch => epoch;
         internal bool HasLiveAnchor => begun && !paused && !replayMode && Aligned;
-        internal bool AwaitingConfirmation => !correction.HasPose && correction.AwaitingConfirmation;
+        internal bool AwaitingConfirmation => !anchor.HasPose && anchor.AwaitingConfirmation;
         /// <summary>The walk cannot start at all (no campus registration or no offline engine).</summary>
         internal bool Failed => state == "No se pudo iniciar el recorrido";
+        /// <summary>ARCore is missing and its installation was cancelled: ARSession switches itself off and waits.</summary>
+        internal bool InstallDeclined => begun && !replayMode && !session.enabled && ARSession.state == ARSessionState.NeedsInstall;
+        /// <summary>Switching the session on again offers the installation again.</summary>
+        internal void RetryInstall() => session.enabled = true;
         internal bool HasCameraImage => latestCameraStamp != 0 || replayMode;
         internal CampusResult Last => last;
         internal float CaptureMs => captureMs;
@@ -285,10 +306,11 @@ namespace AncorRA.AR
         void ResetSearch(string boundary)
         {
             generation++;
-            correction.Reset();
+            anchor.Reset();
             Show(false);
             capturedStamp = 0;
             nextAttempt = 0;
+            stillUntil = 0f;
             attempt = capturedAttempt = CampusAttempt.Full;
             repeatingForConfirmation = false;
             firstPoseMs = 0;
@@ -417,6 +439,17 @@ namespace AncorRA.AR
                 ARSession.state != ARSessionState.SessionTracking || !frame.timestampNs.HasValue ||
                 frame.timestampNs.Value == capturedStamp || Time.realtimeSinceStartup < nextAttempt)
                 return;
+#if DEVELOPMENT_BUILD && !ANCORA_CAPTURE
+            if (LabMode && !LabLocalizes) return;
+#endif
+            var view = new Pose(arCamera.transform.position, arCamera.transform.rotation);
+            // Nothing to recognise at the ground or the sky.
+            if (!anchor.HasPose && !CampusRetry.CanSeeFacades((view.rotation * Vector3.forward).y)) return;
+            // Held still, the same picture says the same thing: wait longer before asking again.
+            if (anchor.HasPose && !anchor.AwaitingConfirmation && Time.realtimeSinceStartup < stillUntil &&
+                CampusRetry.SameView(attemptView, view)) return;
+            attemptView = view;
+            stillUntil = 0f;
             float before = Time.realtimeSinceStartup;
             var requested = attempt;
             bool crop = requested == CampusAttempt.Crop || requested == CampusAttempt.Bright;
@@ -434,6 +467,14 @@ namespace AncorRA.AR
             FillHints(physical);
             captureMs = (Time.realtimeSinceStartup - before) * 1000f;
             RecordQuery(physical);
+#if DEVELOPMENT_BUILD && !ANCORA_CAPTURE
+            // The lab pays for the camera picture and then hands the engine a recorded one.
+            if (LabMode && LabNextQuery() is { } query)
+            {
+                LabStartAttempt(before, query);
+                return;
+            }
+#endif
             StartAttempt(before, false);
 #endif
         }
@@ -441,7 +482,7 @@ namespace AncorRA.AR
 #if UNITY_ANDROID && !UNITY_EDITOR
         void StartAttempt(float before, bool fixture)
         {
-            if (!correction.HasPose) state = "Buscando";
+            if (!anchor.HasPose) state = "Buscando";
             fixtureAttempt = fixture;
             started = before;
             var worker = engine;
@@ -472,7 +513,7 @@ namespace AncorRA.AR
                         Math.Cos(registration.latitude * Math.PI / 180d);
                     hints[1] = (gps.latitude - registration.latitude) * meters;
 #if UNITY_ANDROID && !UNITY_EDITOR
-                    if (!correction.HasPose)
+                    if (!anchor.HasPose)
                     {
                         double bearing = engine.Call<double>("bearing", (double)gps.latitude, (double)gps.longitude, (double)gps.altitude);
                         float arHeading = physical.rotation.eulerAngles.y;
@@ -498,7 +539,7 @@ namespace AncorRA.AR
 #endif
                 }
             }
-            if (!correction.HasPose) return;
+            if (!anchor.HasPose) return;
             var enuFromCampus = registration.MapToCampus.inverse;
             var position = enuFromCampus.MultiplyPoint3x4(campusRoot.InverseTransformPoint(physical.position));
             var ray = enuFromCampus.MultiplyVector(campusRoot.InverseTransformDirection(physical.rotation * Vector3.forward));
@@ -579,7 +620,7 @@ namespace AncorRA.AR
                 if (wasTracking && (!tracking || trackingInterrupted))
                 {
                     generation++;
-                    correction.Reset();
+                    anchor.Reset();
                     attempt = CampusAttempt.Full;
                     repeatingForConfirmation = false;
                     Show(false);
@@ -598,15 +639,16 @@ namespace AncorRA.AR
                 {
                     pointedSince = now;
                     nextAttempt = 0;
+                    stillUntil = 0f;
                     state = "Buscando";
                     RecordBoundary("seguimiento_recuperado");
                 }
                 wasTracking = tracking;
-                if (correction.HasPose && !calibrating)
+                if (anchor.HasPose && !calibrating)
                 {
                     float lerp = 1f - Mathf.Exp(-Time.unscaledDeltaTime * 2.5f);
-                    campusRoot.SetPositionAndRotation(Vector3.Lerp(campusRoot.position, correction.Target.position, lerp),
-                        Quaternion.Slerp(campusRoot.rotation, correction.Target.rotation, lerp));
+                    campusRoot.SetPositionAndRotation(Vector3.Lerp(campusRoot.position, anchor.Target.position, lerp),
+                        Quaternion.Slerp(campusRoot.rotation, anchor.Target.rotation, lerp));
                 }
             }
             if (work != null && work.IsCompleted)
@@ -621,27 +663,46 @@ namespace AncorRA.AR
                     if (fixtureAttempt) result.source = "reproducida";
                     if (capturedAttempt == CampusAttempt.Zoom) result.fallback = true;
                     bool confirmed = Apply(result, opticalPose, now);
-                    bool confirmAgain = !fixtureAttempt && correction.AwaitingConfirmation &&
+                    bool confirmAgain = !fixtureAttempt && anchor.AwaitingConfirmation &&
                         !confirmed && !repeatingForConfirmation;
                     attempt = confirmed || fixtureAttempt ? CampusAttempt.Full : confirmAgain ? capturedAttempt :
                         CampusRetry.Next(capturedAttempt, capture.HasAlternateFraming, capture.HasZoomFraming);
                     repeatingForConfirmation = confirmAgain;
                     nextAttempt = now + CampusRetry.DelaySeconds(attempt, confirmed, confirmAgain,
-                        correction.HasPose, PowerLimited, now - pointedSince);
+                        anchor.HasPose, PowerLimited, now - pointedSince);
+                    stillUntil = now + CampusRetry.StillSeconds;
                 }
                 else RecordDiscardedAttempt();
                 if (finished.IsFaulted) Debug.LogException(finished.Exception);
             }
-            if (correction.HasPose)
+            if (anchor.HasPose)
             {
                 UpdateEicVisibility();
                 LoadNearbyModels();
             }
+            UpdateOcclusion();
             UpdateRecording(now);
+        }
+
+        // Without a model on screen there is nothing to hide, so ARCore need not compute depth.
+        void UpdateOcclusion()
+        {
+            if (recordingOcclusion == null) return;
+            bool drawn = false;
+            foreach (var building in buildings) drawn |= building.HasModelOnScreen;
+            recordingOcclusion.SuspendForNothing(!drawn);
         }
 
         bool Apply(CampusResult result, Pose atCapture, float now)
         {
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+            // The lab never moves the campus it placed; it only counts, with the cadence the result would have had.
+            if (LabMode)
+            {
+                LabRecord(result);
+                return result.accepted && anchor.HasPose;
+            }
+#endif
             last = result;
             lastAttempt = capturedAttempt;
             reason = result.reason ?? "";
@@ -657,20 +718,31 @@ namespace AncorRA.AR
                 if (valid) candidate = level;
                 else reason = $"La pose difiere {verticalError:F1}° de la vertical de ARCore.";
             }
-            bool wasAligned = correction.HasPose;
+            bool wasAligned = anchor.HasPose;
             float visibleDisplacement = valid && wasAligned && !replayMode
                 ? VisibleBoxesDisplacement(candidate) : 0f;
+            bool applied = false;
             if (!valid)
-                correction.ClearPending();
-            bool applied = valid && correction.TryAccept(candidate, atCapture.position, now, out reason,
-                weakObservation: !replayMode && !result.HasStrongSupport, sector: result.candidate,
-                visibleDisplacement: visibleDisplacement);
+                anchor.ClearPending();
+            else if (replayMode)
+            {
+                anchor.Place(candidate);
+                applied = true;
+            }
+            else if (CampusObservation.TryCreate(result.support, result.focal_px, registration.MapToCampus, atCapture,
+                candidate, result.HasStrongSupport, out var seen))
+                applied = anchor.TryAdd(seen, arOrigin.up, out reason);
+            else
+            {
+                anchor.ClearPending();
+                reason = "La pose no trae puntos de apoyo.";
+            }
             if (applied)
             {
                 lastAnchorSector = result.candidate;
                 if (!wasAligned)
                 {
-                    campusRoot.SetPositionAndRotation(candidate.position, candidate.rotation);
+                    campusRoot.SetPositionAndRotation(anchor.Target.position, anchor.Target.rotation);
                     Show(true);
                     firstPoseMs = replayMode ? 0f : (now - pointedSince) * 1000f;
                     firstSector = result.candidate;
@@ -712,7 +784,7 @@ namespace AncorRA.AR
         float VisibleBoxesDisplacement(Pose candidate)
         {
             GeometryUtility.CalculateFrustumPlanes(arCamera, viewPlanes);
-            var target = correction.Target;
+            var target = anchor.Target;
             float maximum = 0f;
             foreach (var building in buildings)
             {
@@ -727,7 +799,7 @@ namespace AncorRA.AR
                         (corner & 2) == 0 ? -half.y : half.y, (corner & 4) == 0 ? -half.z : half.z);
                     Vector3 local = building.LocalPosition + building.transform.localRotation * offset;
                     Vector3 point = target.position + target.rotation * local;
-                    maximum = Mathf.Max(maximum, CampusCorrection.Displacement(target, candidate, point));
+                    maximum = Mathf.Max(maximum, CampusAnchor.Displacement(target, candidate, point));
                 }
             }
             return maximum;
@@ -868,7 +940,7 @@ namespace AncorRA.AR
                 StopRecording("La app pasó a segundo plano.");
                 CancelSample("Se pausó la cámara.");
                 generation++;
-                correction.Reset();
+                anchor.Reset();
                 lastAnchorSector = "";
                 attempt = CampusAttempt.Full;
                 repeatingForConfirmation = false;

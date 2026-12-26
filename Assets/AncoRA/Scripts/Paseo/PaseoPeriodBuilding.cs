@@ -1,4 +1,4 @@
-#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+#if !ANCORA_CAPTURE
 using System;
 using System.Collections.Generic;
 using V = System.Numerics.Vector3;
@@ -85,6 +85,18 @@ namespace AncorRA.AR
         // The foundation follows measured grade without tilting the windows. The outer
         // strip is a separate transparent submesh, never part of the depth caster.
         public int ContactStart { get; private set; } = -1;
+
+        // Leaves out the facades nobody sees. The ground contact strip, appended afterwards, is not touched.
+        public void RemoveHidden(int mask, UnityEngine.Vector3 metres)
+        {
+            if (mask == 0) return;
+            var positions = Positions.ConvertAll(p => new UnityEngine.Vector3(p.X, p.Y, p.Z));
+            int walls = ContactStart >= 0 ? ContactStart : Indices.Count;
+            var kept = PaseoHiddenSides.Visible(positions, Indices.GetRange(0, walls), metres, mask);
+            Indices.RemoveRange(0, walls);
+            Indices.InsertRange(0, kept);
+            if (ContactStart >= 0) ContactStart = kept.Length;
+        }
 
         public void AddGroundContact(float width, float depth, float left, float right)
         {

@@ -1,4 +1,4 @@
-#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !ANCORA_CAPTURE
+#if !ANCORA_CAPTURE
 using UnityEngine;
 using UnityEngine.XR.ARFoundation;
 
@@ -28,7 +28,6 @@ namespace AncorRA.AR
 
         void OnEnable()
         {
-            if (!PaseoDebug.Enabled) return;
             manager = GetComponent<ARCameraManager>();
             previous = manager.requestedLightEstimation;
             requested = previous | LightEstimation.AmbientColor | LightEstimation.AmbientIntensity |

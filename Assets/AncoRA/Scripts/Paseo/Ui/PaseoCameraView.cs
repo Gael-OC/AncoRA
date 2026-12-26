@@ -5,34 +5,32 @@ using UnityEngine.UIElements;
 
 namespace AncorRA.AR
 {
-    /// <summary>A building name pinned over its box when two or more share the picture.</summary>
+    /// <summary>The name of another building in the picture, pinned over its box: a tap speaks of that one instead.</summary>
     public readonly struct PaseoTag
     {
         public readonly string Id, Name;
         public readonly Vector2 Position; // bottom centre, panel points
-        public readonly bool Selected;
 
-        public PaseoTag(string id, string name, Vector2 position, bool selected)
+        public PaseoTag(string id, string name, Vector2 position)
         {
             Id = id;
             Name = name;
             Position = position;
-            Selected = selected;
         }
     }
 
     /// <summary>
     /// The camera screen (design «Enlozado»): the picture stays clear; «? Ayuda» on top, one enamel sign at the bottom that
-    /// says what to do or names the building, and, on a tap on that sign, the signpost of years. Built in code so EditMode
-    /// tests can read it without a panel.
+    /// says what to do or names the building, a cream one beside it with its history, and, on a tap on that sign, the signpost of
+    /// years. Looking away leaves only a small way back. Built in code so EditMode tests can read it without a panel.
     /// </summary>
     public sealed class PaseoCameraView
     {
         public const string IllustrativeNote = "recreación ilustrativa";
         public const string TodayLine = "Como está hoy";
         public const string FoundLine = "¡Lo reconocimos!";
-        public const string PickLine = "Toca otro para verlo";
-        public const string HintText = "Toca aquí para viajar al pasado";
+        public const string StepBackLine = "Aléjate para verlo completo";
+        public const string HintText = "Toca aquí para\nviajar al pasado";
 
         public event Action HelpRequested;
         public event Action PlateTapped;
@@ -49,19 +47,21 @@ namespace AncorRA.AR
         public PaseoEpoch Epoch { get; private set; } = PaseoEpochs.Default;
 
         /// <summary>The words of the bottom sign as they read now.</summary>
-        public string PlateTitle => State is PaseoGuideState.Found or PaseoGuideState.Located ? name.text : headline.text;
-        public string PlateLine => State is PaseoGuideState.Found or PaseoGuideState.Located ? line.text : detail.text;
+        public string PlateTitle => Named ? name.text : headline.text;
+        public string PlateLine => Named ? line.text : detail.text;
+        // Placed: the sign speaks of a building instead of saying what to do.
+        bool Named => State is PaseoGuideState.Found or PaseoGuideState.Located or PaseoGuideState.StepBack;
 
-        readonly Button help, plate, history;
-        readonly VisualElement plateMark, chevron, checkDisc;
+        readonly Button help, plate, history, away;
+        readonly VisualElement chevron, checkDisc;
         readonly Label name, line;
-        readonly VisualElement message, messagePlate, spinnerBox, swingAnchor;
+        readonly VisualElement message, messagePlate, spinnerBox, swingAnchor, raise;
         readonly Label headline, detail;
         readonly Button mapButton;
         readonly VisualElement[] corners = new VisualElement[4];
-        readonly VisualElement cornerFrame, upArrow, sideTag, sideIconLeft, sideIconRight, hint, tags, chooser, signs, pole, travel, anchorDrop;
+        readonly VisualElement cornerFrame, awayLeft, awayRight, awayUp, hint, tags, chooser, signs, pole, travel, anchorDrop;
         readonly PaseoChain travelChain;
-        readonly Label sideName, travelYear, toast;
+        readonly Label awayName, travelYear, toast;
         readonly List<PaseoSign> yearSigns = new();
         readonly List<Button> tagButtons = new();
         readonly List<string> tagIds = new();
@@ -95,22 +95,17 @@ namespace AncorRA.AR
             tags = PaseoUiKit.Box("fill", "nombres");
             Root.Add(tags);
 
-            upArrow = PaseoUiKit.Box("up", "levanta");
-            var circle = PaseoUiKit.Box("up__circle");
-            circle.Add(PaseoUiKit.Shadow());
-            circle.Add(PaseoUiKit.Icon("flecha-arriba", "up__icon"));
-            upArrow.Add(circle);
-            PaseoMotion.Bob(circle, 12f, 1.4f);
-            Root.Add(upArrow);
-
-            sideTag = PaseoUiKit.Box("side", "fuera-de-vista");
-            sideIconLeft = PaseoUiKit.Icon("izquierda", "side__icon");
-            sideName = PaseoUiKit.Text("", "side__name " + PaseoUiKit.Title);
-            sideIconRight = PaseoUiKit.Icon("derecha", "side__icon");
-            sideTag.Add(sideIconLeft);
-            sideTag.Add(sideName);
-            sideTag.Add(sideIconRight);
-            Root.Add(sideTag);
+            // Looking elsewhere: which way the building is. Small, see-through and still a way to its years.
+            away = PaseoUiKit.Button(() => PlateTapped?.Invoke(), "away", "fuera-de-vista");
+            awayLeft = PaseoUiKit.Icon("izquierda", "away__icon");
+            awayUp = PaseoUiKit.Icon("arriba", "away__icon");
+            awayName = PaseoUiKit.Text("", "away__name " + PaseoUiKit.Cond);
+            awayRight = PaseoUiKit.Icon("derecha", "away__icon");
+            away.Add(awayLeft);
+            away.Add(awayUp);
+            away.Add(awayName);
+            away.Add(awayRight);
+            Root.Add(away);
 
             help = PaseoUiKit.Button(() => HelpRequested?.Invoke(), "help", "ayuda");
             var mark = PaseoUiKit.Box("help__circle");
@@ -136,16 +131,11 @@ namespace AncorRA.AR
                 signs.Add(sign);
             }
             chooser.Add(signs);
-            history = PaseoUiKit.BlueButton("Historia del edificio", () => HistoryRequested?.Invoke(), "historia");
-            history.AddToClassList("history-btn");
-            chooser.Add(history);
             Root.Add(chooser);
 
             // The building's sign: tap it to choose a year.
             plate = PaseoUiKit.Button(() => PlateTapped?.Invoke(), "plate plate--name", "placa");
             plate.Add(PaseoUiKit.Shadow());
-            plateMark = PaseoUiKit.Anchor("plate__anchor");
-            plate.Add(plateMark);
             checkDisc = PaseoUiKit.Box("plate__check");
             checkDisc.Add(PaseoUiKit.Icon("listo", "plate__check-icon"));
             plate.Add(checkDisc);
@@ -159,8 +149,16 @@ namespace AncorRA.AR
             plate.Add(words);
             chevron = PaseoUiKit.Icon("arriba", "plate__chevron");
             plate.Add(chevron);
-            PaseoUiKit.Screws(plate);
             Root.Add(plate);
+
+            // A second sign beside it, in cream: two signs, two things to do.
+            history = PaseoUiKit.Button(() => HistoryRequested?.Invoke(), "history", "historia");
+            history.Add(PaseoUiKit.Shadow());
+            // Its own layer: the shadow under it would dull the cream.
+            history.Add(PaseoUiKit.Box("fill history__plate"));
+            history.Add(PaseoUiKit.Icon("libro", "history__icon"));
+            history.Add(PaseoUiKit.Text(PaseoUiKit.Upper("Historia"), "history__label " + PaseoUiKit.Cond));
+            Root.Add(history);
 
             // The sign that only says something; it grows with its text.
             message = PaseoUiKit.Box("msg", "aviso");
@@ -169,6 +167,11 @@ namespace AncorRA.AR
             swingAnchor = PaseoUiKit.Anchor("plate__anchor");
             messagePlate.Add(swingAnchor);
             PaseoMotion.Swing(swingAnchor);
+            raise = PaseoUiKit.Box("plate__raise");
+            var up = PaseoUiKit.Icon("flecha-arriba", "plate__raise-icon");
+            raise.Add(up);
+            PaseoMotion.Bob(up, 6f, 1.8f);
+            messagePlate.Add(raise);
             spinnerBox = PaseoUiKit.Box("plate__spinner");
             spinnerBox.Add(new PaseoSpinner());
             spinnerBox.Add(PaseoUiKit.Anchor("plate__spinner-anchor"));
@@ -193,7 +196,7 @@ namespace AncorRA.AR
             bubble.Add(PaseoUiKit.Box("hint__tip"));
             bubble.Add(PaseoUiKit.Text(HintText, "hint__text " + PaseoUiKit.Title));
             hint.Add(bubble);
-            PaseoMotion.Bob(bubble, 8f, 1.6f);
+            PaseoMotion.Bob(bubble, 5f, 2.4f);
             Root.Add(hint);
 
             travel = PaseoUiKit.Box("fill", "viaje");
@@ -215,7 +218,7 @@ namespace AncorRA.AR
             toastRow.Add(toast);
             Root.Add(toastRow);
 
-            PaseoUiKit.Fades(help, plate, message, chooser, travel, tags, hint, cornerFrame, upArrow, sideTag, toast, history,
+            PaseoUiKit.Fades(help, plate, message, chooser, travel, tags, hint, cornerFrame, away, toast, history,
                 mapButton, words, said);
             foreach (var element in new[] { chooser, travel, tags, cornerFrame, words, said })
                 element.AddToClassList("fx-fade");
@@ -238,8 +241,8 @@ namespace AncorRA.AR
             PaseoUiKit.Place(message, left: s.PlateLeft, bottom: s.PlateBottom, width: s.PlateWidth);
             plate.EnableInClassList("plate--narrow", s.Land && s.Width < 700f);
 
-            upArrow.style.top = Mathf.Round(s.Height * (s.Land ? 0.2f : 0.33f));
-            sideTag.style.top = Mathf.Round(s.Height * 0.42f);
+            PaseoUiKit.Place(history, left: s.PlateLeft + s.PlateWidth - HistoryWidth, bottom: s.PlateBottom,
+                width: HistoryWidth, height: s.PlateHeight);
             PaseoUiKit.Place(hint, left: s.PlateLeft, bottom: s.PlateBottom + s.PlateHeight + 14f, width: s.PlateWidth);
             var row = toast.parent;
             PaseoUiKit.Place(row, left: s.EdgeLeft, right: s.EdgeRight, top: s.EdgeTop + 62f);
@@ -271,8 +274,6 @@ namespace AncorRA.AR
         void ArrangeSigns()
         {
             var s = screen;
-            // Upright it crowns the signpost, centred like it; lying down the signpost is aside and it keeps the corner.
-            PaseoUiKit.Place(history, left: s.Land ? s.EdgeLeft : (s.Width - 290f) * 0.5f, top: s.EdgeTop, width: 290f, height: 56f);
             float height, gap, width, total;
             if (s.Land)
             {
@@ -301,7 +302,12 @@ namespace AncorRA.AR
             PaseoUiKit.Place(pole, left: width * 0.5f - 5f, top: -20f, bottom: s.Land ? -60f : -40f);
         }
 
-        /// <summary>The state of the search and the building it speaks of.</summary>
+        const float HistoryWidth = 82f, HistoryGap = 8f;
+
+        /// <summary>
+        /// The state of the search and the building it speaks of. <paramref name="turn"/> is where that building is when it
+        /// is out of the picture: -1 to the left, 1 to the right, 0 above.
+        /// </summary>
         public void Show(PaseoGuideState state, string buildingName, int turn = 1)
         {
             bool changed = state != State || (buildingName ?? "") != building || turn != direction;
@@ -312,11 +318,13 @@ namespace AncorRA.AR
                 Refresh();
         }
 
-        /// <summary>Whether there is a description to open from the signpost.</summary>
+        /// <summary>Whether there is a description to open from the building's sign.</summary>
         public void SetHistoryAvailable(bool available)
         {
+            if (hasHistory == available)
+                return;
             hasHistory = available;
-            PaseoUiKit.SetHidden(history, !available);
+            Refresh();
         }
 
         public void SetEpoch(PaseoEpoch epoch)
@@ -418,17 +426,19 @@ namespace AncorRA.AR
             while (tagButtons.Count < items.Count)
             {
                 int index = tagButtons.Count;
-                var button = PaseoUiKit.TextButton("", () => BuildingTapped?.Invoke(tagIds[index]), "tag " + PaseoUiKit.Title);
-                button.Add(PaseoUiKit.Box("tag__rule"));
+                var button = PaseoUiKit.TextButton("", () => BuildingTapped?.Invoke(tagIds[index]), "tag " + PaseoUiKit.Cond);
+                PaseoUiKit.Fades(button);
+                button.AddToClassList("fx-fade");
+                PaseoUiKit.SetHidden(button, true);
                 tagButtons.Add(button);
                 tagIds.Add("");
                 tagNames.Add(null);
                 tags.Add(button);
             }
-            float width = Mathf.Min(172f, screen.Width * 0.44f);
             if (spots.Length < items.Count) spots = new Rect[items.Count];
             for (int i = 0; i < items.Count; i++)
             {
+                float width = Mathf.Clamp(34f + 9.5f * (items[i].Name?.Length ?? 0), 64f, screen.Width * 0.5f);
                 float left = Mathf.Clamp(items[i].Position.x - width * 0.5f, screen.EdgeLeft, screen.Width - screen.EdgeRight - width);
                 float top = Mathf.Clamp(items[i].Position.y - 58f, screen.EdgeTop + 60f, screen.Height - screen.PlateBottom - screen.PlateHeight - 60f);
                 spots[i] = new Rect(left, top, width, 48f);
@@ -445,9 +455,8 @@ namespace AncorRA.AR
                 if (tagNames[i] != item.Name)
                 {
                     tagNames[i] = item.Name;
-                    tagButtons[i].text = PaseoUiKit.Upper(item.Name);
+                    tagButtons[i].text = item.Name;
                 }
-                tagButtons[i].EnableInClassList("tag--on", item.Selected);
                 PaseoUiKit.Place(tagButtons[i], left: spots[i].x, top: spots[i].y, width: spots[i].width, height: spots[i].height);
             }
         }
@@ -482,18 +491,8 @@ namespace AncorRA.AR
             }
         }
 
-        public bool Picking { get; private set; }
-
-        /// <summary>Two or more buildings share the picture: the sign asks to choose.</summary>
-        public void SetPicking(bool picking)
-        {
-            if (Picking == picking)
-                return;
-            Picking = picking;
-            Refresh();
-        }
-
-        internal void SetDirectionsHidden(bool value)
+        /// <summary>Other marks over the picture (the names, the way back) step aside, as while the train passes.</summary>
+        public void SetDirectionsHidden(bool value)
         {
             if (directionsHidden == value) return;
             directionsHidden = value;
@@ -502,36 +501,38 @@ namespace AncorRA.AR
 
         void Refresh()
         {
-            bool located = State is PaseoGuideState.Found or PaseoGuideState.Located;
+            bool named = Named, off = State == PaseoGuideState.OffScreen;
             bool travelling = Travelling;
             bool open = ChooserOpen && !suppressed;
             bool calm = !suppressed && !travelling;
 
             PaseoUiKit.SetHidden(help, suppressed || travelling || open);
-            PaseoUiKit.SetHidden(plate, !(calm && (located || open)));
-            PaseoUiKit.SetHidden(message, !(calm && !located && !open));
+            PaseoUiKit.SetHidden(plate, !(calm && (named || open)));
+            PaseoUiKit.SetHidden(message, !(calm && !named && !off && !open));
             PaseoUiKit.SetHidden(chooser, !open || travelling);
             PaseoUiKit.SetHidden(travel, !travelling || suppressed);
-            PaseoUiKit.SetHidden(tags, directionsHidden || !(calm && !open && located));
+            PaseoUiKit.SetHidden(tags, directionsHidden || !(calm && !open && named));
             PaseoUiKit.SetHidden(hint, !(calm && !open && hintVisible && State == PaseoGuideState.Located));
 
             bool frame = calm && !open && State is PaseoGuideState.Searching or PaseoGuideState.TakingLong
-                or PaseoGuideState.Recognizing or PaseoGuideState.Lost or PaseoGuideState.Found or PaseoGuideState.StepBack;
+                or PaseoGuideState.Recognizing or PaseoGuideState.Lost or PaseoGuideState.Found;
             // Lying down there is no room for both the frame and the help with its button.
             frame &= !(screen.Land && State == PaseoGuideState.TakingLong);
             PaseoUiKit.SetHidden(cornerFrame, !frame);
             PlaceCorners();
             foreach (var corner in corners)
                 corner.EnableInClassList("corner--found", State == PaseoGuideState.Found);
-            PaseoUiKit.SetHidden(upArrow, directionsHidden || !(calm && State == PaseoGuideState.LookUp));
-            PaseoUiKit.SetHidden(sideTag, directionsHidden || !(calm && State == PaseoGuideState.OffScreen));
-            if (State == PaseoGuideState.OffScreen)
+            PaseoUiKit.SetHidden(away, directionsHidden || !(calm && off && !open));
+            if (off)
             {
-                sideName.text = PaseoUiKit.Upper(building);
-                PaseoUiKit.SetHidden(sideIconLeft, direction > 0);
-                PaseoUiKit.SetHidden(sideIconRight, direction < 0);
-                sideTag.style.right = direction > 0 ? screen.EdgeRight : new StyleLength(StyleKeyword.Auto);
-                sideTag.style.left = direction < 0 ? screen.EdgeLeft : new StyleLength(StyleKeyword.Auto);
+                awayName.text = building;
+                PaseoUiKit.SetHidden(awayLeft, direction >= 0);
+                PaseoUiKit.SetHidden(awayRight, direction <= 0);
+                PaseoUiKit.SetHidden(awayUp, direction != 0);
+                // At the side to turn to, at the height of the sign it stands for.
+                PaseoUiKit.Place(away, left: direction < 0 ? screen.EdgeLeft : null, right: direction > 0 ? screen.EdgeRight : null,
+                    bottom: screen.PlateBottom, height: 52f);
+                away.style.alignSelf = Align.Center;
             }
 
             // Building sign.
@@ -539,14 +540,19 @@ namespace AncorRA.AR
             name.text = PaseoUiKit.Upper(building);
             bool found = State == PaseoGuideState.Found && !open;
             line.text = found ? FoundLine
-                : Picking && !open ? PickLine
+                : State == PaseoGuideState.StepBack && !open ? StepBackLine
                 : Epoch == PaseoEpoch.Actualidad ? TodayLine
                 : $"{PaseoEpochs.Label(Epoch)} · {IllustrativeNote}";
-            PaseoUiKit.SetHidden(plateMark, found);
             PaseoUiKit.SetHidden(checkDisc, !found);
             PaseoUiKit.SetHidden(chevron, found);
             // With no arrow at the far side, what is left stands in the middle.
             plate.EnableInClassList("plate--centred", found);
+            bool told = hasHistory && !found;
+            PaseoUiKit.SetHidden(history, !(told && calm && (named || open)));
+            // The blue sign makes room for the cream one.
+            float width = screen.PlateWidth - (told ? HistoryWidth + HistoryGap : 0f);
+            plate.style.width = width;
+            hint.style.width = width;
             chevron.EnableInClassList("icon--arriba", !open);
             chevron.EnableInClassList("icon--abajo", open);
 
@@ -556,16 +562,14 @@ namespace AncorRA.AR
                 PaseoGuideState.TakingLong => ("¿No aparece?", "Muestra toda la fachada,\nde día y desde la vereda."),
                 PaseoGuideState.LookUp => ("Levanta el teléfono", "Apunta a la fachada,\na la altura del pecho."),
                 PaseoGuideState.Recognizing => ("Casi listo", "Quédate quieto un momento."),
-                PaseoGuideState.Lost => ("Se perdió el edificio", "Apunta otra vez a su fachada."),
-                PaseoGuideState.StepBack => ("Aléjate un poco", "Tiene que verse\nla fachada completa."),
-                PaseoGuideState.OffScreen => (direction > 0 ? "Gira a la derecha" : "Gira a la izquierda", "El edificio quedó\nfuera de la vista."),
+                PaseoGuideState.Lost => ("Búscalo otra vez", "Apunta de nuevo a la fachada."),
                 _ => ("Apunta a un edificio", "Desde la vereda.\nMueve el teléfono despacio.")
             };
             headline.text = PaseoUiKit.Upper(head);
             detail.text = text;
-            messagePlate.EnableInClassList("plate--red", State == PaseoGuideState.Lost);
             PaseoUiKit.SetHidden(spinnerBox, State != PaseoGuideState.Recognizing);
-            PaseoUiKit.SetHidden(swingAnchor, State == PaseoGuideState.Recognizing);
+            PaseoUiKit.SetHidden(raise, State != PaseoGuideState.LookUp);
+            PaseoUiKit.SetHidden(swingAnchor, State is PaseoGuideState.Recognizing or PaseoGuideState.LookUp);
             PaseoUiKit.SetHidden(mapButton, State != PaseoGuideState.TakingLong);
             // New words in a sign that stays on screen fade in instead of jumping.
             if (shownName != name.text || shownLine != line.text)
