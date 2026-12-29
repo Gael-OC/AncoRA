@@ -1,0 +1,33 @@
+AncoRA Campus Offline — componentes y recursos
+
+XFeat, código y pesos verlab/accelerated_features, commit
+e92685f57f8318b18725c5c8c0bd28c7fe188d9a, weights/xfeat.pt.
+Apache-2.0. Pesos MODIFICADOS por AncoRA (diciembre de 2026): descriptores y
+fiabilidad reentrenados con fotografías del campus; el detector de puntos no cambia
+(Tools/LocalizacionOffline/refuerzo/afinar.py, que también exporta el ONNX).
+https://github.com/verlab/accelerated_features/tree/e92685f57f8318b18725c5c8c0bd28c7fe188d9a
+
+ONNX Runtime Android 1.22.0, Microsoft, MIT.
+https://github.com/microsoft/onnxruntime/tree/v1.22.0
+
+OpenCV Android 4.12.0, Apache-2.0.
+https://github.com/opencv/opencv/tree/4.12.0
+
+Inter, SIL Open Font License 1.1, véase Inter-LICENSE.txt.
+https://github.com/rsms/inter
+
+Unity 6000.6, AR Foundation 6.5, URP y subsistemas XR distribuidos bajo
+los términos de Unity. ARCore Android distribuido por Google.
+https://unity.com/legal/terms-of-service
+https://developers.google.com/ar/develop/terms
+
+Texturas de fachada: Worn Plaster Wall, Concrete Wall 005, Red Brick y Wood Table 001,
+Poly Haven, CC0. https://polyhaven.com/license
+
+Cajas calibradas, materiales de época y modelos 3D PBR originales de AncoRA
+(Teología, Ciencias Básicas, X1 y EIC en 1950, 1980 y 2000; shader EdificioPBR).
+Mapa de puntos derivado de fotografías del levantamiento AncoRA (noviembre
+de 2026, reconstrucción SIFT incremental) y de diciembre de 2026.
+
+Logo de la Universidad Católica del Norte: marca de la universidad, usada con su permiso.
+No queda cubierto por la licencia Apache-2.0 del código.
