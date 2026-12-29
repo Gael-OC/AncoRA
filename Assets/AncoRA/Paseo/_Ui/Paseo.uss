@@ -1,5 +1,5 @@
 /*
- * Design «Enlozado» (Docs/DISENO-INTERFAZ.md): enamel street signs of the port. Blue #15447C, cream #F6F1E4, ink #14263D,
+ * Design «Enlozado» (Docs/DESARROLLO.md): enamel street signs of the port. Blue #15447C, cream #F6F1E4, ink #14263D,
  * signal yellow #F2B705, red #8A2F28. Signs use Barlow Condensed, reading text Barlow, the team screens Inter (orange
  * #FF9D4D on #141A22). Positions come from PaseoScreen in code; this file holds colours, type and sizes. A point is an
  * Android dp (PaseoScreen.Scale). The enamel pictures are drawn at 3 px per point, hence the slice scale.
