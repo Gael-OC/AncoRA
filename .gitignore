@@ -138,7 +138,7 @@ Thumbs.db
 /Assets/Plugins/Android/*.aar
 /Assets/Plugins/Android/*.aar.meta
 
-# Cuts of the campus cloud per building (Tools/RegistroDron/recortar_nube.js), regenerable from Campus.ply
+# Cuts of the campus cloud per building (older local files), regenerable from Campus.ply
 /Escenas/Campus/Campus-*.ply
 
 # Local validation output and machine-installed agent skills

@@ -38,7 +38,7 @@ Hace falta [Git](https://git-scm.com), Unity Hub y unos 15 GB libres.
 3. Abre la carpeta desde Unity Hub y elige Android como plataforma. La primera vez tarda varios minutos.
 4. En el menú, elige **AncoRA → Paseo → Compilar APK DEV**. La primera vez descarga dos librerías (OpenCV y ONNX Runtime) y
    comprueba que sean las correctas.
-5. El APK queda en `Builds/Android/Dev/AncoRA-Paseo-Dev.apk`.
+5. El APK queda en `Builds/Android/Dev/AncoRA-Paseo-Dev.apk`. [Cómo instalarlo](Docs/DESARROLLO.md#instalar).
 
 Todo lo demás viene en el repositorio, incluidos el mapa del campus y los modelos. Para hacerlo sin abrir el Editor, correr
 las pruebas o compilar la versión para el público, sigue [Docs/DESARROLLO.md](Docs/DESARROLLO.md).

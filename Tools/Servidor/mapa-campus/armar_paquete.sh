@@ -101,7 +101,7 @@ if [ -n "$rutas_malas" ]; then
 fi
 
 n="$(find "$P/fotos" -type l -o -type f | wc -l | tr -d ' ')"
-bytes="$(find -L "$P/fotos" -type f -print0 | xargs -0 stat -L -f %z | awk '{s+=$1} END {printf "%.0f", s}')"
+bytes="$(find -L "$P/fotos" -type f -print0 | xargs -0 wc -c | awk '$2 != "total" {s+=$1} END {printf "%.0f", s}')"
 gb="$(awk -v b="$bytes" 'BEGIN {printf "%.1f", b/1e9}')"
 echo "Paquete armado: $n fotos, $gb GB de fotos"
 
@@ -120,7 +120,7 @@ fi
 esperados="$(find -L "$P" -type f | wc -l | tr -d ' ')"
 en_zip="$(unzip -Z1 "$ZIP" | grep -vc '/$' || true)"
 [ "$esperados" = "$en_zip" ] || { echo "ERROR: el zip tiene $en_zip archivos y se esperaban $esperados" >&2; exit 1; }
-tam="$(stat -f %z "$ZIP")"
+tam="$(wc -c < "$ZIP" | tr -d ' ')"
 echo "Paquete: $ZIP  ($(du -h "$ZIP" | cut -f1), $en_zip archivos)"
 awk -v b="$tam" -v t="$TOPE_GB" 'BEGIN {if (b/1e9 > t) print "AVISO: el zip pasa de " t " GB"}'
 echo "SHA-256: $(shasum -a 256 "$ZIP" | cut -d' ' -f1)"

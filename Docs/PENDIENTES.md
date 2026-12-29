@@ -71,8 +71,8 @@ Funciona, pero conviene saberlo antes de cambiarlo:
 - Hay dos `Prepare`. `PaseoSetup.Prepare` hornea los modelos completos y `CampusOfflineBuild.Prepare`, que corre al compilar,
   les quita las caras ocultas. Las pruebas de caras ocultas esperan el resultado del segundo.
 - La versión y el código de Android están escritos en `CampusOfflineBuild.cs`.
-- El APK lleva los modelos de Blender de Ciencias Básicas, Teología y X1 aunque se vean las fachadas generadas. Solo sirven de
-  respaldo si el teléfono no admite el material.
+- El APK lleva los modelos de Blender de Ciencias Básicas, Teología y X1 aunque se vean las fachadas generadas. No basta con
+  borrarlos: cada fachada se pone sobre su modelo.
 - En `edificio.json`, `buscar`, `oculta`, `gps` y `campus.nube` no cambian nada en la app. La posición de la caja sale de los
   archivos de cajas; `campus.posicion` solo la usa `registrar_campus.py` como centro aproximado.
 - Quedan comprobaciones contra un SDK de localización anterior (`XR Space Campus`, archivos `.bytes`) y el símbolo

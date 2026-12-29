@@ -84,12 +84,13 @@ volver a preparar.
 
 - **«Hoy»** no dibuja nada: se ve la cámara.
 - **Ciencias Básicas, Teología y X1**, en las tres épocas, y **EIC en 1950** usan fachadas que el código genera en el teléfono
-  a la medida de la caja. Están en `PaseoPeriodBuilding`.
+  a la medida de la caja. Están en `PaseoPeriodBuilding`. La de EIC es más simple: no lleva el material con sombras y contacto.
+  La fachada reemplaza la malla de un modelo ya horneado, así que ese modelo de Blender tiene que existir.
 - **EIC en 1980 y 2000** usa modelos hechos en Blender.
 - Los modelos sobresalen de la caja 0,4 m por lado (`margenModelo`) para tapar el edificio real si la posición se corre un
   poco. Los techos de los tres edificios con fachada generada suben otros 25 cm.
 - `carasOcultas` quita de los modelos las caras que nadie ve desde el paseo. **Si el recorrido cambia y pasa por detrás de un
-  edificio, hay que sacar esa cara de la lista y volver a preparar.**
+  edificio, hay que sacar esa cara de la lista y volver a compilar.**
 - EIC solo aparece si fue el último edificio reconocido y la cámara está a 22 m o menos.
 
 Las fachadas son interpretaciones. Estas fotos guiaron materiales y proporciones; no muestran esos edificios:
@@ -110,7 +111,7 @@ Es un evento del recorrido, no un dato histórico del campus: el trazado y la lo
 
 - La vía mide 64 m. Baja desde el patio, dobla y sigue entre X1 y Teología. Está fija en `PaseoTrainPath`; si se mueven las
   cajas hay que revisarla.
-- La primera vez se llama apuntando dos segundos a un círculo. Si nadie apunta, pasa solo a los 20 s. Después vuelve cada 25 s.
+- La primera vez se llama apuntando dos segundos a un círculo. Si nadie apunta, pasa solo a los 20 s. Después espera 25 s entre una pasada y la siguiente.
 - Se desvanece si la cámara queda a menos de 1,65 m de la vía o si se pierde la posición.
 - El sonido lo sintetiza la app. No hay grabaciones.
 

@@ -14,13 +14,37 @@ En los ejemplos, `UNITY` es el programa instalado por Unity Hub. En macOS:
 export UNITY=/Applications/Unity/Hub/Editor/6000.6.0f1/Unity.app/Contents/MacOS/Unity
 ```
 
-En Windows usa `Tools\UnityBatch.ps1`, que recibe `-Mode tests` o `-Mode method -Method <método>`.
+En Windows usa `Tools\UnityBatch.ps1`. Busca Unity en `C:\Program Files\Unity\Hub\Editor\6000.6.0f1`; si está en otro lugar, cambia
+la ruta al inicio del script. Los registros quedan en `Logs\batch`. Para las pruebas:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File Tools\UnityBatch.ps1 -Mode tests
+```
+
+Para cualquier otro comando de esta guía, pasa el nombre que va después de `-executeMethod`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File Tools\UnityBatch.ps1 -Mode method -Method AncorRA.Editor.CampusOfflineBuild.BuildDevAndroid
+```
 
 **Cierra el Editor antes de usar la terminal.** Unity no abre dos veces el mismo proyecto.
 
 ## Antes de entregar un cambio
 
-1. **Pruebas.** Unos 4 a 7 minutos; deben pasar las 137. En el Editor: **Window → General → Test Runner → EditMode**.
+1. **Preparar la escena**, solo si cambiaron datos, cajas o modelos. Son dos comandos, en este orden:
+
+   ```bash
+   "$UNITY" -batchmode -quit -projectPath "$PWD" -buildTarget Android -executeMethod AncorRA.Editor.PaseoSetup.Prepare -logFile Logs/preparar.log
+   ```
+
+   ```bash
+   "$UNITY" -batchmode -quit -projectPath "$PWD" -buildTarget Android -executeMethod AncorRA.Editor.CampusOfflineBuild.Prepare -logFile Logs/preparar-app.log
+   ```
+
+   El primero hornea los modelos y arma la escena; es el mismo del menú **AncoRA → Paseo → Preparar escena del paseo**. El segundo
+   aplica las secciones de las cajas y quita las caras ocultas. Sin él falla una prueba. Compilar también lo ejecuta.
+
+2. **Pruebas.** Unos 4 a 7 minutos; deben pasar las 137. En el Editor: **Window → General → Test Runner → EditMode**.
 
    ```bash
    "$UNITY" -batchmode -projectPath "$PWD" -buildTarget Android -runTests -testPlatform EditMode -testResults Logs/pruebas.xml -logFile Logs/pruebas.log
@@ -28,12 +52,6 @@ En Windows usa `Tools\UnityBatch.ps1`, que recibe `-Mode tests` o `-Mode method 
 
    Sin `-quit` y sin `-nographics`: con el primero Unity se cierra antes de probar y con el segundo se saltan las que dibujan.
    No filtres por `AncorRA.Tests`: deja fuera parte de las pruebas.
-
-2. **Preparar la escena**, solo si cambiaron datos, cajas o modelos. También la valida.
-
-   ```bash
-   "$UNITY" -batchmode -quit -projectPath "$PWD" -buildTarget Android -executeMethod AncorRA.Editor.PaseoSetup.Prepare -logFile Logs/preparar.log
-   ```
 
 3. **Compilar.** DEV para el equipo y NORMAL para el público:
 
@@ -53,7 +71,7 @@ En Windows usa `Tools\UnityBatch.ps1`, que recibe `-Mode tests` o `-Mode method 
 
 5. **Probar en el campus.** Que compile no demuestra que los edificios calcen.
 
-Si cambiaste las herramientas del mapa, corre también sus pruebas:
+Si cambiaste las herramientas del mapa, corre también sus pruebas, con el [entorno de Python](MAPAS.md#preparar-el-computador) activado:
 
 ```bash
 python -m unittest discover -s Tools/LocalizacionOffline
@@ -62,6 +80,8 @@ python -m unittest discover -s Tools/LocalizacionOffline
 Compilar modifica la escena, los modelos recortados y `ProjectSettings`. Revisa `git diff` y guarda solo lo que querías cambiar.
 
 ### Instalar
+
+Activa la depuración USB en el teléfono, conéctalo y ejecuta:
 
 ```bash
 adb install -r Builds/Android/Dev/AncoRA-Paseo-Dev.apk
@@ -84,6 +104,7 @@ El número de versión se cambia en `CampusOfflineBuild.BuildProfile`.
 Se pueden instalar las dos en el mismo teléfono. Reglas:
 
 - Toda herramienta técnica o función a medias queda solo en DEV. La condición es `PaseoDebug.Enabled`; no inventes otra.
+  Los archivos que solo sirven al equipo van además dentro de `#if UNITY_EDITOR || DEVELOPMENT_BUILD`, para que no entren en NORMAL.
 - NORMAL no muestra botones sin acción, secciones vacías, «próximamente» ni datos de ejemplo. Si algo no está listo, no aparece.
 - Un botón invisible o un gesto secreto no es una separación: en NORMAL el código no debe crear la herramienta.
 - Los errores reales (sin cámara, sin ubicación, teléfono no compatible) sí se muestran, con una salida clara.
@@ -99,7 +120,7 @@ intento. Se detiene al salir, a los 20 minutos o a unos 240 MB, y se comparte co
 problema de terreno, porque después se puede repetir en el computador.
 
 `Tools/MedirRendimiento.py` mide consumo, cuadros por segundo y tiempos en un teléfono con la app DEV. El inicio del archivo
-explica los cuatro pasos. Mide sin cable y con la batería bajo 34 °C: entre corridas iguales hay ±0,4 W de diferencia.
+explica los cuatro pasos. La foto que usa por defecto es de un recorrido nuestro: con otro, indica una con `--foto`. Mide sin cable y con la batería bajo 34 °C: entre corridas iguales hay ±0,4 W de diferencia.
 
 ## Interfaz
 
@@ -108,7 +129,7 @@ La usan visitantes, muchos de ellos mayores. El diseño imita los letreros enloz
 - **Un mensaje a la vez**, en la placa de abajo. Se decide en `PaseoGuide.Decide`.
 - La cámara es la pantalla. Encima van solo la placa, «Ayuda» y las esquinas mientras busca.
 - Los textos nunca se tapan entre sí ni con dibujos. Son cortos y con palabras comunes.
-- Botones de 56 a 64 puntos de alto. Títulos de 29 a 34, textos de 19 a 30 y notas de 16 a 18.
+- Botones de 56 a 64 puntos de alto; enlaces y cerrar, 48. Títulos de 29 a 34, textos de 17 a 30 y notas de 16 a 18.
 - Nada técnico fuera de DEV.
 - Nada aparece ni desaparece de golpe: usa `PaseoUiKit.SetHidden`.
 - Coloca todo contra los márgenes de `PaseoScreen` (`EdgeLeft`, `EdgeRight`, `EdgeTop`, `EdgeBottom`), que cuentan la cámara
@@ -128,7 +149,7 @@ Letras: Barlow Condensed en letreros y botones, Barlow para leer, Inter en el pa
 **Ver las pantallas sin teléfono:** menú **AncoRA → Paseo → Vista previa de la interfaz (PNG)**. Deja todas en `Logs/ui-preview/`.
 Si pones ahí `fondo-vertical.jpg` y `fondo-horizontal.jpg`, las usa como imagen de cámara.
 
-Los fondos, placas, íconos y el ancla se dibujan con `python3 Tools/GenerarEnlozado.py` (necesita Google Chrome y Pillow). Cambia el
+Los fondos, placas, íconos y el ancla se dibujan con `python3 Tools/GenerarEnlozado.py` (necesita Pillow y Google Chrome; fuera de macOS, indica su ruta en la variable `CHROME`). Cambia el
 script, no los PNG.
 
 ## Textos y fachadas
@@ -139,6 +160,8 @@ script, no los PNG.
   `Interiores.jpg`, lo que se ve tras las ventanas, `Tools/InterioresBlender.py`. Se ejecutan desde la raíz con
   `blender --background --factory-startup --python <script>`.
 - **Modelos de Blender:** `Tools/ModelosBlender/`. Están las fuentes `.blend` y los scripts que las crean y exportan.
+  Teología 1950 se exporta aparte, con `export_teologia_1950_unity.py`. **Si vuelves a exportar un modelo que ya existe,** borra antes
+  sus mallas en `Assets/AncoRA/Paseo/_Modelos/` (`<Edificio>-<época>.asset` y su `.meta`): `Prepare` reutiliza las que encuentra.
 
 ## Problemas ya resueltos
 
