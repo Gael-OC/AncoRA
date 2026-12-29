@@ -21,8 +21,13 @@ los términos de Unity. ARCore Android distribuido por Google.
 https://unity.com/legal/terms-of-service
 https://developers.google.com/ar/develop/terms
 
+Texturas de fachada: Worn Plaster Wall, Concrete Wall 005, Red Brick y Wood Table 001,
+Poly Haven, CC0. https://polyhaven.com/license
+
 Cajas calibradas, materiales de época y modelos 3D PBR originales de AncoRA
 (Teología, Ciencias Básicas, X1 y EIC en 1950, 1980 y 2000; shader EdificioPBR).
 Mapa de puntos derivado de fotografías del levantamiento AncoRA (noviembre
-de 2026, reconstrucción SIFT incremental) y de diciembre de 2026. El logo UCN en la interfaz piloto
-requiere confirmación de uso institucional para distribución comercial.
+de 2026, reconstrucción SIFT incremental) y de diciembre de 2026.
+
+Logo de la Universidad Católica del Norte: marca de la universidad, usada con su permiso.
+No queda cubierto por la licencia Apache-2.0 del código.

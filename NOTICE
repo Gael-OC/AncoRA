@@ -1,0 +1,9 @@
+AncoRA
+Copyright 2026 Equipo AncoRA (autoría en el historial de Git)
+
+Código, modelos 3D de época, interfaz y mapa del campus de AncoRA, bajo la licencia Apache 2.0 (archivo LICENSE).
+
+La licencia no cubre:
+- El logo de la Universidad Católica del Norte, marca de la universidad, usado aquí con su permiso.
+- Los componentes de terceros, que conservan la suya: ver Assets/StreamingAssets/CampusOffline/TERCEROS.txt
+  y los archivos de licencia que están junto a cada recurso.
