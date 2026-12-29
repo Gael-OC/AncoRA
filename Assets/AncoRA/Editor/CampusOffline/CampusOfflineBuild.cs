@@ -289,6 +289,7 @@ namespace AncorRA.Editor
             var spec = SpecFor(profile);
             var apk = string.IsNullOrEmpty(apkOverride) ? spec.OutputApk : apkOverride;
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(apk)));
+            AndroidLibraries.Ensure();
             Prepare();
             PaseoIcon.Apply();
 
