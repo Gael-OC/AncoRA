@@ -1,0 +1,4 @@
+# Vistas previas y copias de Blender
+*.png
+*.blend1
+__pycache__/
