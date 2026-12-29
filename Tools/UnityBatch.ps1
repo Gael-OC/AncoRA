@@ -21,7 +21,9 @@ $outDir = Join-Path $project 'Logs\batch'
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $log = Join-Path $outDir "$Mode-$stamp.log"
-$unityArgs = @('-batchmode', '-nographics', '-projectPath', "`"$project`"", '-logFile', "`"$log`"")
+$unityArgs = @('-batchmode', '-buildTarget', 'Android', '-projectPath', "`"$project`"", '-logFile', "`"$log`"")
+# Some tests draw, so only the other modes run without graphics.
+if ($Mode -ne 'tests') { $unityArgs += '-nographics' }
 $results = $null
 switch ($Mode) {
     'compile' { $unityArgs += '-quit' }

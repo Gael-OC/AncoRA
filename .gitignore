@@ -144,3 +144,7 @@ Thumbs.db
 # Local validation output and machine-installed agent skills
 /output/
 /.codex/
+
+# Map tools output (Docs/MAPAS.md)
+/salida/
+/.venv/
