@@ -4,9 +4,8 @@ using UnityEngine;
 namespace AncorRA.AR
 {
     /// <summary>
-    /// The single virtual facade frame of the building pilot. It is a child of XR Space (never of one
-    /// campus anchor, so the same frame is shown across all localized facades. Width and height are real-world meters
-    /// measured by the team; position and rotation are set in the Editor with the transform gizmo.
+    /// The measured box of a building, child of AnclaCampus. Width and height are real metres measured by the team;
+    /// position and rotation come from the calibrated boxes (cajas-calibradas.json).
     /// Local +Z is the outward normal (towards the viewers), shown as a gizmo arrow.
     /// <para>
     /// With a depth greater than zero the same component draws a 3D box (edge bars plus six faces) centred on the
@@ -57,7 +56,6 @@ namespace AncorRA.AR
         public float DepthMeters => depthMeters;
         public bool IsBox => depthMeters >= MinBoxDepthMeters;
         public bool Solid => solid;
-        public bool HasSolidMaterial => solidMaterial != null;
         public bool PlacedByTeam => placedByTeam;
         public bool IsVisible => meshRenderer != null && meshRenderer.enabled;
         public bool OutlineOnly => outlineOnly || depthWireframe;

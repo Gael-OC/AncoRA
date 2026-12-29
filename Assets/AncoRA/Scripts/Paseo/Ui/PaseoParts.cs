@@ -24,10 +24,6 @@ namespace AncorRA.AR
         public static void Bob(VisualElement element, float points, float seconds) =>
             Loop(element, t => element.style.translate = new Translate(0f,
                 -points * 0.5f * (1f - Mathf.Cos(t * 2f * Mathf.PI / seconds))));
-
-        public static void Pulse(VisualElement element, float low, float seconds) =>
-            Loop(element, t => element.style.opacity =
-                Mathf.Lerp(low, 1f, 0.5f * (1f + Mathf.Cos(t * 2f * Mathf.PI / seconds))));
     }
 
     /// <summary>One arrow sign of the signpost of years: a plate pointing left or right with its rule.</summary>

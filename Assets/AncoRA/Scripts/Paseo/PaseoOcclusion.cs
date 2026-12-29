@@ -14,7 +14,7 @@ namespace AncorRA.AR
     public sealed class PaseoOcclusion : MonoBehaviour
     {
         // «2»: occlusion is now off by default; choices saved under the old key are not carried over.
-        const string Key = PaseoBoxStore.DefaultPrefix + "Oclusion2";
+        const string Key = "AncoRA.Paseo.v3.Oclusion2";
         static readonly int OnId = Shader.PropertyToID("_PaseoOcclusionOn");
         static readonly int DepthId = Shader.PropertyToID("_PaseoOcclusionDepth");
         static readonly int DisplayId = Shader.PropertyToID("_PaseoOcclusionDisplay");
@@ -91,17 +91,6 @@ namespace AncorRA.AR
         {
             preferred = mode;
             if (isActiveAndEnabled && manager != null) ApplyMode();
-        }
-
-        public void SetRange(float meters)
-        {
-            if (meters != 3f && meters != 5f && meters != 8f)
-                return;
-            RangeMeters = meters;
-            PlayerPrefs.SetFloat(Key + ".Distancia", meters);
-            PlayerPrefs.Save();
-            Shader.SetGlobalFloat(OnId, 0f);
-            Debug.Log($"[AncoRA Paseo] OCLUSION distancia={meters:F0}m");
         }
 
         void ApplyMode()

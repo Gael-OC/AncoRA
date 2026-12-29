@@ -12,8 +12,8 @@ namespace AncorRA.AR
     }
 
     /// <summary>
-    /// Camera look of an era. The colour part goes to a URP volume (PaseoSetup builds one profile per era); grain is URP
-    /// film grain; scratches, dust and flicker are drawn by the interface (PaseoFilmOverlay), driven by PaseoEpochFilter.
+    /// Camera look of an era. The colour part goes to a URP volume (one profile per era in _Materiales/Epocas); grain is URP
+    /// film grain. Scratches and flicker are part of the look, but nothing draws them today.
     /// </summary>
     public readonly struct PaseoEpochLook
     {

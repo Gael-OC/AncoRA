@@ -5,7 +5,7 @@ using UnityEngine.UIElements;
 namespace AncorRA.AR
 {
     /// <summary>
-    /// Pieces shared by the views of design «Enlozado» (enamel street signs, Docs/DISENO-INTERFAZ.md): text, boxes, the
+    /// Pieces shared by the views of design «Enlozado» (enamel street signs, Docs/DESARROLLO.md): text, boxes, the
     /// enamel plate, its screws and shadow, icons, the anchor and the two kinds of button. Colours, fonts and pictures live
     /// in Paseo.uss; positions are set by each view from a <see cref="PaseoScreen"/>.
     /// </summary>

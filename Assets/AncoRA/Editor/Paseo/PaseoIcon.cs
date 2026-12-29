@@ -10,10 +10,10 @@ namespace AncorRA.Editor
 {
     /// <summary>
     /// Assigns the Android launcher icon (design «Enlozado»: the cream anchor on a blue enamel plate; see
-    /// Docs/DISENO-INTERFAZ.md) from the two PNGs in <c>Assets/AncoRA/Paseo/_Icono</c>. Only the adaptive kind is set
+    /// Docs/DESARROLLO.md) from the two PNGs in <c>Assets/AncoRA/Paseo/_Icono</c>. Only the adaptive kind is set
     /// (background + foreground): Unity 6 marks the round and legacy kinds obsolete, and the app's minSdk is 26, where
     /// launchers use the adaptive icon. One source texture serves every size: Unity scales it at build time. Idempotent;
-    /// <c>PaseoSetup.BuildAndroidTo</c> and the campus build profiles call it.
+    /// <c>CampusOfflineBuild</c> calls it in both profiles.
     /// </summary>
     public static class PaseoIcon
     {

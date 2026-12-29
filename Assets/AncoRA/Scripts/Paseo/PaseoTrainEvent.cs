@@ -173,7 +173,7 @@ namespace AncorRA.AR
         }
     }
 
-    // Shared XR Space, Unity axes (east, up, north). See Docs/Tren1950.md.
+    // The train of 1950, in the campus frame with Unity axes (east, up, north). See Docs/ARQUITECTURA.md.
     internal sealed class PaseoTrainEvent
     {
         internal static readonly Vector3 Target = new(PaseoTrainPath.TargetEast, PaseoTrainPath.TargetHeight, PaseoTrainPath.TargetNorth);

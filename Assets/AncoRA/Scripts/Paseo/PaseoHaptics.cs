@@ -3,8 +3,7 @@ using UnityEngine;
 namespace AncorRA.AR
 {
     /// <summary>
-    /// Short touches of the vibration that go with the anchor (Docs/DISENO-INTERFAZ.md, «Fondeo»): a light tick at each
-    /// era mark, a firm one when it settles, a refusal when the building is lost. Uses the system haptics of the view
+    /// Short vibrations: a firm one when a building is found, a refusal when it is lost. Uses the system haptics of the view
     /// (no VIBRATE permission; respects the phone's «Vibración al tocar» setting). Does nothing outside Android.
     /// </summary>
     public static class PaseoHaptics

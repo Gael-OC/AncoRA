@@ -9,7 +9,7 @@ using UnityEngine.Rendering;
 
 namespace AncorRA.Editor
 {
-    /// <summary>2000 demo architecture and imported era models, baked in the Editor. Illustrative, not historical reconstructions.</summary>
+    /// <summary>Bakes the era models exported from Blender into meshes and materials. Illustrative, not historical reconstructions.</summary>
     internal static class PaseoBuildingModelBuilder
     {
         /// <summary>Flat colour with a fixed light, tested against the depth buffer (PaseoBloques.shader).</summary>
@@ -18,15 +18,7 @@ namespace AncorRA.Editor
         public const string PbrShaderName = "AncoRA/Paseo/EdificioPBR";
         const int Wall = 0, Trim = 1, Glass = 2, Roof = 3, Accent = 4;
 
-        public static Material[] CreateMaterials(string folder, Shader shader) => CreateMaterials(folder, shader,
-            new[] { "Estuco", "Marfil", "Ventanas", "Terracota", "Verde" },
-            new[]
-            {
-                new Color(0.91f, 0.83f, 0.67f), new Color(0.98f, 0.95f, 0.86f),
-                new Color(0.12f, 0.30f, 0.35f), new Color(0.65f, 0.25f, 0.13f), new Color(0.20f, 0.49f, 0.47f)
-            });
-
-        /// <summary>Original colours/textures from the supplied model of 1950 or 1980, or a per-building authored model.</summary>
+        /// <summary>Materials of the authored model of one building and era.</summary>
         public static Material[] CreateEpochMaterials(string folder, Shader shader, PaseoEpoch epoch, string buildingId = null)
         {
             Directory.CreateDirectory(folder);
@@ -34,30 +26,6 @@ namespace AncorRA.Editor
             foreach (var material in materials)
                 AssetDatabase.CreateAsset(material, $"{folder}/{material.name}.mat");
             return materials;
-        }
-
-        static Material[] CreateMaterials(string folder, Shader shader, string[] names, Color[] colors)
-        {
-            Directory.CreateDirectory(folder);
-            var materials = new Material[colors.Length];
-            for (int i = 0; i < colors.Length; i++)
-            {
-                // Same fixed-light shader as the walkers, in the opaque queue: buildings write depth before the park.
-                var material = new Material(shader) { name = names[i], renderQueue = (int)RenderQueue.Geometry };
-                material.SetColor("_BaseColor", colors[i]);
-                AssetDatabase.CreateAsset(material, $"{folder}/{names[i]}.mat");
-                materials[i] = material;
-            }
-            return materials;
-        }
-
-        public static Transform Build(Transform parent, string id, string style, Vector3 size, string folder, Material[] materials)
-        {
-            Directory.CreateDirectory(folder);
-            var mesh = CreateMesh(style, size);
-            mesh.name = $"Edificio demo {id}";
-            AssetDatabase.CreateAsset(mesh, $"{folder}/{id}.asset");
-            return Place(parent, $"Edificio low poly {id}", mesh, size, materials);
         }
 
         /// <summary>The 1950, 1980 or 2000 authored PBR model of a building: same box, same normalization, its own mesh asset.</summary>
@@ -85,7 +53,7 @@ namespace AncorRA.Editor
             return model.transform;
         }
 
-        // Geometry is authored in metres, then normalized around the measured box centre. Resizing in the field only scales it.
+        // Plain building without an authored model. Only its tests use it today. Geometry is authored in metres, then normalized around the measured box centre. Resizing in the field only scales it.
         internal static Mesh CreateMesh(string style, Vector3 size)
         {
             if (style != "academico" && style != "pabellon" && style != "clasico")

@@ -5,10 +5,9 @@ using UnityEngine.Rendering.Universal;
 namespace AncorRA.AR
 {
     /// <summary>
-    /// The camera look of the era on show. One global URP volume per era (built by PaseoSetup.Prepare from
-    /// PaseoEpochs.Look); an era change crossfades their weights over the same time as the models. The film wear
-    /// (scratches, dust, flicker) is not post-processing: the interface draws it (PaseoFilmOverlay) from
-    /// <see cref="Scratches"/> and <see cref="Flicker"/>. Post-processing is switched off while no volume weighs anything.
+    /// The camera look of the era on show. One global URP volume per era, already in the scene; an era change crossfades
+    /// their weights over the same time as the models. Post-processing is switched off while no volume weighs anything.
+    /// <see cref="Scratches"/> and <see cref="Flicker"/> follow the look, but nothing draws them today.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class PaseoEpochFilter : MonoBehaviour
@@ -26,7 +25,6 @@ namespace AncorRA.AR
         public PaseoEpoch Epoch => to;
         public float Scratches { get; private set; }
         public float Flicker { get; private set; }
-        public Volume VolumeFor(PaseoEpoch epoch) => volumes != null && (int)epoch < volumes.Length ? volumes[(int)epoch] : null;
 
         /// <summary>Editor setup (PaseoSetup.Prepare).</summary>
         public void Configure(Volume[] eraVolumes, UniversalAdditionalCameraData camera)

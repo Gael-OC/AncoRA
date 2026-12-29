@@ -103,7 +103,6 @@ namespace AncorRA.AR
         /// <summary>The model registered for that era only (no fallback), for validation.</summary>
         public Transform OwnEpochModel(PaseoEpoch value) =>
             epochModels != null && (int)value < epochModels.Length ? epochModels[(int)value] : null;
-        public bool DiagnosticBoxShown => showDiagnosticBox;
 
         bool boxForTeamOnly;
 
