@@ -1,9 +1,8 @@
-# Mapa del campus — script grande para el servidor (diseño, 13-nov-2026)
+# Mapa del campus: diseño del paquete para el servidor
 
-Implementa el «Paso 2» de `Docs/PLAN-2026-11-09.md` §7 con lo decidido el 13-nov: el profesor lo corre de noche **con la GPU entera
-libre** (RTX 6000 Ada, 48 GB) y sin límite de tiempo; **calidad máxima**, métodos complejos, más puntos por foto, todo revisado con
-las marcas medidas. Se entrega como paquete autónomo (`correr.sh` único, entorno fijado con hashes, retoma si se corta, siempre
-devuelve un zip). Licencias: solo lo vendible (plan §11).
+Reconstruye el campus en 3D a partir de unas 2 950 fotos, en una máquina Linux con GPU NVIDIA. Es un paquete autónomo:
+un solo `correr.sh`, entorno fijado con hashes, retoma si se corta y siempre deja un zip. Solo usa programas y pesos con
+licencia que permite uso comercial. Cómo se usa: `LEEME.txt`. Qué se hace con el resultado: `Docs/MAPAS.md`.
 
 ## Datos de entrada (todo junto)
 
@@ -15,8 +14,7 @@ devuelve un zip). Licencias: solo lo vendible (plan §11).
 | `dron1111` | DJI Mini 5 Pro (FC9313) 11-nov: dron en la mano + vuelo bajo; sin las de `notas`, la cara y las oscuras | ~855 | 4096×2304 |
 | `dron1028` | mismo dron, 28-oct: vuelos oblicuo y grilla/órbitas (en 4:3, **otra cámara lógica** que `dron1111`) | 234 | 4096×3072 |
 
-Total ≈ 2 950 fotos. Fuente: `~/Downloads/Capturas 11 de noviembre/ordenado/` (+ `clasificacion.csv`) y
-`~/Downloads/ancora-prueba-dron-2026-10-28/fotos/`. Las fotos de teléfono **no traen GPS**; las del dron sí. Cada cámara = una cámara
+Total ≈ 2 950 fotos. No están en Git: ver `Docs/MAPAS.md`. Las fotos de teléfono **no traen GPS**; las del dron sí. Cada cámara = una cámara
 COLMAP (`--ImageReader.single_camera_per_folder 1`), así que las carpetas se **aplanan** (nada anidado dentro de `fotos/<camara>/`) y
 los nombres llevan `<edificio>__<clase>__<original>.jpg` (solo ASCII).
 
@@ -86,7 +84,7 @@ fotos/<camara>/*.jpg
 
 Sobre el servidor: `bash correr.sh` (retoma si se corta; `nohup bash correr.sh > consola.txt 2>&1 &` para dejarlo toda la noche).
 
-## Módulos (dueño → archivo)
+## Módulos
 
 - **Marcas y métrica**: `ancora_mapa/colmap_io.py`, `marcas.py`, `metrica.py`, `georef.py`.
 - **Catálogo y paquete**: `Tools/Servidor/mapa-campus/armar_paquete.sh` + `ancora_mapa/catalogo.py`.
@@ -100,10 +98,7 @@ Sobre el servidor: `bash correr.sh` (retoma si se corta; `nohup bash correr.sh >
   para lo demás. Nada de `hloc` ni `pycolmap` (se usa el CLI de COLMAP 4.2.1 para todo lo que toca bases y modelos).
 - Comentarios del código en inglés; mensajes y logs en español. Cada comando escribe un archivo `listo` o un JSON de estado, y se puede relanzar.
 - Cada pieza tiene pruebas chicas con `pytest` que corren en el Mac **sin GPU y sin las fotos completas** (datos sintéticos o 6–10 fotos reales).
-- COLMAP de pruebas en el Mac: `/private/tmp/claude-501/-Users-gael-Documents-GitHub-AncoRA/c4169bf7-9ba3-4d38-8a09-3d9d1b7b766e/scratchpad/colmap-mac/bin/colmap`
-  (4.2.1, CPU: usar `--FeatureExtraction.use_gpu 0 --FeatureMatching.use_gpu 0`). Python de pruebas:
-  `/private/tmp/claude-501/-Users-gael--claude-spares-spare-uNZMhb/b59f7575-27d5-4b88-81cb-1d5409ebb8fc/scratchpad/venv/bin/python` (numpy, scipy,
-  opencv-contrib, h5py, torch CPU, kornia, pytest, Pillow).
+- Para probar sin GPU: COLMAP 4.2.1 en CPU, con `--FeatureExtraction.use_gpu 0 --FeatureMatching.use_gpu 0`.
 - Nunca poner claves, tokens ni fotos en Git (repo público). Las fotos nunca se copian al repo.
 
 ## Contratos entre módulos (no cambiar sin avisar)

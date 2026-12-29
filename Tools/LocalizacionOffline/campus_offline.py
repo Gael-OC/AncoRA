@@ -2,12 +2,14 @@
 import argparse
 import base64
 from collections import Counter, defaultdict
+import contextlib
 import csv
 import hashlib
 import itertools
 import json
 from pathlib import Path
 import shutil
+import socket
 import tempfile
 import time
 
@@ -16,7 +18,6 @@ import numpy as np
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
-from caracteristicas import no_network
 from colmap_campus import SECTORS, OBSERVATION, cameras, image_records, point_records, pose, walk_catalog
 from exportar_onnx import XFEAT_REVISION
 from geometria import estimate_pose
@@ -24,6 +25,18 @@ from geometria import estimate_pose
 WIDTH, HEIGHT, TOP_K, DIM = 640, 480, 1800, 64
 VERSION = 1
 MATCHER = cv2.BFMatcher(cv2.NORM_L2)
+
+
+@contextlib.contextmanager
+def no_network():
+    connect, connect_ex = socket.socket.connect, socket.socket.connect_ex
+    def blocked(*args, **kwargs):
+        raise RuntimeError("Estos comandos trabajan sin red.")
+    socket.socket.connect = socket.socket.connect_ex = blocked
+    try:
+        yield
+    finally:
+        socket.socket.connect, socket.socket.connect_ex = connect, connect_ex
 
 
 def sha(path):

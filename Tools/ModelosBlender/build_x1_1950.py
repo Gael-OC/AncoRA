@@ -1,6 +1,6 @@
 """
 AncoRA - X1 1950: Antigua Bodega / Estacion Ferroviaria de Coquimbo
-Pairs directly with the 1950 steam train running between X1 and Teologia (Docs/Tren1950.md).
+Pairs directly with the 1950 steam train running between X1 and Teologia (Docs/ARQUITECTURA.md).
 Target box (X1/edificio.json 27.2x4.7x9.4 + 0.4 m margin):
   W = 28.0 m, D = 10.2 m, H = 5.1 m (eaves). Front = -Y in Blender -> +Z in Unity.
 """

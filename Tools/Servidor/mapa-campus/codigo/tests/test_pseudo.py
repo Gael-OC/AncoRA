@@ -1,13 +1,14 @@
 """Tests of `pseudo`: pure logic with synthetic models, plus a REAL small reconstruction (about 60 phone photos shrunk to 1200 px,
 SIFT on CPU + exhaustive matcher + mapper of the Mac COLMAP) that validates the COLMAP 4.2.1 CLI commands used
 (image_deleter -> point_triangulator -> image_registrator). The real part is skipped when COLMAP or the photos are not available.
-The reconstruction is cached in $ANCORA_TEST_CACHE (default: the session scratchpad) so it is built only once."""
+The reconstruction is cached in $ANCORA_TEST_CACHE (default: the temporary folder) so it is built only once; $ANCORA_FOTOS_PRUEBA is the folder with the photos."""
 import csv
 import json
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 
 import numpy as np
 import pytest
@@ -15,11 +16,8 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from ancora_mapa import colmap_io, elegir, pseudo  # noqa: E402
 
-PHOTOS = "/Users/gael/Downloads/Capturas 11 de noviembre/ordenado/15t/TEO/cerca"
-COLMAP_MAC = ("/private/tmp/claude-501/-Users-gael-Documents-GitHub-AncoRA/c4169bf7-9ba3-4d38-8a09-3d9d1b7b766e/scratchpad/"
-              "colmap-mac/bin/colmap")
-CACHE = os.environ.get("ANCORA_TEST_CACHE") or ("/private/tmp/claude-501/-Users-gael--claude-spares-spare-uNZMhb/"
-                                                "b59f7575-27d5-4b88-81cb-1d5409ebb8fc/scratchpad/cache-pseudo")
+PHOTOS = os.environ.get("ANCORA_FOTOS_PRUEBA", "")
+CACHE = os.environ.get("ANCORA_TEST_CACHE") or os.path.join(tempfile.gettempdir(), "ancora-pseudo")
 N_PHOTOS = 60
 
 
@@ -127,15 +125,15 @@ def test_failure_does_not_break(tmp_path, monkeypatch):
 # ----------------------------------------------------------------------------- real reconstruction (COLMAP CLI)
 
 def _colmap():
-    exe = os.environ.get("ANCORA_COLMAP") or COLMAP_MAC
-    return exe if os.path.isfile(exe) else None
+    exe = os.environ.get("ANCORA_COLMAP") or shutil.which("colmap")
+    return exe if exe and os.path.isfile(exe) else None
 
 
 @pytest.fixture(scope="module")
 def real(monkeypatch_module=None):
     exe = _colmap()
     if exe is None or not os.path.isdir(PHOTOS):
-        pytest.skip("hace falta COLMAP de pruebas y las fotos de 15t/TEO/cerca")
+        pytest.skip("hacen falta COLMAP y ANCORA_FOTOS_PRUEBA (carpeta con fotos)")
     os.environ["ANCORA_COLMAP"] = exe
     from PIL import Image as PILImage
     root = os.path.join(CACHE, "real")

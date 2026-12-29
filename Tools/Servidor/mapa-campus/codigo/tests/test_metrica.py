@@ -13,10 +13,6 @@ from ancora_mapa import colmap_io, metrica  # noqa: E402
 import synth_colmap as sc  # noqa: E402
 
 CONTROL = os.path.join(HERE, "..", "..", "control", "marcas.json")
-COLMAP_MAC = ("/private/tmp/claude-501/-Users-gael-Documents-GitHub-AncoRA/b59f7575-27d5-4b88-81cb-1d5409ebb8fc/"
-              "scratchpad/colmap-mac/bin/colmap")
-if not os.environ.get("ANCORA_COLMAP") and not shutil.which("colmap") and os.path.isfile(COLMAP_MAC):
-    os.environ["ANCORA_COLMAP"] = COLMAP_MAC
 HAVE_COLMAP = bool(os.environ.get("ANCORA_COLMAP") or shutil.which("colmap"))
 
 

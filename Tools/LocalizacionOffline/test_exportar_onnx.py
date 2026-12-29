@@ -25,7 +25,7 @@ class ExportarOnnxTest(unittest.TestCase):
             exportar_onnx.XFEAT_DIR = Path(tempfile.gettempdir()) / "no-existe-xfeat"
             with self.assertRaises(exportar_onnx.FaltaDependencia) as contexto:
                 exportar_onnx.comprobar_origen()
-            self.assertIn("preparar", str(contexto.exception))
+            self.assertIn("git checkout", str(contexto.exception))
         finally:
             exportar_onnx.XFEAT_DIR = original
 

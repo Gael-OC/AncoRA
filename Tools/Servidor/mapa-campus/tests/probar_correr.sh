@@ -5,7 +5,7 @@
 # Uso: bash tests/probar_correr.sh      Env: PY_PRUEBAS=<python con numpy, scipy, h5py, cv2, torch, kornia, PIL>  TMP_PRUEBAS=<carpeta de trabajo>
 set -uo pipefail
 AQUI="$(cd "$(dirname "$0")/.." && pwd)"
-PYP="${PY_PRUEBAS:-/private/tmp/claude-501/-Users-gael-Documents-GitHub-AncoRA/b59f7575-27d5-4b88-81cb-1d5409ebb8fc/scratchpad/venv/bin/python}"
+PYP="${PY_PRUEBAS:-python3}"
 BASE="${TMP_PRUEBAS:-$(mktemp -d)}/mecanica"
 rm -rf "$BASE"; mkdir -p "$BASE"
 FALLAS=0

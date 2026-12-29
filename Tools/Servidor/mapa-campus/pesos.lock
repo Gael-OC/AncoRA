@@ -2,7 +2,7 @@
 # Formato: una linea por archivo, campos separados por " | ":
 #   nombre (= nombre del archivo en la carpeta de pesos) | sha256 | tamano en bytes | licencia | quien lo usa | url | url alternativa (opcional, se usa si la primera falla)
 # El sha256 se verifica siempre; si no coincide se aborta (sin importar de que URL vino).
-# Licencias: solo componentes vendibles (Docs/PLAN-2026-11-09.md, seccion 11). Prohibidos: SuperPoint, SuperGlue, MASt3R, VGGT original, OpenMVS, NetVLAD.
+# Licencias: solo componentes vendibles. Prohibidos: SuperPoint, SuperGlue, MASt3R, VGGT original, OpenMVS, NetVLAD.
 # Los hashes salen de descargar de verdad cada archivo el 13-nov-2026; los espejos de Hugging Face (kornia/*) dieron el mismo sha256 que el origen.
 # Los pesos se entrenaron con MegaDepth (ALIKED, DISK, LightGlue, RoMa); la licencia de esos datos de entrenamiento no esta verificada (anotado en el informe).
 aliked-n16.pth | 5be8704840ed662d9d8c561bf7279c222092674e7eb05fd0feab94899e9d82f2 | 2738091 | BSD-3-Clause (Shiaoming/ALIKED) | extraer aliked | https://raw.githubusercontent.com/Shiaoming/ALIKED/683d7c65197395c0b3f01ebe76e1084a27e73a65/models/aliked-n16.pth | https://huggingface.co/kornia/aliked/resolve/0e6209632e05e1f4e30908b63997870124985e9b/aliked-n16.pth

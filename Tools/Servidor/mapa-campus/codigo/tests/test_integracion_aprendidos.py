@@ -1,7 +1,7 @@
 """REAL integration test: extraer -> pares -> emparejar -> colmap_base importar -> colmap mapper (CPU) on 10 real photos at 800 px.
 
 Needs: the weights (ANCORA_PESOS), COLMAP (ANCORA_COLMAP or PATH), and the real photos
-(ANCORA_FOTOS_PRUEBA = folder with .jpg, default ~/Downloads/Capturas 11 de noviembre/ordenado/15t/TEO/cerca). Skipped when missing.
+(ANCORA_FOTOS_PRUEBA = folder with .jpg). Skipped when missing.
 Validates the coordinate convention (+0.5) and the import format: COLMAP must register the photos with a small reprojection error.
 """
 import csv
@@ -16,7 +16,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from ancora_mapa import colmap_base, colmap_io, emparejar, extraer, pesos  # noqa: E402
 
-FOTOS = os.environ.get("ANCORA_FOTOS_PRUEBA") or os.path.expanduser("~/Downloads/Capturas 11 de noviembre/ordenado/15t/TEO/cerca")
+FOTOS = os.environ.get("ANCORA_FOTOS_PRUEBA", "")
 PESOS = os.environ.get("ANCORA_PESOS", "")
 NECESARIOS = ["aliked-n16.pth", "aliked_lightglue.pth", "disk-depth-save.pth", "disk_lightglue.pth"]
 

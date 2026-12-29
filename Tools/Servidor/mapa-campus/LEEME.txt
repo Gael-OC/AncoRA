@@ -9,9 +9,6 @@ métodos (SIFT, ALIKED y DISK con LightGlue, mapeo global e incremental, RoMa y 
 mide cada resultado contra unas marcas (hojas con códigos ArUco) puestas a distancias conocidas, elige la
 mejor reconstrucción y la deja en metros. Todo el cálculo importante va en la GPU; no hay respaldo en CPU.
 
-Si usted ya corrió la "prueba del servidor": es el mismo formato (un zip, un comando, un zip de vuelta),
-pero más grande y más largo.
-
 Requisitos
 ----------
 - Linux x86-64 con GPU NVIDIA y su driver (que "nvidia-smi" funcione; driver 575 o más nuevo recomendado).

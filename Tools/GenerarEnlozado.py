@@ -385,7 +385,6 @@ def main():
     anchor()
     plate('placa-azul', ('#1e5596', '#15447c', '#0f355f'), 192, 36, 15, 6)
     plate('placa-crema', ('#fffaf0', '#f6f1e4', '#e9e1cd'), 192, 36, 15, 6, line='#15447c')
-    plate('placa-roja', ('#a63d31', '#8a2f28', '#65201b'), 192, 36, 15, 6)
     plate('placa-grande', ('#1e5596', '#15447c', '#0f355f'), 240, 54, 21, 6)
     screw()
     shadow()

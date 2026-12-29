@@ -1,7 +1,7 @@
 """Exporta el extractor XFeat (backbone + cabezas) a ONNX y lo compara con PyTorch.
 
-Usa el código y los pesos fijados por `offline.py preparar` (commit de REVISIONS["XFeat"] en `.deps/XFeat`, pesos
-`xfeat.pt` dentro de ese repositorio). No descarga nada: si faltan, dice cómo obtenerlos y termina.
+Usa el código y los pesos originales de XFeat en `.deps/XFeat` (commit XFEAT_REVISION). No descarga nada: si faltan,
+dice cómo obtenerlos y termina.
 
 Salidas del grafo (entrada: gris 1x1xHxW en [0,1], H y W múltiplos de 32, tamaño FIJO):
   descriptores  1x64xH/8xW/8  mapa denso ya normalizado L2 por celda
@@ -11,7 +11,7 @@ NMS 5x5, umbral, top-k por puntaje, muestreo del mapa de descriptores y normaliz
 (NonZero/argsort con salida de tamaño variable no se exportan bien); son decenas de líneas en C# o C++.
 
 Uso (desde la raíz):
-  Tools/LocalizacionOffline/.venv-onnx/Scripts/python.exe Tools/LocalizacionOffline/exportar_onnx.py --width 640 --height 480
+  python Tools/LocalizacionOffline/exportar_onnx.py --width 640 --height 480
 """
 import argparse
 import hashlib
@@ -29,13 +29,11 @@ class FaltaDependencia(RuntimeError):
 
 
 def comprobar_origen():
-    """Verifica código y pesos del banco; nunca descarga."""
+    """Verifica código y pesos; nunca descarga."""
     import subprocess
     if not (XFEAT_DIR / "modules" / "xfeat.py").is_file() or not WEIGHTS.is_file():
         raise FaltaDependencia(
-            "Falta XFeat. Obtenlo una vez con el banco (usa red solo ahí):\n"
-            "  python Tools/LocalizacionOffline/offline.py preparar --methods xfeat-lighterglue\n"
-            f"o clona https://github.com/verlab/accelerated_features.git en {XFEAT_DIR} y haz "
+            f"Falta XFeat: clona https://github.com/verlab/accelerated_features.git en {XFEAT_DIR} y haz "
             f"`git checkout --detach {XFEAT_REVISION}` (los pesos vienen en weights/xfeat.pt).")
     try:
         actual = subprocess.check_output(["git", "-C", str(XFEAT_DIR), "rev-parse", "HEAD"], text=True).strip()
