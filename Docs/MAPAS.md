@@ -16,14 +16,15 @@ flowchart TD
 
 ## Qué está fuera de Git
 
-Pesa demasiado para GitHub. **Enlace al Drive: PENDIENTE. Pedirlo al equipo AncoRA.** Sin estas
-fotos no se puede rehacer el mapa actual ni sumarle un edificio.
+Pesa demasiado para GitHub. Está en el [Drive de AncoRA](https://drive.google.com/drive/folders/1BlTjZur2jH3MXftMJ2tinPnhvz9ERbY7),
+carpeta `Entrega final`; su `LEEME.txt` explica cada parte. Sin estas fotos no se puede rehacer el mapa actual ni sumarle un
+edificio. Pueden aparecer personas y patentes: no las vuelvas a publicar.
 
 | Qué | Tamaño | Para qué |
 |---|---|---|
 | Fotos del 28 de octubre y 11 de noviembre (2 954), con `catalogo.csv` | 14 GB | Rehacer el modelo 3D |
 | `sift-incremental/modelo-metrico` | hasta 6 GB | Exportar el mapa sin reconstruir de nuevo |
-| Nube densa y mapas de profundidad | 65 GB | `verdad.py` y `afinar.py`. Se puede volver a calcular |
+| Nube densa y mapas de profundidad | 65 GB | `verdad.py` y `afinar.py`. No está en el Drive; se puede volver a calcular |
 | Fotos, videos y recorridos de diciembre, `verdad.json`, `mejor.pt` y `xfeat-mejor.onnx` | unos 12 GB | Reforzar el mapa y medir |
 
 Los programas son COLMAP 4.2.1 con CUDA (lo instala el paquete del servidor), Python 3.12 y, para modelos, Blender 4.3 o
