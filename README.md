@@ -16,7 +16,7 @@ no reconstrucciones históricas.*
 ## Probar la app
 
 1. En el teléfono, descarga `AncoRA-Paseo-0.7.5.apk` desde la
-   [última versión publicada](https://github.com/Gael-OC/AncoRA/releases/latest) e instálalo.
+   [última versión publicada](https://github.com/AncoRA-UCN/AncoRA/releases/latest) e instálalo.
 2. Ábrela en el campus, en la vereda frente a uno de estos edificios: Teología, Ciencias Básicas, X1 o EIC.
 3. Acepta la cámara. La ubicación es opcional y ayuda a encontrar el edificio más rápido.
 4. Apunta a la fachada desde unos 8 m o más y mueve el teléfono despacio. Cuando salga el nombre, tócalo y elige un año.
@@ -32,7 +32,7 @@ Hace falta [Git](https://git-scm.com), Unity Hub y unos 15 GB libres.
 2. Clona el repositorio:
 
    ```bash
-   git clone https://github.com/Gael-OC/AncoRA.git
+   git clone https://github.com/AncoRA-UCN/AncoRA.git
    ```
 
 3. Abre la carpeta desde Unity Hub y elige Android como plataforma. La primera vez tarda varios minutos.
